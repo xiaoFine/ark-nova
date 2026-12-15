@@ -16,7 +16,7 @@ import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v
 import { ZooMapRenderer } from './mapRenderer.js?v=3.3.5';
 import { SoundManager } from './audio.js';
 import { svgIcon, tagIcon } from './icons.js';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.5';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([

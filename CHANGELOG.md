@@ -4,6 +4,20 @@
 
 ---
 
+## [v3.3.5] - 2026-12-15
+
+### Added (新增)
+- **77 张《奇兽世界》多姿态活画重制**：保留 `wiz_601`（嗅嗅）、`wiz_607`（独角兽）、`wiz_608`（凤凰福克斯）、`wiz_615`（匈牙利树蜂）4 张经典 4 帧活画（`1280×214`）；将其余 **50 张魔法动物**重制为 **3 帧大跨度多姿态**（`Idle → Fly/Swim/Charge/Walk → Attack/Cast`，`960×214` WebP），**27 张魔法赞助商/建筑**重制为 **2 帧同机位动静切换**（平静 ↔ 魔法激活，`640×214` WebP），并统一将第 1 帧同步导出为 `480×320` 静态缩略图，消除悬停前后的首帧跳变。
+- **原生 2 / 3 / 4 帧无缝活画播放引擎**：`js/packs.js` 显式标注全量 `animFrames`（4 / 50 / 27），`js/artwork.js` 与 `css/style.css` 新增 `.living-frames-2`（`3.2s` 平滑交叉淡入淡出）与 `.living-frames-3`（`3.6s` ping-pong 往复，仅在隐藏层切换帧位杜绝跳帧重影），保留 `.living-frames-4` 与紧凑缩略卡 GPU 零开销暂停门控。
+
+### Changed (变更)
+- **卡面纯净度与缓存刷新**：移除活画角标水印（`✦ 活画`），新增 `WIZ_ART_REV = 'v335'`，并将前端资源及 `version.js` 引用统一刷新至 `?v=3.3.5`。
+
+### Fixed (修复)
+- **黑湖水栖奇兽协议卡图 404 与旧存档水合**：补齐 `assets/cards_wizarding/wprj_715.jpg`，并在 `js/engine.js` `hydrateCard()` 中补全旧存档 `photoUrl`、`animSpriteUrl`、`animFrames` 字段同步与 `<img onerror>` 容错兜底。
+
+---
+
 ## [v3.3.3] - 2026-12-15
 
 ### Added (新增)

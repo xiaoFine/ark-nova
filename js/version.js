@@ -2,15 +2,46 @@
 // 《方舟动物园》Ark Nova — 版本元信息与离线更新日志注册表
 // ============================================================================
 
-export const APP_VERSION = 'v3.3.3';
+export const APP_VERSION = 'v3.3.5';
 export const RELEASE_DATE = '2026-12-15';
 
 export const CHANGELOG_RELEASES = [
   {
+    version: 'v3.3.5',
+    date: '2026-12-15',
+    title: '奇兽世界多姿态活画重制 · 2/3/4 帧引擎 · 黑湖卡图修复',
+    badge: '最新版本',
+    summary: '保留 4 张经典 4 帧活画并重制其余 77 张《奇兽世界》多姿态活画，升级原生 2/3/4 帧无重影播放引擎，同步修复黑湖水栖奇兽协议卡图 404 与旧存档水合问题并移除角标水印。',
+    sections: [
+      {
+        category: '新增内容 (Added)',
+        tone: 'emerald',
+        items: [
+          '77 张《奇兽世界》多姿态活画重制：保留嗅嗅、独角兽、凤凰福克斯与匈牙利树蜂 4 张经典 4 帧活画（1280×214），将另外 50 张魔法动物升级为 3 帧大跨度多姿态（Idle → Fly/Swim/Charge/Walk → Attack/Cast，960×214 WebP），27 张魔法赞助商/建筑升级为 2 帧同机位动静切换（平静 ↔ 魔法激活，640×214 WebP），并同步导出第 1 帧为 480×320 静态缩略图消除悬停首帧跳变。',
+          '原生 2 / 3 / 4 帧活画播放引擎：js/artwork.js、css/style.css 与 js/packs.js 新增 .living-frames-2（3.2s 平滑交叉淡入淡出）与 .living-frames-3（3.6s ping-pong 往复，切帧仅在隐藏层执行以消除重影），保留 .living-frames-4 与缩略卡 GPU 零开销暂停门控。'
+        ]
+      },
+      {
+        category: '变更与优化 (Changed)',
+        tone: 'gold',
+        items: [
+          '移除活画「✦ 活画」角标水印，保持卡面洁净观感；新增 WIZ_ART_REV = \'v335\' 并全面升级前端 ES Module / CSS 静态资源查询版本至 ?v=3.3.5。'
+        ]
+      },
+      {
+        category: '问题修复 (Fixed)',
+        tone: 'violet',
+        items: [
+          '修复「黑湖水栖奇兽协议」（wprj_715）卡图 404 缺失问题，并在 js/engine.js hydrateCard() 中补全旧存档 photoUrl / animSpriteUrl / animFrames 水合与 <img onerror> 兜底。'
+        ]
+      }
+    ]
+  },
+  {
     version: 'v3.3.3',
     date: '2026-12-15',
     title: '全图生物群系与地标 · 实体刀模旋转 · 协会议事厅 · 原版声望轨',
-    badge: '最新版本',
+    badge: '历史版本',
     summary: '补全全套 33 张地图真实非草地生物群系与 5 座 2.5D 固定地标，严格还原实体桌游围栏固定刀模（仅 60° 旋转）、重做协会议事厅统一指挥面板，并严格对齐原版声望轨 9 点封顶、8 级员工与 15 点溢出转魅力规则。',
     sections: [
       {
