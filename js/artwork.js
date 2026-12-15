@@ -156,12 +156,38 @@ function resolveProjectIconKey(card, continentsMap = CONTINENTS, categoriesMap =
   return 'conservation';
 }
 
+const WIZ_ART_REV = 'v335';
+const KEEP_4_FRAME_IDS = new Set(['wiz_601', 'wiz_607', 'wiz_608', 'wiz_615']);
+
+function appendWizArtRev(url) {
+  if (!url || typeof url !== 'string') return url;
+  if (!url.includes('assets/cards_wizarding/') && !url.includes('assets/cards_wizarding_anim/')) {
+    return url;
+  }
+  if (url.includes(`v=${WIZ_ART_REV}`)) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}v=${WIZ_ART_REV}`;
+}
+
+function resolveAnimFrames(card) {
+  if (card && (card.animFrames === 2 || card.animFrames === 3 || card.animFrames === 4)) {
+    return card.animFrames;
+  }
+  const id = (card && card.id) || '';
+  if (KEEP_4_FRAME_IDS.has(id)) return 4;
+  if (id.startsWith('wsp_')) return 2;
+  if (id.startsWith('wiz_')) return 3;
+  return 4;
+}
+
 export function renderLivingArtOverlay(card, isWizarding) {
   if (!isWizarding || !card || !card.animSpriteUrl) return '';
+  const frames = resolveAnimFrames(card);
+  const spriteUrl = appendWizArtRev(card.animSpriteUrl);
   return `
-    <div class="living-sprite-stage" aria-hidden="true">
-      <div class="living-layer living-layer-a" style="background-image:url('${card.animSpriteUrl}')"></div>
-      <div class="living-layer living-layer-b" style="background-image:url('${card.animSpriteUrl}')"></div>
+    <div class="living-sprite-stage living-frames-${frames}" data-anim-frames="${frames}" aria-hidden="true">
+      <div class="living-layer living-layer-a" style="background-image:url('${spriteUrl}')"></div>
+      <div class="living-layer living-layer-b" style="background-image:url('${spriteUrl}')"></div>
       <div class="living-magic-aura"></div>
     </div>
   `;
@@ -185,7 +211,7 @@ export function renderCardHTML(card, options = {}) {
   const livingArtHTML = renderLivingArtOverlay(card, isWizarding);
   const coinUnit = (pack && pack.preset && pack.preset.terms && pack.preset.terms.coin) || '金币';
 
-  const imgSrc = card.photoUrl || './assets/cards/prj_base_species.jpg';
+  const imgSrc = appendWizArtRev(card.photoUrl || './assets/cards/prj_base_species.jpg');
   getLoadedPhotoImage(imgSrc);
 
   const isCompact = Boolean(options.compact);

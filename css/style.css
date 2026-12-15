@@ -6083,17 +6083,52 @@ body.theme-wizarding .turn-summary-toast {
   animation-play-state: paused;
 }
 
-.living-layer-a {
+/* 4 帧循环活画 (默认 / .living-frames-4) */
+.living-layer-a,
+.living-frames-4 .living-layer-a {
   z-index: 1;
+  background-size: 400% 100%;
   animation: wiz-living-frame-a 4.8s linear infinite, wiz-living-breathe 4.8s ease-in-out infinite;
   animation-play-state: paused;
 }
 
-.living-layer-b {
+.living-layer-b,
+.living-frames-4 .living-layer-b {
   z-index: 2;
   opacity: 0;
+  background-size: 400% 100%;
   background-position: 33.3333% 50%;
   animation: wiz-living-frame-b 4.8s linear infinite, wiz-living-fade-b 4.8s linear infinite, wiz-living-breathe 4.8s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+/* 3 帧 ping-pong 往复活画 (F1 0% -> F2 50% -> F3 100% -> F2 50% -> F1 0%，3.6s 零重影) */
+.living-frames-3 .living-layer-a {
+  background-size: 300% 100%;
+  background-position: 0% 50%;
+  animation: wiz-living-frame-3a 3.6s linear infinite, wiz-living-breathe 3.6s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+.living-frames-3 .living-layer-b {
+  background-size: 300% 100%;
+  background-position: 50% 50%;
+  animation: wiz-living-fade-3b 3.6s linear infinite, wiz-living-breathe 3.6s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+/* 2 帧呼吸交叉淡入淡出活画 (F1 0% <-> F2 100%，3.2s 平滑呼吸) */
+.living-frames-2 .living-layer-a {
+  background-size: 200% 100%;
+  background-position: 0% 50%;
+  animation: wiz-living-breathe 3.2s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+.living-frames-2 .living-layer-b {
+  background-size: 200% 100%;
+  background-position: 100% 50%;
+  animation: wiz-living-fade-2b 3.2s ease-in-out infinite, wiz-living-breathe 3.2s ease-in-out infinite;
   animation-play-state: paused;
 }
 
@@ -6159,6 +6194,28 @@ body.theme-wizarding .turn-summary-toast {
   50%, 65%    { opacity: 0; }
   75%, 90%    { opacity: 1; }
   100%        { opacity: 0; }
+}
+
+/* 3 帧 ping-pong：Layer B 固定 50% 淡入淡出，Layer A 仅在 B 100% 不透明期间 (31% / 81%) 于 0% <-> 100% 切换 */
+@keyframes wiz-living-frame-3a {
+  0%, 30.9%   { background-position: 0% 50%; }
+  31%, 80.9%  { background-position: 100% 50%; }
+  81%, 100%   { background-position: 0% 50%; }
+}
+
+@keyframes wiz-living-fade-3b {
+  0%, 14%     { opacity: 0; }
+  24%, 38%    { opacity: 1; }
+  48%, 64%    { opacity: 0; }
+  74%, 88%    { opacity: 1; }
+  98%, 100%   { opacity: 0; }
+}
+
+/* 2 帧平滑呼吸交叉淡入淡出：Layer A 固定 0%，Layer B 固定 100% */
+@keyframes wiz-living-fade-2b {
+  0%, 16%     { opacity: 0; }
+  42%, 58%    { opacity: 1; }
+  84%, 100%   { opacity: 0; }
 }
 
 @keyframes wiz-living-breathe {

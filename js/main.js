@@ -9,11 +9,11 @@ import {
   getCrossoverAppeal,
   getReputationReach
 } from './data.js';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.4';
-import { ArkNovaEngine } from './engine.js?v=3.3.4';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.5';
+import { ArkNovaEngine } from './engine.js?v=3.3.5';
 import { ArkNovaAI } from './ai.js';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.4';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.3.4';
+import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.5';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.3.5';
 import { SoundManager } from './audio.js';
 import { svgIcon, tagIcon } from './icons.js';
 import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js';

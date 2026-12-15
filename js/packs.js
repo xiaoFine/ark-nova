@@ -573,7 +573,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'clever', val: 1, title: '开锁巧手', desc: '选择你的任意 1 张咒语行动卡滑移至 1 号槽位！' },
     photoUrl: './assets/cards_wizarding/wiz_602.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_602.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#15803d', '#4d7c0f', '#dcfce7']
   },
@@ -587,7 +587,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'petting_bonus', val: 3, title: '温顺毛球', desc: '你的保护区中每有 1 只海格萌兽（含本卡），立即获得 +3 奇观度！' },
     photoUrl: './assets/cards_wizarding/wiz_603.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_603.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#d97706', '#9d174d', '#fef3c7']
   },
@@ -601,7 +601,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'sprint', val: 2, title: '满月之舞 2', desc: '从奇兽牌库抽 2 张牌，保留 1 张加入手牌。' },
     photoUrl: './assets/cards_wizarding/wiz_604.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_604.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'moon',
     palette: ['#64748b', '#1e3a8a', '#e2e8f0']
   },
@@ -615,7 +615,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'perception', val: 3, title: '鞠躬礼遇 3', desc: '检视牌库顶 3 张牌，任选 1 张加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_605.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_605.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'moon',
     palette: ['#64748b', '#0369a1', '#f1f5f9']
   },
@@ -629,7 +629,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'sprint', val: 3, title: '暗影疾飞 3', desc: '从牌库抽 3 张牌，保留 1 张加入手牌。' },
     photoUrl: './assets/cards_wizarding/wiz_606.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_606.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'arcane',
     palette: ['#18181b', '#312e81', '#cbd5e1']
   },
@@ -671,7 +671,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'glide', val: 2, title: '唤雷御风', desc: '立即获得 +1 魔法部声望并从牌库抽 1 张牌！' },
     photoUrl: './assets/cards_wizarding/wiz_609.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_609.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#ca8a04', '#1d4ed8', '#fef9c3']
   },
@@ -685,7 +685,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'demiguise_vision', val: 4, title: '预知未来 4', desc: '检视牌库顶 4 张牌，任选 2 张加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_610.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_610.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'moon',
     palette: ['#94a3b8', '#15803d', '#f8fafc']
   },
@@ -699,7 +699,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'pouch', val: 1, title: '银壳育卵 1', desc: '可自由伸缩入驻任意 ≥2 格空箱！还可垫入 1 张手牌换取 +2 奇观度。' },
     photoUrl: './assets/cards_wizarding/wiz_611.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_611.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'arcane',
     palette: ['#0284c7', '#7e22ce', '#e0f2fe']
   },
@@ -713,7 +713,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'assertion', val: 1, title: '爆裂犀角', desc: '震慑全场：立即获得 +5 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_612.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_612.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'magma',
     palette: ['#57534e', '#ea580c', '#fed7aa']
   },
@@ -727,7 +727,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'venom', val: 2, title: '忘忧魔毒', desc: '提炼魔药：立即获得 +5 加隆与 +1 魔法部声望！' },
     photoUrl: './assets/cards_wizarding/wiz_613.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_613.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#0ea5e9', '#10b981', '#e0f2fe']
   },
@@ -741,7 +741,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'clever', val: 1, title: '日行千里', desc: '选择你的任意 1 张咒语行动卡滑移至 1 号槽位！' },
     photoUrl: './assets/cards_wizarding/wiz_614.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_614.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'fire',
     palette: ['#dc2626', '#ca8a04', '#fef3c7']
   },
@@ -769,7 +769,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'full_throated', val: 1, title: '烈焰吐息', desc: '立即获得 +1 魔法部声望与 +1 时间沙粒！' },
     photoUrl: './assets/cards_wizarding/wiz_616.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_616.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'fire',
     palette: ['#b91c1c', '#eab308', '#fee2e2']
   },
@@ -783,7 +783,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'predator', val: 3, title: '龙巢猎食 3', desc: '翻开牌库顶 3 张牌，可将其中 1 张神奇动物加入手牌。' },
     photoUrl: './assets/cards_wizarding/wiz_617.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_617.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'magma',
     palette: ['#334155', '#78350f', '#cbd5e1']
   },
@@ -797,7 +797,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'constriction', val: 1, title: '黑湖缠绕', desc: '立即获得 +1 时间沙粒并推进黄油啤酒 2 格！' },
     photoUrl: './assets/cards_wizarding/wiz_618.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_618.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#0f766e', '#0369a1', '#ccfbf1']
   },
@@ -811,7 +811,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'full_throated', val: 1, title: '黑湖主宰', desc: '立即获得 +1 魔法部声望与 +1 时间沙粒。' },
     photoUrl: './assets/cards_wizarding/wiz_619.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_619.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'moon',
     palette: ['#115e59', '#0284c7', '#ccfbf1']
   },
@@ -825,7 +825,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'sunbathing', val: 2, title: '浅滩晒背 2', desc: '可卖出最多 2 张手牌，每张换取 +4 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_620.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_620.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#3f6212', '#0284c7', '#ecfccb']
   },
@@ -839,7 +839,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'predator', val: 4, title: '百巫之敌 4', desc: '翻开牌库顶 4 张牌，可将其中 1 张神奇动物加入手牌。' },
     photoUrl: './assets/cards_wizarding/wiz_621.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_621.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#ca8a04', '#18181b', '#fef08a']
   },
@@ -853,7 +853,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'petting_bonus', val: 3, title: '韦斯莱人气萌宠', desc: '你的保护区中每有 1 只海格萌兽（含本卡），立即获得 +3 奇观度！' },
     photoUrl: './assets/cards_wizarding/wiz_622.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_622.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'arcane',
     palette: ['#be185d', '#a855f7', '#fce7f3']
   },
@@ -867,7 +867,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'jumping', val: 3, title: '高地重甲', desc: '立即获得 +3 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_623.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_623.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'arcane',
     palette: ['#581c87', '#57534e', '#e9d5ff']
   },
@@ -881,7 +881,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'perception', val: 4, title: '星象占卜 4', desc: '检视牌库顶 4 张牌，任选 1 张加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_624.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_624.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#78350f', '#15803d', '#fef3c7']
   },
@@ -896,7 +896,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'hunter', val: 3, title: '摄神伏击 3', desc: '翻开牌库顶 3 张牌，可将其中 1 张奇兽牌加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_625.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_625.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#78350f', '#d97706', '#fef3c7']
   },
@@ -910,7 +910,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'perception', val: 3, title: '额晶共鸣 3', desc: '检视牌库顶 3 张牌，任选 1 张加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_626.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_626.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#065f46', '#10b981', '#d1fae5']
   },
@@ -924,7 +924,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'clever', val: 1, title: '炫羽啁啾', desc: '将任意 1 张行动卡移至 1 号槽位并触发灵动效应。' },
     photoUrl: './assets/cards_wizarding/wiz_627.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_627.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'fire',
     palette: ['#db2777', '#f59e0b', '#fef08a']
   },
@@ -938,7 +938,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'sprint', val: 2, title: '羽雾幻影移形', desc: '从牌库抽取 2 张牌，随后弃置 1 张手牌。' },
     photoUrl: './assets/cards_wizarding/wiz_628.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_628.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'arcane',
     palette: ['#1d4ed8', '#7e22ce', '#e0e7ff']
   },
@@ -952,7 +952,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'petting_bonus', val: 3, title: '机警灵猫', desc: '你的保护区中每有 1 只海格萌兽（含本卡），立即获得 +3 奇观度！' },
     photoUrl: './assets/cards_wizarding/wiz_629.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_629.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#c2410c', '#eab308', '#ffedd5']
   },
@@ -966,7 +966,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'petting_bonus', val: 3, title: '巫师忠犬', desc: '你的保护区中每有 1 只海格萌兽（含本卡），立即获得 +3 奇观度！' },
     photoUrl: './assets/cards_wizarding/wiz_630.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_630.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#b45309', '#65a30d', '#fef9c3']
   },
@@ -980,7 +980,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'sunbathing', val: 2, title: '秘林赠礼 2', desc: '可卖出至多 2 张手牌，每张换取 +4 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_631.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_631.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#475569', '#d97706', '#f1f5f9']
   },
@@ -994,7 +994,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'jumping', val: 3, title: '北美硬甲', desc: '立即获得 +3 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_632.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_632.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'magma',
     palette: ['#334155', '#166534', '#cbd5e1']
   },
@@ -1008,7 +1008,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'venom', val: 1, title: '安第斯毒牙', desc: '立即获得 +1 魔法部部望与 +2 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_633.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_633.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'fire',
     palette: ['#9a3412', '#d97706', '#fed7aa']
   },
@@ -1022,7 +1022,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'perception', val: 2, title: '澄蓝回忆 2', desc: '检视牌库顶 2 张牌，任选 1 张加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_634.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_634.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'moon',
     palette: ['#1d4ed8', '#0284c7', '#dbeafe']
   },
@@ -1036,7 +1036,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'perception', val: 4, title: '谜语洞察 4', desc: '检视牌库顶 4 张牌，任选 1 张加入手牌并获 +1 时间沙粒！' },
     photoUrl: './assets/cards_wizarding/wiz_635.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_635.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#b45309', '#f59e0b', '#fef3c7']
   },
@@ -1050,7 +1050,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'sprint', val: 3, title: '纯麦天马行空', desc: '推进黄油啤酒休息格 +1，并立即抽 1 张牌！' },
     photoUrl: './assets/cards_wizarding/wiz_636.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_636.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#ca8a04', '#fef3c7', '#fffbeb']
   },
@@ -1064,7 +1064,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'jumping', val: 4, title: '宝藏守护者', desc: '立即获得 +4 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_637.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_637.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#b45309', '#78350f', '#fde68a']
   },
@@ -1078,7 +1078,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'digging', val: 2, title: '隐身冲锋 2', desc: '可弃置至多 2 张手牌，每弃 1 张从牌库抽 1 张新牌并获 +2 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_638.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_638.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'magma',
     palette: ['#57534e', '#a16207', '#e7e5e4']
   },
@@ -1092,7 +1092,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'clever', val: 1, title: '纯洁之心', desc: '洞察纯洁灵魂：触发灵动效应并获 +1 部望！' },
     photoUrl: './assets/cards_wizarding/wiz_639.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_639.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#059669', '#fde68a', '#ecfdf5']
   },
@@ -1106,7 +1106,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'jumping', val: 4, title: '雪峰巨力', desc: '立即获得 +4 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_640.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_640.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'moon',
     palette: ['#0284c7', '#e2e8f0', '#f8fafc']
   },
@@ -1120,7 +1120,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'jumping', val: 3, title: '宝石火壳', desc: '甲壳镶满红蓝宝石：立即获得 +3 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_641.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_641.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'fire',
     palette: ['#dc2626', '#2563eb', '#fef08a']
   },
@@ -1134,7 +1134,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'hunter', val: 3, title: '云端俯冲 3', desc: '翻开牌库顶 3 张牌，可将其中 1 张奇兽牌加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_642.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_642.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'arcane',
     palette: ['#0f766e', '#b45309', '#ccfbf1']
   },
@@ -1148,7 +1148,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'clever', val: 1, title: '翠岭龙吟', desc: '悦耳龙吟震动山谷：触发灵动效应！' },
     photoUrl: './assets/cards_wizarding/wiz_643.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_643.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#15803d', '#065f46', '#dcfce7']
   },
@@ -1162,7 +1162,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'pack', val: 'predator', title: '苍蓝龙焰', desc: '保护区中每有 1 个火龙猛兽标识（含本卡），额外获得 +1 奇观度（最多+4）！' },
     photoUrl: './assets/cards_wizarding/wiz_644.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_644.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'moon',
     palette: ['#1d4ed8', '#38bdf8', '#e0f2fe']
   },
@@ -1176,7 +1176,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'jumping', val: 5, title: '鎏金龙角', desc: '珍贵金角蕴含魔力：立即获得 +5 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_645.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_645.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'magma',
     palette: ['#14532d', '#ca8a04', '#fef9c3']
   },
@@ -1190,7 +1190,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'iconic', val: 1, title: '金血蛮力', desc: '立即获得 +1 时间沙粒与 +4 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_646.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_646.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#d97706', '#f59e0b', '#fef3c7']
   },
@@ -1204,7 +1204,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'perception', val: 3, title: '雨前预兆 3', desc: '检视牌库顶 3 张牌，任选 1 张加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_647.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_647.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'emerald',
     palette: ['#064e3b', '#1e293b', '#a7f3d0']
   },
@@ -1218,7 +1218,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'sunbathing', val: 2, title: '地洞搜宝 2', desc: '可卖出至多 2 张手牌，每张换取 +4 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_648.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_648.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'gold',
     palette: ['#92400e', '#78350f', '#fef3c7']
   },
@@ -1233,7 +1233,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'sunbathing', val: 2, title: '余烬暖石 2', desc: '可卖出至多 2 张手牌，每张换取 +4 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_649.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_649.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'fire',
     palette: ['#dc2626', '#f59e0b', '#fef3c7']
   },
@@ -1247,7 +1247,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'sprint', val: 2, title: '灰蛇潜影 2', desc: '从奇兽牌库抽 2 张牌，保留 1 张加入手牌。' },
     photoUrl: './assets/cards_wizarding/wiz_650.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_650.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'magma',
     palette: ['#57534e', '#ea580c', '#fed7aa']
   },
@@ -1261,7 +1261,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'glide', val: 1, title: '银鳞守望', desc: '立即获得 +1 魔法部部望并从牌库抽 1 张牌！' },
     photoUrl: './assets/cards_wizarding/wiz_651.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_651.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'moon',
     palette: ['#0284c7', '#94a3b8', '#e0f2fe']
   },
@@ -1275,7 +1275,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'predator', val: 4, title: '五足凶猎 4', desc: '翻开牌库顶 4 张牌，可将其中 1 张神奇动物加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_652.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_652.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'magma',
     palette: ['#7f1d1d', '#57534e', '#fecaca']
   },
@@ -1289,7 +1289,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'clever', val: 1, title: '魅影分身', desc: '选择你的任意 1 张咒语行动卡滑移至 1 号槽位！' },
     photoUrl: './assets/cards_wizarding/wiz_653.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_653.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'arcane',
     palette: ['#1e293b', '#38bdf8', '#e0e7ff']
   },
@@ -1303,7 +1303,7 @@ export const WIZARDING_BEASTS = [
     ability: { id: 'digging', val: 2, title: '海滨背瘤精华', desc: '立即从牌库抽 1 张牌并获得 +3 加隆！' },
     photoUrl: './assets/cards_wizarding/wiz_654.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_654.webp',
-    animFrames: 4,
+    animFrames: 3,
     animStyle: 'moon',
     palette: ['#475569', '#0284c7', '#e2e8f0']
   }
@@ -1320,7 +1320,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'extension_charm',
     photoUrl: './assets/cards_wizarding/wsp_301.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_301.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'gold',
     palette: ['#78350f', '#047857', '#fef3c7']
   },
@@ -1334,7 +1334,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'vet_discount_2',
     photoUrl: './assets/cards_wizarding/wsp_302.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_302.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'emerald',
     palette: ['#b45309', '#15803d', '#ffedd5']
   },
@@ -1348,7 +1348,7 @@ export const WIZARDING_SPONSORS = [
     immediateCoins: 3, incomeCoins: 4,
     photoUrl: './assets/cards_wizarding/wsp_303.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_303.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'gold',
     palette: ['#92400e', '#1e3a8a', '#fef3c7']
   },
@@ -1363,7 +1363,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'kiosk_boost',
     photoUrl: './assets/cards_wizarding/wsp_304.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_304.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'gold',
     palette: ['#78350f', '#ca8a04', '#fef3c7']
   },
@@ -1377,7 +1377,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'project_cashback',
     photoUrl: './assets/cards_wizarding/wsp_305.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_305.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'gold',
     palette: ['#d97706', '#1e293b', '#fef3c7']
   },
@@ -1391,7 +1391,7 @@ export const WIZARDING_SPONSORS = [
     incomeCoins: 2, incomeDraw: 1,
     photoUrl: './assets/cards_wizarding/wsp_306.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_306.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'arcane',
     palette: ['#6d28d9', '#ca8a04', '#f3e8ff']
   },
@@ -1406,7 +1406,7 @@ export const WIZARDING_SPONSORS = [
     endGamePartners: { min: 3, conservation: 2 },
     photoUrl: './assets/cards_wizarding/wsp_307.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_307.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'moon',
     palette: ['#1e3a8a', '#047857', '#dbeafe']
   },
@@ -1420,7 +1420,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'large_animal_appeal',
     photoUrl: './assets/cards_wizarding/wsp_308.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_308.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'gold',
     palette: ['#ca8a04', '#4d7c0f', '#fef9c3']
   },
@@ -1435,7 +1435,7 @@ export const WIZARDING_SPONSORS = [
     immediateCoins: 2, incomeCoins: 2,
     photoUrl: './assets/cards_wizarding/wsp_309.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_309.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'arcane',
     palette: ['#78350f', '#ca8a04', '#fef3c7']
   },
@@ -1450,7 +1450,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'kiosk_boost',
     photoUrl: './assets/cards_wizarding/wsp_310.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_310.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'fire',
     palette: ['#db2777', '#10b981', '#fce7f3']
   },
@@ -1464,7 +1464,7 @@ export const WIZARDING_SPONSORS = [
     incomeCoins: 3,
     photoUrl: './assets/cards_wizarding/wsp_311.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_311.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'moon',
     palette: ['#2563eb', '#eab308', '#dbeafe']
   },
@@ -1478,7 +1478,7 @@ export const WIZARDING_SPONSORS = [
     incomeCoins: 2, incomeRep: 1,
     photoUrl: './assets/cards_wizarding/wsp_312.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_312.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'arcane',
     palette: ['#991b1b', '#1e3a8a', '#fee2e2']
   },
@@ -1492,7 +1492,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'large_animal_appeal',
     photoUrl: './assets/cards_wizarding/wsp_313.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_313.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'magma',
     palette: ['#7f1d1d', '#ea580c', '#ffedd5']
   },
@@ -1506,7 +1506,7 @@ export const WIZARDING_SPONSORS = [
     incomeCoins: 3,
     photoUrl: './assets/cards_wizarding/wsp_314.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_314.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'emerald',
     palette: ['#15803d', '#eab308', '#fef9c3']
   },
@@ -1521,7 +1521,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'vet_discount_2',
     photoUrl: './assets/cards_wizarding/wsp_315.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_315.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'arcane',
     palette: ['#065f46', '#1e293b', '#d1fae5']
   },
@@ -1535,7 +1535,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'water_bonus',
     photoUrl: './assets/cards_wizarding/wsp_316.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_316.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'moon',
     palette: ['#0c4a6e', '#06b6d4', '#cffafe']
   },
@@ -1550,7 +1550,7 @@ export const WIZARDING_SPONSORS = [
     immediateCoins: 3, incomeCoins: 2,
     photoUrl: './assets/cards_wizarding/wsp_317.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_317.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'gold',
     palette: ['#78350f', '#ca8a04', '#fef3c7']
   },
@@ -1564,7 +1564,7 @@ export const WIZARDING_SPONSORS = [
     immediateCoins: 2, incomeCoins: 2,
     photoUrl: './assets/cards_wizarding/wsp_318.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_318.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'fire',
     palette: ['#ea580c', '#7e22ce', '#ffedd5']
   },
@@ -1578,7 +1578,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'small_animal_boost',
     photoUrl: './assets/cards_wizarding/wsp_319.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_319.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'emerald',
     palette: ['#15803d', '#78350f', '#dcfce7']
   },
@@ -1592,7 +1592,7 @@ export const WIZARDING_SPONSORS = [
     immediateXTokens: 1, incomeCoins: 2,
     photoUrl: './assets/cards_wizarding/wsp_320.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_320.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'arcane',
     palette: ['#334155', '#d97706', '#f1f5f9']
   },
@@ -1606,7 +1606,7 @@ export const WIZARDING_SPONSORS = [
     incomeCoins: 2,
     photoUrl: './assets/cards_wizarding/wsp_321.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_321.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'magma',
     palette: ['#57534e', '#9f1239', '#ffe4e6']
   },
@@ -1620,7 +1620,7 @@ export const WIZARDING_SPONSORS = [
     incomeCoins: 3,
     photoUrl: './assets/cards_wizarding/wsp_322.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_322.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'moon',
     palette: ['#7e22ce', '#f472b6', '#f3e8ff']
   },
@@ -1634,7 +1634,7 @@ export const WIZARDING_SPONSORS = [
     incomeCoins: 3,
     photoUrl: './assets/cards_wizarding/wsp_323.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_323.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'moon',
     palette: ['#b45309', '#334155', '#fef3c7']
   },
@@ -1648,7 +1648,7 @@ export const WIZARDING_SPONSORS = [
     passive: 'bear_boost',
     photoUrl: './assets/cards_wizarding/wsp_324.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_324.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'emerald',
     palette: ['#047857', '#6d28d9', '#d1fae5']
   },
@@ -1662,7 +1662,7 @@ export const WIZARDING_SPONSORS = [
     immediateCoins: 2, incomeCoins: 2,
     photoUrl: './assets/cards_wizarding/wsp_325.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_325.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'arcane',
     palette: ['#1e3a8a', '#b45309', '#dbeafe']
   },
@@ -1676,7 +1676,7 @@ export const WIZARDING_SPONSORS = [
     incomeCoins: 3,
     photoUrl: './assets/cards_wizarding/wsp_326.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_326.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'gold',
     palette: ['#991b1b', '#ca8a04', '#fef3c7']
   },
@@ -1690,7 +1690,7 @@ export const WIZARDING_SPONSORS = [
     endGameCheck: { tag: 'science', count: 4, conservation: 2 },
     photoUrl: './assets/cards_wizarding/wsp_327.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wsp_327.webp',
-    animFrames: 4,
+    animFrames: 2,
     animStyle: 'arcane',
     palette: ['#581c87', '#9f1239', '#f3e8ff']
   }
