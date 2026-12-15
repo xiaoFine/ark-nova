@@ -1,0 +1,394 @@
+// ============================================================================
+// 《方舟动物园》Ark Nova — 智能启发式 AI 决策模块
+// ============================================================================
+
+import {
+  CARDS_TABLE_L1,
+  CARDS_TABLE_L2,
+  getReputationReach
+} from './data.js';
+
+export class ArkNovaAI {
+  constructor(engine) {
+    this.engine = engine;
+  }
+
+  takeTurn() {
+    const state = this.engine.state;
+    if (!state || state.gameOver) return;
+    const player = this.engine.getActivePlayer();
+    if (!player || !player.isAI) return;
+
+    // 1. 尝试协会支持保护项目 (最高战略优先级)
+    if (this._tryAssociationProject(player)) return;
+
+    // 2. 尝试打出动物 (若已有合适空围栏且钱够)
+    if (this._tryPlayAnimals(player)) return;
+
+    // 3. 若手牌有高价值动物缺围栏且钱够建围栏 -> 建造对应围栏
+    if (this._tryBuildForHand(player)) return;
+
+    // 4. 尝试协会拿合作动物园或大学
+    if (this._tryAssociationGrowth(player)) return;
+
+    // 5. 尝试打出强力赞助商卡
+    if (this._tryPlaySponsor(player)) return;
+
+    // 6. 若缺钱 (< 10💰) 且赞助商在 3+ 槽位 -> 筹资推进休息
+    const spSlot = this.engine.getActionStrength(player, 'sponsors', 0);
+    if (player.coins < 12 && spSlot >= 3) {
+      this.engine.executeSponsorsAction({ xBoost: 0, mode: 'break' });
+      return;
+    }
+
+    // 7. 若手牌少 (< 3) 或卡牌在 3+ 槽位 -> 抽牌 / Snap
+    const cardsSlot = this.engine.getActionStrength(player, 'cards', 0);
+    if (player.hand.length <= 2 || cardsSlot >= 3) {
+      if (this._tryCardsAction(player)) return;
+    }
+
+    // 8. 兜底建造凉亭/售货亭 或 赞助商筹资 或 拿X标记
+    if (player.coins >= 4 && this._tryBuildGeneric(player)) return;
+
+    if (spSlot >= 2) {
+      this.engine.executeSponsorsAction({ xBoost: 0, mode: 'break' });
+      return;
+    }
+
+    if (this._tryCardsAction(player)) return;
+
+    // 最终安全兜底：将最高槽位卡移至1号位换取 X 标记
+    const fallbackAction = player.actionOrder[player.actionOrder.length - 1];
+    this.engine.executeGainXToken(fallbackAction);
+  }
+
+  _tryAssociationProject(player) {
+    if (player.availableWorkers < 1) return false;
+    if (player.assocTasksUsedThisBreak.includes('project') && player.availableWorkers < 2) return false;
+
+    const baseStr = this.engine.getActionStrength(player, 'association', 0);
+    const neededBoost = Math.max(0, 5 - baseStr);
+    if (neededBoost > player.xTokens) return false;
+
+    const upgraded = this.engine.isActionUpgraded(player, 'association');
+
+    // 检查桌面项目
+    let best = null;
+    for (const prj of this.engine.state.activeProjects) {
+      const tiers = this.engine.getAvailableProjectTiers(player, prj);
+      if (tiers.length > 0) {
+        const topTier = tiers[0]; // tiers 按高到低排列
+        if (!best || topTier.conservation > best.tier.conservation) {
+          best = { fromHand: false, project: prj, tier: topTier };
+        }
+      }
+    }
+
+    // 检查手牌保护项目
+    for (const card of player.hand) {
+      if (card.type === 'project') {
+        const tempPrj = { ...card, tierClaims: { t3: [], t2: [], t1: [] } };
+        const tiers = this.engine.getAvailableProjectTiers(player, tempPrj);
+        if (tiers.length > 0) {
+          const topTier = tiers[0];
+          if (!best || topTier.conservation > best.tier.conservation) {
+            best = { fromHand: true, card, tier: topTier };
+          }
+        }
+      }
+    }
+
+    if (!best) return false;
+
+    const res = this.engine.executeAssociationAction({
+      xBoost: neededBoost,
+      taskType: 'project',
+      targetId: best.fromHand ? null : best.project.id,
+      fromHandCardId: best.fromHand ? best.card.id : null,
+      tierId: best.tier.id,
+      donate: upgraded && player.coins >= 12
+    });
+    return res.ok;
+  }
+
+  _tryPlayAnimals(player) {
+    const baseStr = this.engine.getActionStrength(player, 'animals', 0);
+    const maxStr = baseStr + player.xTokens;
+    if (maxStr < 2) return false;
+
+    // 找出所有当前可打出的手牌动物
+    const candidates = [];
+    for (const c of player.hand) {
+      if (c.type !== 'animal') continue;
+      const check = this.engine.canPlayAnimal(player, c, null);
+      if (check.ok) {
+        const value = (c.appeal || 0) + (c.conservation || 0) * 3.5 + (c.rep || 0) * 1.5;
+        candidates.push({ card: c, cost: check.cost, enclosures: check.enclosures, value });
+      }
+    }
+
+    // 若已升级动物 II，也可考虑展示区声望范围内的动物
+    if (this.engine.isActionUpgraded(player, 'animals')) {
+      const reach = getReputationReach(player.reputation);
+      for (let i = 0; i < Math.min(reach, this.engine.state.display.length); i++) {
+        const dc = this.engine.state.display[i];
+        if (dc && dc.type === 'animal') {
+          const check = this.engine.canPlayAnimal(player, dc, i);
+          if (check.ok) {
+            const value = (dc.appeal || 0) + (dc.conservation || 0) * 3.5 + (dc.rep || 0) * 1.5;
+            candidates.push({ card: dc, cost: check.cost, enclosures: check.enclosures, value, fromDisplayIndex: i });
+          }
+        }
+      }
+    }
+
+    if (candidates.length === 0) return false;
+    candidates.sort((a, b) => b.value - a.value);
+
+    // 若有 >=2 只可打且能凑到强度 5，尝试一次打 2 只！
+    if (candidates.length >= 2 && maxStr >= 5) {
+      const first = candidates[0];
+      const firstEnc = first.enclosures[0];
+      const multiTypes = new Set(['petting_zoo', 'aquarium_small', 'aquarium_dome', 'aviary', 'reptile_house']);
+      const second = candidates.find(x =>
+        x.card.id !== first.card.id &&
+        first.cost + x.cost <= player.coins &&
+        (x.enclosures.some(e => e.id !== firstEnc.id) || multiTypes.has(firstEnc.type))
+      );
+      if (second) {
+        const boost = Math.max(0, 5 - baseStr);
+        const enc2 = second.enclosures.find(e => e.id !== firstEnc.id) || second.enclosures[0];
+        const res = this.engine.executeAnimalsAction({
+          xBoost: boost,
+          plays: [
+            { cardId: first.card.id, enclosureId: firstEnc.id, fromDisplayIndex: first.fromDisplayIndex ?? null },
+            { cardId: second.card.id, enclosureId: enc2.id, fromDisplayIndex: second.fromDisplayIndex ?? null }
+          ]
+        });
+        if (res.ok) return true;
+      }
+    }
+
+    const boost = baseStr >= 2 ? 0 : 1;
+    const pick = candidates[0];
+    const res = this.engine.executeAnimalsAction({
+      xBoost: boost,
+      plays: [{
+        cardId: pick.card.id,
+        enclosureId: pick.enclosures[0].id,
+        fromDisplayIndex: pick.fromDisplayIndex ?? null
+      }]
+    });
+    return res.ok;
+  }
+
+  _tryBuildForHand(player) {
+    const pack = this.engine.getPack();
+    const baseStr = this.engine.getActionStrength(player, 'build', 0);
+    const maxStr = Math.min(5, baseStr + player.xTokens);
+    const hasExtension = this.engine.hasSponsorPassive(player, 'extension_charm');
+
+    // 检查手牌中满足前置但唯独缺围栏的动物
+    const handAnimals = player.hand.filter(c => c.type === 'animal');
+    handAnimals.sort((a, b) => ((b.appeal || 0) + (b.conservation || 0) * 3) - ((a.appeal || 0) + (a.conservation || 0) * 3));
+
+    for (const ani of handAnimals) {
+      if (ani.reqAnimLvl2 && !this.engine.isActionUpgraded(player, 'animals')) continue;
+      if (ani.reqPartner && !player.partners.includes(ani.reqPartner)) continue;
+
+      const existing = this.engine.getEligibleEnclosures(player, ani);
+      if (existing.length > 0) continue; // 已经有围栏了
+
+      // 海洋扩展：优先尝试建造水族馆容纳海洋/珊瑚礁生物
+      if (pack.marineExpansion && ani.seaSlots) {
+        const tryAq = [];
+        if (ani.seaSlots <= 2 && !player.buildings.some(b => b.type === 'aquarium_small')) {
+          tryAq.push({ type: 'aquarium_small', size: 2 });
+        }
+        if (this.engine.isActionUpgraded(player, 'build') && !player.buildings.some(b => b.type === 'aquarium_dome')) {
+          tryAq.push({ type: 'aquarium_dome', size: 5 });
+        }
+        for (const aq of tryAq) {
+          if (aq.size <= maxStr && player.coins >= this.engine.getBuildCost(player, aq.size)) {
+            const spot = this._findBestBuildPlacement(player, aq.type, 1, ani.rock || 0, maxStr);
+            if (spot) {
+              const boost = Math.max(0, aq.size - baseStr);
+              const res = this.engine.executeBuildAction({ xBoost: boost, placements: [spot] });
+              if (res.ok) return true;
+            }
+          }
+        }
+      }
+
+      const effSize = ani.occamyFlex
+        ? 2
+        : Math.max(1, ani.size - (hasExtension ? 1 : 0));
+      const bType = ani.reqPettingZoo ? 'petting_zoo' : `enc_${effSize}`;
+      const reqSize = ani.reqPettingZoo ? 3 : effSize;
+      if (reqSize > maxStr) continue;
+
+      const buildCost = this.engine.getBuildCost(player, reqSize);
+      if (player.coins < buildCost) continue;
+
+      const bestSpot = this._findBestBuildPlacement(player, bType, ani.water || 0, ani.rock || 0, maxStr);
+      if (bestSpot) {
+        const boost = Math.max(0, reqSize - baseStr);
+        const res = this.engine.executeBuildAction({
+          xBoost: boost,
+          placements: [bestSpot]
+        });
+        if (res.ok) return true;
+      }
+    }
+    return false;
+  }
+
+  _tryBuildGeneric(player) {
+    const baseStr = this.engine.getActionStrength(player, 'build', 0);
+    if (baseStr < 2) return false;
+
+    const kiosks = player.buildings.filter(b => b.type === 'kiosk').length;
+    const targetType = kiosks < 2 && player.buildings.length >= 2 ? 'kiosk' : 'pavilion';
+    const spot = this._findBestBuildPlacement(player, targetType, 0, 0, baseStr);
+    if (!spot) return false;
+
+    const res = this.engine.executeBuildAction({
+      xBoost: 0,
+      placements: [spot]
+    });
+    return res.ok;
+  }
+
+  _findBestBuildPlacement(player, buildingType, needWater = 0, needRock = 0, maxStrength = 5) {
+    const map = this.engine.getMap(player);
+    const shapes = this.engine.getPack().buildingShapes;
+    const variants = shapes[buildingType] || [[[0, 0]]];
+    let best = null;
+    let bestScore = -999;
+
+    for (const cell of map.cells) {
+      if (cell.terrain !== 'grass' || player.occupiedHexKeys.has(cell.key)) continue;
+      for (let v = 0; v < variants.length; v++) {
+        const rotMax = variants[v].length === 1 ? 1 : 6;
+        for (let r = 0; r < rotMax; r++) {
+          const check = this.engine.validateBuild(player, buildingType, cell.key, v, r, maxStrength);
+          if (!check.ok) continue;
+
+          // 计算水岩邻接是否满足目标动物
+          const waterSet = new Set();
+          const rockSet = new Set();
+          let score = 0;
+
+          for (const fc of check.cells) {
+            if (fc.bonus) score += 6;
+            for (const nb of this.engine.getNeighbors(map, fc)) {
+              if (nb.terrain === 'water') waterSet.add(nb.key);
+              if (nb.terrain === 'rock') rockSet.add(nb.key);
+              if (nb.terrain === 'tower') score += 8;
+            }
+          }
+
+          if (waterSet.size < needWater || rockSet.size < needRock) continue;
+          score += waterSet.size * 1.2 + rockSet.size * 1.2;
+
+          if (score > bestScore) {
+            bestScore = score;
+            best = { buildingType, anchorKey: cell.key, shapeVariant: v, rotation: r };
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  _tryAssociationGrowth(player) {
+    if (player.availableWorkers < 1) return false;
+    const pack = this.engine.getPack();
+    const baseStr = this.engine.getActionStrength(player, 'association', 0);
+
+    // 优先考虑强度 4 拿合作大学/魔法机构
+    if (
+      baseStr >= 4 &&
+      player.universities.length < 3 &&
+      !player.assocTasksUsedThisBreak.includes('university')
+    ) {
+      const availUni = pack.universities.find(u =>
+        !player.universities.includes(u.id) && (this.engine.state.uniPool[u.id] || 0) > 0
+      );
+      if (availUni) {
+        const res = this.engine.executeAssociationAction({
+          xBoost: 0,
+          taskType: 'university',
+          targetId: availUni.id
+        });
+        if (res.ok) return true;
+      }
+    }
+
+    // 强度 3 拿合作动物园/魔法学院 (匹配手牌大洲)
+    if (
+      baseStr >= 3 &&
+      player.partners.length < 4 &&
+      !player.assocTasksUsedThisBreak.includes('partner')
+    ) {
+      const handConts = player.hand.map(c => c.continent).filter(Boolean);
+      const allConts = [...new Set([...handConts, ...Object.keys(pack.continents)])];
+      const pick = allConts.find(cid =>
+        !player.partners.includes(cid) && (this.engine.state.partnerPool[cid] || 0) > 0
+      );
+      if (pick) {
+        const res = this.engine.executeAssociationAction({
+          xBoost: 0,
+          taskType: 'partner',
+          targetId: pick
+        });
+        if (res.ok) return true;
+      }
+    }
+
+    return false;
+  }
+
+  _tryPlaySponsor(player) {
+    const baseStr = this.engine.getActionStrength(player, 'sponsors', 0);
+    const sponsors = player.hand.filter(c => c.type === 'sponsor');
+    for (const sp of sponsors) {
+      const check = this.engine.canPlaySponsor(player, sp, baseStr, null);
+      if (check.ok) {
+        const res = this.engine.executeSponsorsAction({
+          xBoost: 0,
+          mode: 'play',
+          cardId: sp.id
+        });
+        if (res.ok) return true;
+      }
+    }
+    return false;
+  }
+
+  _tryCardsAction(player) {
+    const baseStr = this.engine.getActionStrength(player, 'cards', 0);
+    if (baseStr < 2) return false;
+    const upgraded = this.engine.isActionUpgraded(player, 'cards');
+    const table = upgraded ? CARDS_TABLE_L2[baseStr] : CARDS_TABLE_L1[baseStr];
+
+    if (table.canSnap) {
+      const reach = getReputationReach(player.reputation);
+      let snapIdx = null;
+      for (let i = 0; i < Math.min(reach, this.engine.state.display.length); i++) {
+        const c = this.engine.state.display[i];
+        if (c && (c.type === 'animal' || c.type === 'sponsor')) {
+          snapIdx = i;
+          break;
+        }
+      }
+      if (snapIdx !== null) {
+        const res = this.engine.executeCardsAction({ xBoost: 0, mode: 'snap', snapIndex: snapIdx });
+        if (res.ok) return true;
+      }
+    }
+
+    const res = this.engine.executeCardsAction({ xBoost: 0, mode: 'draw' });
+    return res.ok;
+  }
+}

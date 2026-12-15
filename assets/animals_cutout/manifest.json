@@ -1,0 +1,1282 @@
+{
+  "version": 1,
+  "description": "macOS Vision VNGenerateForegroundInstanceMaskRequest true animal foreground cutouts (tight-cropped RGBA PNGs with feet anchor points)",
+  "count": 126,
+  "animals": {
+    "ani_401": {
+      "id": "ani_401",
+      "name": "西伯利亚虎",
+      "size": 4,
+      "category": "predator",
+      "continent": "asia",
+      "file": "./assets/animals_cutout/ani_401.png",
+      "width": 287,
+      "height": 277,
+      "aspect": 1.0361,
+      "anchorX": 0.5123,
+      "anchorY": 0.9296
+    },
+    "ani_402": {
+      "id": "ani_402",
+      "name": "非洲狮",
+      "size": 4,
+      "category": "predator",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_402.png",
+      "width": 368,
+      "height": 205,
+      "aspect": 1.7951,
+      "anchorX": 0.465,
+      "anchorY": 0.939
+    },
+    "ani_403": {
+      "id": "ani_403",
+      "name": "雪豹",
+      "size": 3,
+      "category": "predator",
+      "continent": "asia",
+      "file": "./assets/animals_cutout/ani_403.png",
+      "width": 368,
+      "height": 214,
+      "aspect": 1.7196,
+      "anchorX": 0.5601,
+      "anchorY": 0.9182
+    },
+    "ani_404": {
+      "id": "ani_404",
+      "name": "猎豹",
+      "size": 4,
+      "category": "predator",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_404.png",
+      "width": 368,
+      "height": 167,
+      "aspect": 2.2036,
+      "anchorX": 0.5242,
+      "anchorY": 0.8832
+    },
+    "ani_405": {
+      "id": "ani_405",
+      "name": "欧亚灰狼",
+      "size": 3,
+      "category": "predator",
+      "continent": "europe",
+      "file": "./assets/animals_cutout/ani_405.png",
+      "width": 305,
+      "height": 295,
+      "aspect": 1.0339,
+      "anchorX": 0.4961,
+      "anchorY": 0.9407
+    },
+    "ani_406": {
+      "id": "ani_406",
+      "name": "耳廓狐",
+      "size": 1,
+      "category": "predator",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_406.png",
+      "width": 312,
+      "height": 278,
+      "aspect": 1.1223,
+      "anchorX": 0.4295,
+      "anchorY": 0.9406
+    },
+    "ani_407": {
+      "id": "ani_407",
+      "name": "袋獾 (塔斯马尼亚恶魔)",
+      "size": 2,
+      "category": "predator",
+      "continent": "australia",
+      "file": "./assets/animals_cutout/ani_407.png",
+      "width": 368,
+      "height": 243,
+      "aspect": 1.5144,
+      "anchorX": 0.6107,
+      "anchorY": 0.8893
+    },
+    "ani_408": {
+      "id": "ani_408",
+      "name": "美洲豹",
+      "size": 3,
+      "category": "predator",
+      "continent": "americas",
+      "file": "./assets/animals_cutout/ani_408.png",
+      "width": 368,
+      "height": 219,
+      "aspect": 1.6804,
+      "anchorX": 0.5823,
+      "anchorY": 0.911
+    },
+    "ani_411": {
+      "id": "ani_411",
+      "name": "大熊猫",
+      "size": 3,
+      "category": "bear",
+      "continent": "asia",
+      "file": "./assets/animals_cutout/ani_411.png",
+      "width": 290,
+      "height": 300,
+      "aspect": 0.9667,
+      "anchorX": 0.4032,
+      "anchorY": 0.9383
+    },
+    "ani_412": {
+      "id": "ani_412",
+      "name": "北极熊",
+      "size": 5,
+      "category": "bear",
+      "continent": "americas",
+      "file": "./assets/animals_cutout/ani_412.png",
+      "width": 328,
+      "height": 211,
+      "aspect": 1.5545,
+      "anchorX": 0.4943,
+      "anchorY": 0.9218
+    },
+    "ani_413": {
+      "id": "ani_413",
+      "name": "欧洲棕熊",
+      "size": 4,
+      "category": "bear",
+      "continent": "europe",
+      "file": "./assets/animals_cutout/ani_413.png",
+      "width": 278,
+      "height": 248,
+      "aspect": 1.121,
+      "anchorX": 0.5323,
+      "anchorY": 0.9335
+    },
+    "ani_414": {
+      "id": "ani_414",
+      "name": "考拉 (树袋熊)",
+      "size": 2,
+      "category": "bear",
+      "continent": "australia",
+      "file": "./assets/animals_cutout/ani_414.png",
+      "width": 230,
+      "height": 287,
+      "aspect": 0.8014,
+      "anchorX": 0.6159,
+      "anchorY": 0.9355
+    },
+    "ani_415": {
+      "id": "ani_415",
+      "name": "小熊猫",
+      "size": 2,
+      "category": "bear",
+      "continent": "asia",
+      "file": "./assets/animals_cutout/ani_415.png",
+      "width": 368,
+      "height": 277,
+      "aspect": 1.3285,
+      "anchorX": 0.38,
+      "anchorY": 0.9116
+    },
+    "ani_421": {
+      "id": "ani_421",
+      "name": "非洲草原象",
+      "size": 5,
+      "category": "herbivore",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_421.png",
+      "width": 368,
+      "height": 275,
+      "aspect": 1.3382,
+      "anchorX": 0.4406,
+      "anchorY": 0.9218
+    },
+    "ani_422": {
+      "id": "ani_422",
+      "name": "南方白犀牛",
+      "size": 5,
+      "category": "herbivore",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_422.png",
+      "width": 368,
+      "height": 244,
+      "aspect": 1.5082,
+      "anchorX": 0.5701,
+      "anchorY": 0.9119
+    },
+    "ani_423": {
+      "id": "ani_423",
+      "name": "网纹长颈鹿",
+      "size": 4,
+      "category": "herbivore",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_423.png",
+      "width": 243,
+      "height": 350,
+      "aspect": 0.6943,
+      "anchorX": 0.6113,
+      "anchorY": 0.9443
+    },
+    "ani_424": {
+      "id": "ani_424",
+      "name": "美洲野牛",
+      "size": 4,
+      "category": "herbivore",
+      "continent": "americas",
+      "file": "./assets/animals_cutout/ani_424.png",
+      "width": 365,
+      "height": 246,
+      "aspect": 1.4837,
+      "anchorX": 0.4536,
+      "anchorY": 0.8923
+    },
+    "ani_425": {
+      "id": "ani_425",
+      "name": "红大袋鼠",
+      "size": 3,
+      "category": "herbivore",
+      "continent": "australia",
+      "file": "./assets/animals_cutout/ani_425.png",
+      "width": 338,
+      "height": 315,
+      "aspect": 1.073,
+      "anchorX": 0.4256,
+      "anchorY": 0.9381
+    },
+    "ani_426": {
+      "id": "ani_426",
+      "name": "阿尔卑斯羱羊",
+      "size": 2,
+      "category": "herbivore",
+      "continent": "europe",
+      "file": "./assets/animals_cutout/ani_426.png",
+      "width": 290,
+      "height": 325,
+      "aspect": 0.8923,
+      "anchorX": 0.6056,
+      "anchorY": 0.9369
+    },
+    "ani_427": {
+      "id": "ani_427",
+      "name": "河马",
+      "size": 4,
+      "category": "herbivore",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_427.png",
+      "width": 368,
+      "height": 147,
+      "aspect": 2.5034,
+      "anchorX": 0.38,
+      "anchorY": 0.9218
+    },
+    "ani_428": {
+      "id": "ani_428",
+      "name": "马来貘",
+      "size": 3,
+      "category": "herbivore",
+      "continent": "asia",
+      "file": "./assets/animals_cutout/ani_428.png",
+      "width": 364,
+      "height": 235,
+      "aspect": 1.5489,
+      "anchorX": 0.4413,
+      "anchorY": 0.8957
+    },
+    "ani_431": {
+      "id": "ani_431",
+      "name": "西部低地大猩猩",
+      "size": 4,
+      "category": "primate",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_431.png",
+      "width": 325,
+      "height": 330,
+      "aspect": 0.9848,
+      "anchorX": 0.4572,
+      "anchorY": 0.9409
+    },
+    "ani_432": {
+      "id": "ani_432",
+      "name": "婆罗洲红毛猩猩",
+      "size": 3,
+      "category": "primate",
+      "continent": "asia",
+      "file": "./assets/animals_cutout/ani_432.png",
+      "width": 361,
+      "height": 335,
+      "aspect": 1.0776,
+      "anchorX": 0.41,
+      "anchorY": 0.9328
+    },
+    "ani_433": {
+      "id": "ani_433",
+      "name": "黑猩猩",
+      "size": 3,
+      "category": "primate",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_433.png",
+      "width": 276,
+      "height": 300,
+      "aspect": 0.92,
+      "anchorX": 0.4634,
+      "anchorY": 0.9283
+    },
+    "ani_434": {
+      "id": "ani_434",
+      "name": "环尾狐猴",
+      "size": 2,
+      "category": "primate",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_434.png",
+      "width": 354,
+      "height": 329,
+      "aspect": 1.076,
+      "anchorX": 0.5771,
+      "anchorY": 0.9255
+    },
+    "ani_435": {
+      "id": "ani_435",
+      "name": "川金丝猴",
+      "size": 3,
+      "category": "primate",
+      "continent": "asia",
+      "file": "./assets/animals_cutout/ani_435.png",
+      "width": 220,
+      "height": 301,
+      "aspect": 0.7309,
+      "anchorX": 0.4811,
+      "anchorY": 0.9452
+    },
+    "ani_436": {
+      "id": "ani_436",
+      "name": "松鼠猴",
+      "size": 1,
+      "category": "primate",
+      "continent": "americas",
+      "file": "./assets/animals_cutout/ani_436.png",
+      "width": 221,
+      "height": 219,
+      "aspect": 1.0091,
+      "anchorX": 0.4509,
+      "anchorY": 0.9018
+    },
+    "ani_441": {
+      "id": "ani_441",
+      "name": "金雕",
+      "size": 3,
+      "category": "bird",
+      "continent": "europe",
+      "file": "./assets/animals_cutout/ani_441.png",
+      "width": 275,
+      "height": 277,
+      "aspect": 0.9928,
+      "anchorX": 0.5469,
+      "anchorY": 0.926
+    },
+    "ani_442": {
+      "id": "ani_442",
+      "name": "安第斯神鹫",
+      "size": 4,
+      "category": "bird",
+      "continent": "americas",
+      "file": "./assets/animals_cutout/ani_442.png",
+      "width": 237,
+      "height": 274,
+      "aspect": 0.865,
+      "anchorX": 0.4,
+      "anchorY": 0.9106
+    },
+    "ani_443": {
+      "id": "ani_443",
+      "name": "大火烈鸟",
+      "size": 2,
+      "category": "bird",
+      "continent": "europe",
+      "file": "./assets/animals_cutout/ani_443.png",
+      "width": 368,
+      "height": 286,
+      "aspect": 1.2867,
+      "anchorX": 0.62,
+      "anchorY": 0.8816
+    },
+    "ani_444": {
+      "id": "ani_444",
+      "name": "帝企鹅",
+      "size": 3,
+      "category": "bird",
+      "continent": "australia",
+      "file": "./assets/animals_cutout/ani_444.png",
+      "width": 164,
+      "height": 292,
+      "aspect": 0.5616,
+      "anchorX": 0.4726,
+      "anchorY": 0.9503
+    },
+    "ani_445": {
+      "id": "ani_445",
+      "name": "蓝黄金刚鹦鹉",
+      "size": 1,
+      "category": "bird",
+      "continent": "americas",
+      "file": "./assets/animals_cutout/ani_445.png",
+      "width": 196,
+      "height": 324,
+      "aspect": 0.6049,
+      "anchorX": 0.6097,
+      "anchorY": 0.9583
+    },
+    "ani_446": {
+      "id": "ani_446",
+      "name": "笑翠鸟",
+      "size": 1,
+      "category": "bird",
+      "continent": "australia",
+      "file": "./assets/animals_cutout/ani_446.png",
+      "width": 203,
+      "height": 214,
+      "aspect": 0.9486,
+      "anchorX": 0.38,
+      "anchorY": 0.9229
+    },
+    "ani_451": {
+      "id": "ani_451",
+      "name": "科莫多巨蜥",
+      "size": 3,
+      "category": "reptile",
+      "continent": "asia",
+      "file": "./assets/animals_cutout/ani_451.png",
+      "width": 368,
+      "height": 121,
+      "aspect": 3.0413,
+      "anchorX": 0.5977,
+      "anchorY": 0.8967
+    },
+    "ani_452": {
+      "id": "ani_452",
+      "name": "尼罗鳄",
+      "size": 4,
+      "category": "reptile",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_452.png",
+      "width": 368,
+      "height": 89,
+      "aspect": 4.1348,
+      "anchorX": 0.38,
+      "anchorY": 0.88
+    },
+    "ani_453": {
+      "id": "ani_453",
+      "name": "加拉帕戈斯象龟",
+      "size": 3,
+      "category": "reptile",
+      "continent": "americas",
+      "file": "./assets/animals_cutout/ani_453.png",
+      "width": 351,
+      "height": 236,
+      "aspect": 1.4873,
+      "anchorX": 0.456,
+      "anchorY": 0.88
+    },
+    "ani_454": {
+      "id": "ani_454",
+      "name": "森蚺",
+      "size": 3,
+      "category": "reptile",
+      "continent": "americas",
+      "file": "./assets/animals_cutout/ani_454.png",
+      "width": 368,
+      "height": 153,
+      "aspect": 2.4052,
+      "anchorX": 0.4183,
+      "anchorY": 0.9118
+    },
+    "ani_455": {
+      "id": "ani_455",
+      "name": "豹纹变色龙",
+      "size": 1,
+      "category": "reptile",
+      "continent": "africa",
+      "file": "./assets/animals_cutout/ani_455.png",
+      "width": 368,
+      "height": 257,
+      "aspect": 1.4319,
+      "anchorX": 0.62,
+      "anchorY": 0.9319
+    },
+    "ani_456": {
+      "id": "ani_456",
+      "name": "澳洲伞蜥",
+      "size": 1,
+      "category": "reptile",
+      "continent": "australia",
+      "file": "./assets/animals_cutout/ani_456.png",
+      "width": 368,
+      "height": 270,
+      "aspect": 1.363,
+      "anchorX": 0.573,
+      "anchorY": 0.8907
+    },
+    "ani_461": {
+      "id": "ani_461",
+      "name": "羊驼",
+      "size": 0,
+      "category": "petting",
+      "continent": null,
+      "file": "./assets/animals_cutout/ani_461.png",
+      "width": 263,
+      "height": 346,
+      "aspect": 0.7601,
+      "anchorX": 0.515,
+      "anchorY": 0.9176
+    },
+    "ani_462": {
+      "id": "ani_462",
+      "name": "设得兰矮种马",
+      "size": 0,
+      "category": "petting",
+      "continent": null,
+      "file": "./assets/animals_cutout/ani_462.png",
+      "width": 348,
+      "height": 314,
+      "aspect": 1.1083,
+      "anchorX": 0.4423,
+      "anchorY": 0.9124
+    },
+    "ani_463": {
+      "id": "ani_463",
+      "name": "非洲侏儒山羊",
+      "size": 0,
+      "category": "petting",
+      "continent": null,
+      "file": "./assets/animals_cutout/ani_463.png",
+      "width": 290,
+      "height": 285,
+      "aspect": 1.0175,
+      "anchorX": 0.445,
+      "anchorY": 0.9175
+    },
+    "ani_464": {
+      "id": "ani_464",
+      "name": "荷兰猪 (豚鼠)",
+      "size": 0,
+      "category": "petting",
+      "continent": null,
+      "file": "./assets/animals_cutout/ani_464.png",
+      "width": 368,
+      "height": 140,
+      "aspect": 2.6286,
+      "anchorX": 0.5079,
+      "anchorY": 0.925
+    },
+    "mar_501": {
+      "id": "mar_501",
+      "file": "./assets/animals_cutout/mar_501.png",
+      "width": 264,
+      "height": 161,
+      "aspect": 1.6398,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_502": {
+      "id": "mar_502",
+      "file": "./assets/animals_cutout/mar_502.png",
+      "width": 272,
+      "height": 167,
+      "aspect": 1.6287,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_503": {
+      "id": "mar_503",
+      "file": "./assets/animals_cutout/mar_503.png",
+      "width": 273,
+      "height": 140,
+      "aspect": 1.95,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_504": {
+      "id": "mar_504",
+      "file": "./assets/animals_cutout/mar_504.png",
+      "width": 247,
+      "height": 146,
+      "aspect": 1.6918,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_505": {
+      "id": "mar_505",
+      "file": "./assets/animals_cutout/mar_505.png",
+      "width": 253,
+      "height": 158,
+      "aspect": 1.6013,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_506": {
+      "id": "mar_506",
+      "file": "./assets/animals_cutout/mar_506.png",
+      "width": 278,
+      "height": 137,
+      "aspect": 2.0292,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_507": {
+      "id": "mar_507",
+      "file": "./assets/animals_cutout/mar_507.png",
+      "width": 220,
+      "height": 149,
+      "aspect": 1.4765,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_508": {
+      "id": "mar_508",
+      "file": "./assets/animals_cutout/mar_508.png",
+      "width": 250,
+      "height": 169,
+      "aspect": 1.4793,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_509": {
+      "id": "mar_509",
+      "file": "./assets/animals_cutout/mar_509.png",
+      "width": 137,
+      "height": 168,
+      "aspect": 0.8155,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_510": {
+      "id": "mar_510",
+      "file": "./assets/animals_cutout/mar_510.png",
+      "width": 268,
+      "height": 118,
+      "aspect": 2.2712,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_511": {
+      "id": "mar_511",
+      "file": "./assets/animals_cutout/mar_511.png",
+      "width": 215,
+      "height": 174,
+      "aspect": 1.2356,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_512": {
+      "id": "mar_512",
+      "file": "./assets/animals_cutout/mar_512.png",
+      "width": 224,
+      "height": 155,
+      "aspect": 1.4452,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_513": {
+      "id": "mar_513",
+      "file": "./assets/animals_cutout/mar_513.png",
+      "width": 225,
+      "height": 166,
+      "aspect": 1.3554,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_514": {
+      "id": "mar_514",
+      "file": "./assets/animals_cutout/mar_514.png",
+      "width": 215,
+      "height": 162,
+      "aspect": 1.3272,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_515": {
+      "id": "mar_515",
+      "file": "./assets/animals_cutout/mar_515.png",
+      "width": 290,
+      "height": 135,
+      "aspect": 2.1481,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_516": {
+      "id": "mar_516",
+      "file": "./assets/animals_cutout/mar_516.png",
+      "width": 126,
+      "height": 153,
+      "aspect": 0.8235,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_601": {
+      "id": "wiz_601",
+      "file": "./assets/animals_cutout/wiz_601.png",
+      "width": 127,
+      "height": 164,
+      "aspect": 0.7744,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_602": {
+      "id": "wiz_602",
+      "file": "./assets/animals_cutout/wiz_602.png",
+      "width": 119,
+      "height": 169,
+      "aspect": 0.7041,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_603": {
+      "id": "wiz_603",
+      "file": "./assets/animals_cutout/wiz_603.png",
+      "width": 140,
+      "height": 133,
+      "aspect": 1.0526,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_604": {
+      "id": "wiz_604",
+      "file": "./assets/animals_cutout/wiz_604.png",
+      "width": 101,
+      "height": 170,
+      "aspect": 0.5941,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_605": {
+      "id": "wiz_605",
+      "file": "./assets/animals_cutout/wiz_605.png",
+      "width": 265,
+      "height": 180,
+      "aspect": 1.4722,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_606": {
+      "id": "wiz_606",
+      "file": "./assets/animals_cutout/wiz_606.png",
+      "width": 190,
+      "height": 178,
+      "aspect": 1.0674,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_607": {
+      "id": "wiz_607",
+      "file": "./assets/animals_cutout/wiz_607.png",
+      "width": 163,
+      "height": 177,
+      "aspect": 0.9209,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_608": {
+      "id": "wiz_608",
+      "file": "./assets/animals_cutout/wiz_608.png",
+      "width": 264,
+      "height": 175,
+      "aspect": 1.5086,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_609": {
+      "id": "wiz_609",
+      "file": "./assets/animals_cutout/wiz_609.png",
+      "width": 266,
+      "height": 180,
+      "aspect": 1.4778,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_610": {
+      "id": "wiz_610",
+      "file": "./assets/animals_cutout/wiz_610.png",
+      "width": 153,
+      "height": 170,
+      "aspect": 0.9,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_611": {
+      "id": "wiz_611",
+      "file": "./assets/animals_cutout/wiz_611.png",
+      "width": 208,
+      "height": 173,
+      "aspect": 1.2023,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_612": {
+      "id": "wiz_612",
+      "file": "./assets/animals_cutout/wiz_612.png",
+      "width": 231,
+      "height": 170,
+      "aspect": 1.3588,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_613": {
+      "id": "wiz_613",
+      "file": "./assets/animals_cutout/wiz_613.png",
+      "width": 226,
+      "height": 172,
+      "aspect": 1.314,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_614": {
+      "id": "wiz_614",
+      "file": "./assets/animals_cutout/wiz_614.png",
+      "width": 256,
+      "height": 168,
+      "aspect": 1.5238,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_615": {
+      "id": "wiz_615",
+      "file": "./assets/animals_cutout/wiz_615.png",
+      "width": 287,
+      "height": 173,
+      "aspect": 1.659,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_616": {
+      "id": "wiz_616",
+      "file": "./assets/animals_cutout/wiz_616.png",
+      "width": 291,
+      "height": 175,
+      "aspect": 1.6629,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_617": {
+      "id": "wiz_617",
+      "file": "./assets/animals_cutout/wiz_617.png",
+      "width": 288,
+      "height": 225,
+      "aspect": 1.28,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_618": {
+      "id": "wiz_618",
+      "file": "./assets/animals_cutout/wiz_618.png",
+      "width": 166,
+      "height": 233,
+      "aspect": 0.7124,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_619": {
+      "id": "wiz_619",
+      "file": "./assets/animals_cutout/wiz_619.png",
+      "width": 229,
+      "height": 227,
+      "aspect": 1.0088,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_620": {
+      "id": "wiz_620",
+      "file": "./assets/animals_cutout/wiz_620.png",
+      "width": 226,
+      "height": 198,
+      "aspect": 1.1414,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_621": {
+      "id": "wiz_621",
+      "file": "./assets/animals_cutout/wiz_621.png",
+      "width": 294,
+      "height": 220,
+      "aspect": 1.3364,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_622": {
+      "id": "wiz_622",
+      "file": "./assets/animals_cutout/wiz_622.png",
+      "width": 185,
+      "height": 173,
+      "aspect": 1.0694,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_623": {
+      "id": "wiz_623",
+      "file": "./assets/animals_cutout/wiz_623.png",
+      "width": 277,
+      "height": 229,
+      "aspect": 1.2096,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_624": {
+      "id": "wiz_624",
+      "file": "./assets/animals_cutout/wiz_624.png",
+      "width": 198,
+      "height": 240,
+      "aspect": 0.825,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_517": {
+      "id": "mar_517",
+      "file": "./assets/animals_cutout/mar_517.png",
+      "width": 291,
+      "height": 158,
+      "aspect": 1.8418,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "mar_518": {
+      "id": "mar_518",
+      "file": "./assets/animals_cutout/mar_518.png",
+      "width": 296,
+      "height": 156,
+      "aspect": 1.8974,
+      "anchorX": 0.5,
+      "anchorY": 0.94
+    },
+    "wiz_625": {
+      "path": "assets/animals_cutout/wiz_625.png",
+      "width": 320,
+      "height": 240,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_626": {
+      "path": "assets/animals_cutout/wiz_626.png",
+      "width": 287,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_627": {
+      "path": "assets/animals_cutout/wiz_627.png",
+      "width": 258,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_628": {
+      "path": "assets/animals_cutout/wiz_628.png",
+      "width": 273,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_629": {
+      "path": "assets/animals_cutout/wiz_629.png",
+      "width": 310,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_630": {
+      "path": "assets/animals_cutout/wiz_630.png",
+      "width": 302,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_631": {
+      "path": "assets/animals_cutout/wiz_631.png",
+      "width": 215,
+      "height": 311,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_632": {
+      "path": "assets/animals_cutout/wiz_632.png",
+      "width": 320,
+      "height": 262,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_633": {
+      "path": "assets/animals_cutout/wiz_633.png",
+      "width": 320,
+      "height": 296,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_634": {
+      "path": "assets/animals_cutout/wiz_634.png",
+      "width": 290,
+      "height": 249,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_635": {
+      "path": "assets/animals_cutout/wiz_635.png",
+      "width": 255,
+      "height": 318,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_636": {
+      "path": "assets/animals_cutout/wiz_636.png",
+      "width": 295,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_637": {
+      "path": "assets/animals_cutout/wiz_637.png",
+      "width": 298,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_638": {
+      "path": "assets/animals_cutout/wiz_638.png",
+      "width": 320,
+      "height": 252,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_639": {
+      "path": "assets/animals_cutout/wiz_639.png",
+      "width": 274,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_640": {
+      "path": "assets/animals_cutout/wiz_640.png",
+      "width": 249,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_641": {
+      "path": "assets/animals_cutout/wiz_641.png",
+      "width": 320,
+      "height": 274,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_642": {
+      "path": "assets/animals_cutout/wiz_642.png",
+      "width": 320,
+      "height": 306,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_643": {
+      "path": "assets/animals_cutout/wiz_643.png",
+      "width": 320,
+      "height": 311,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_644": {
+      "path": "assets/animals_cutout/wiz_644.png",
+      "width": 320,
+      "height": 301,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_645": {
+      "path": "assets/animals_cutout/wiz_645.png",
+      "width": 308,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_646": {
+      "path": "assets/animals_cutout/wiz_646.png",
+      "width": 320,
+      "height": 261,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_647": {
+      "path": "assets/animals_cutout/wiz_647.png",
+      "width": 293,
+      "height": 320,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "wiz_648": {
+      "path": "assets/animals_cutout/wiz_648.png",
+      "width": 320,
+      "height": 234,
+      "anchorX": 0.5,
+      "anchorY": 0.86
+    },
+    "ani_471": {
+      "id": "ani_471",
+      "name": "欧亚猞猁",
+      "file": "./assets/animals_cutout/ani_471.png",
+      "width": 320,
+      "height": 278,
+      "aspect": 1.1511,
+      "anchorX": 0.4643,
+      "anchorY": 0.93
+    },
+    "ani_472": {
+      "id": "ani_472",
+      "name": "白鹳",
+      "file": "./assets/animals_cutout/ani_472.png",
+      "width": 290,
+      "height": 320,
+      "aspect": 0.9062,
+      "anchorX": 0.5774,
+      "anchorY": 0.94
+    },
+    "ani_473": {
+      "id": "ani_473",
+      "name": "欧洲火蝾螈",
+      "file": "./assets/animals_cutout/ani_473.png",
+      "width": 320,
+      "height": 125,
+      "aspect": 2.56,
+      "anchorX": 0.5275,
+      "anchorY": 0.9
+    },
+    "ani_474": {
+      "id": "ani_474",
+      "name": "欧洲盘羊",
+      "file": "./assets/animals_cutout/ani_474.png",
+      "width": 300,
+      "height": 320,
+      "aspect": 0.9375,
+      "anchorX": 0.3822,
+      "anchorY": 0.94
+    },
+    "ani_475": {
+      "id": "ani_475",
+      "name": "鹤鸵 (食火鸡)",
+      "file": "./assets/animals_cutout/ani_475.png",
+      "width": 285,
+      "height": 320,
+      "aspect": 0.8906,
+      "anchorX": 0.5477,
+      "anchorY": 0.94
+    },
+    "ani_476": {
+      "id": "ani_476",
+      "name": "澳洲蓝舌蜥",
+      "file": "./assets/animals_cutout/ani_476.png",
+      "width": 320,
+      "height": 111,
+      "aspect": 2.8829,
+      "anchorX": 0.7947,
+      "anchorY": 0.88
+    },
+    "ani_477": {
+      "id": "ani_477",
+      "name": "袋熊",
+      "file": "./assets/animals_cutout/ani_477.png",
+      "width": 320,
+      "height": 232,
+      "aspect": 1.3793,
+      "anchorX": 0.3316,
+      "anchorY": 0.92
+    },
+    "ani_478": {
+      "id": "ani_478",
+      "name": "眼镜熊",
+      "file": "./assets/animals_cutout/ani_478.png",
+      "width": 264,
+      "height": 320,
+      "aspect": 0.825,
+      "anchorX": 0.506,
+      "anchorY": 0.93
+    },
+    "ani_479": {
+      "id": "ani_479",
+      "name": "黑吼猴",
+      "file": "./assets/animals_cutout/ani_479.png",
+      "width": 315,
+      "height": 320,
+      "aspect": 0.9844,
+      "anchorX": 0.2102,
+      "anchorY": 0.9
+    },
+    "ani_480": {
+      "id": "ani_480",
+      "name": "懒熊",
+      "file": "./assets/animals_cutout/ani_480.png",
+      "width": 320,
+      "height": 256,
+      "aspect": 1.25,
+      "anchorX": 0.5485,
+      "anchorY": 0.93
+    },
+    "ani_481": {
+      "id": "ani_481",
+      "name": "长鼻猴",
+      "file": "./assets/animals_cutout/ani_481.png",
+      "width": 286,
+      "height": 320,
+      "aspect": 0.8938,
+      "anchorX": 0.0299,
+      "anchorY": 0.91
+    },
+    "wiz_649": {
+      "id": "wiz_649",
+      "name": "火蜥蜴",
+      "file": "./assets/animals_cutout/wiz_649.png",
+      "width": 320,
+      "height": 266,
+      "aspect": 1.203,
+      "anchorX": 0.6917,
+      "anchorY": 0.88
+    },
+    "wiz_650": {
+      "id": "wiz_650",
+      "name": "火灰蛇",
+      "file": "./assets/animals_cutout/wiz_650.png",
+      "width": 320,
+      "height": 239,
+      "aspect": 1.3389,
+      "anchorX": 0.6255,
+      "anchorY": 0.86
+    },
+    "wiz_651": {
+      "id": "wiz_651",
+      "name": "拉莫拉鱼",
+      "file": "./assets/animals_cutout/wiz_651.png",
+      "width": 320,
+      "height": 158,
+      "aspect": 2.0253,
+      "anchorX": 0.3548,
+      "anchorY": 0.86
+    },
+    "wiz_652": {
+      "id": "wiz_652",
+      "name": "五足怪",
+      "file": "./assets/animals_cutout/wiz_652.png",
+      "width": 320,
+      "height": 225,
+      "aspect": 1.4222,
+      "anchorX": 0.522,
+      "anchorY": 0.91
+    },
+    "wiz_653": {
+      "id": "wiz_653",
+      "name": "玛塔戈",
+      "file": "./assets/animals_cutout/wiz_653.png",
+      "width": 320,
+      "height": 172,
+      "aspect": 1.8605,
+      "anchorX": 0.7446,
+      "anchorY": 0.92
+    },
+    "wiz_654": {
+      "id": "wiz_654",
+      "name": "莫特拉鼠",
+      "file": "./assets/animals_cutout/wiz_654.png",
+      "width": 320,
+      "height": 214,
+      "aspect": 1.4953,
+      "anchorX": 0.3861,
+      "anchorY": 0.9
+    }
+  }
+}

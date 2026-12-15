@@ -1,0 +1,2900 @@
+// ============================================================================
+// 《方舟动物园》Ark Nova — 核心规则与状态引擎
+// ============================================================================
+
+import {
+  CARDS_TABLE_L1,
+  CARDS_TABLE_L2,
+  CONSERVATION_UNLOCK_BONUSES,
+  DONATION_COSTS,
+  getCrossoverAppeal,
+  getAppealIncome,
+  getReputationReach
+} from './data.js';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js';
+
+export const AUTOSAVE_KEY = 'ark_nova_autosave_v1';
+
+// 原版标准模式下替换「升级行动卡」的第 5 项保护项目解锁奖励
+const STANDARD_EXTRA_UNLOCK_BONUS = {
+  id: 'x2_coins3',
+  name: '强化物资补给 (+2 ✖️ 与 +3 💰)',
+  icon: '✖️',
+  desc: '立即获得 +2 ✖️ 增强标记与 +3 💰 金币！'
+};
+
+const DEFAULT_AVATARS = [
+  './assets/avatars/darwin.jpg',
+  './assets/avatars/goodall.jpg',
+  './assets/avatars/linnaeus.jpg',
+  './assets/avatars/attenborough.jpg'
+];
+
+const BUILDING_ISO_IMAGE = {
+  enc_1: './assets/iso/hab_empty.png',
+  enc_2: './assets/iso/hab_empty.png',
+  enc_3: './assets/iso/hab_empty.png',
+  enc_4: './assets/iso/hab_empty.png',
+  enc_5: './assets/iso/hab_empty.png',
+  petting_zoo: './assets/iso/petting_zoo.png',
+  kiosk: './assets/iso/kiosk.png',
+  pavilion: './assets/iso/pavilion.png',
+  aviary: './assets/iso/aviary.png',
+  reptile_house: './assets/iso/reptile_house.png',
+  aquarium_small: './assets/iso/aquarium_small.png',
+  aquarium_dome: './assets/iso/aquarium_dome.png'
+};
+
+const AXIAL_DIRS = [
+  [1, 0], [1, -1], [0, -1],
+  [-1, 0], [-1, 1], [0, 1]
+];
+
+export function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export function rotateAxial([dq, dr], steps = 0) {
+  let q = dq;
+  let r = dr;
+  const s = ((steps % 6) + 6) % 6;
+  for (let i = 0; i < s; i++) {
+    const nq = -r;
+    const nr = q + r;
+    q = nq;
+    r = nr;
+  }
+  return [q, r];
+}
+
+export function axialDistance(a, b) {
+  const dq = a.q - b.q;
+  const dr = a.r - b.r;
+  return (Math.abs(dq) + Math.abs(dq + dr) + Math.abs(dr)) / 2;
+}
+
+export class ArkNovaEngine {
+  constructor(onUpdate = () => {}, onSound = () => {}) {
+    this.onUpdate = onUpdate;
+    this.onSound = onSound;
+    this.state = null;
+    this.pack = buildActivePack({ themeId: 'real_world', marineExpansion: false });
+    this._summarySeq = 0;
+  }
+
+  getPack() {
+    if (!this.pack) {
+      this.pack = buildActivePack({
+        themeId: (this.state && this.state.themeId) || 'real_world',
+        marineExpansion: Boolean(this.state && this.state.marineExpansion)
+      });
+    }
+    return this.pack;
+  }
+
+  _getBuildingVisualUrl(buildingType) {
+    const pack = this.getPack();
+    const override = pack.preset && pack.preset.buildingSpriteOverrides && pack.preset.buildingSpriteOverrides[buildingType];
+    if (override) return `./assets/iso/${override}.png`;
+    return BUILDING_ISO_IMAGE[buildingType] || './assets/iso/hab_empty.png';
+  }
+
+  // --------------------------------------------------------------------------
+  // 初始化对局
+  // --------------------------------------------------------------------------
+  startNewGame(config) {
+    // config: { themeId, marineExpansion, relaxedMode, seats: [{ name, type: 'human'|'ai', aiLevel, color, mapId, avatar }] }
+    const themeId = config.themeId || 'real_world';
+    const marineExpansion = themeId === 'real_world' ? Boolean(config.marineExpansion) : false;
+    this.pack = buildActivePack({ themeId, marineExpansion });
+    const pack = this.pack;
+    const terms = pack.preset.terms;
+
+    const activeSeats = config.seats.filter(s => s.type !== 'off');
+    const playerCount = activeSeats.length;
+    const breakMax = playerCount === 1 ? 9 : playerCount === 2 ? 9 : playerCount === 3 ? 12 : 15;
+
+    // 组建主牌库 (动物/奇兽 + 赞助商/支援机构 + 保护项目)
+    const rawDeck = shuffle([
+      ...pack.animals.map(c => ({ ...c })),
+      ...pack.sponsors.map(c => ({ ...c })),
+      ...pack.deckProjects.map(c => ({ ...c }))
+    ]);
+
+    const finalCardsDeck = shuffle(pack.finalCards.map(c => ({ ...c })));
+    const baseProjects = shuffle([...pack.baseProjects]).slice(0, playerCount === 4 ? 4 : 3).map(p => ({
+      ...p,
+      tierClaims: { t3: [], t2: [], t1: [] } // playerIds
+    }));
+
+    // 中央6张展示区
+    const display = [];
+    for (let i = 0; i < 6; i++) {
+      if (rawDeck.length) display.push(rawDeck.pop());
+    }
+
+    // 协会/魔法部版图公共供应区
+    const partnerPool = {};
+    Object.keys(pack.continents).forEach(cid => {
+      partnerPool[cid] = Math.max(2, playerCount);
+    });
+    const uniPool = {};
+    pack.universities.forEach(u => {
+      uniPool[u.id] = Math.max(2, playerCount);
+    });
+
+    const defaultSeats = pack.preset.defaultSeats || [];
+    const players = activeSeats.map((seat, idx) => {
+      const resolvedMapId = MAP_ID_ALIASES[seat.mapId] || seat.mapId;
+      const mapDef = pack.maps.find(m => m.id === resolvedMapId) || pack.maps[0];
+      const dealt = [];
+      for (let k = 0; k < 6; k++) {
+        if (rawDeck.length) dealt.push(rawDeck.pop());
+      }
+
+      // 起始行动卡顺序：Animals 在 1 号位，其余 4 张随机排列在 2~5 号位（遵循原版规则）
+      const otherActions = shuffle(['cards', 'build', 'association', 'sponsors']);
+      const actionOrder = ['animals', ...otherActions];
+      const actionUpgrades = {
+        cards: false,
+        build: false,
+        animals: false,
+        association: false,
+        sponsors: false
+      };
+
+      const startBonusCoins = (mapDef.startingCoins || 0) || (mapDef.passiveId === 'park_resort' ? 3 : 0);
+      const fallbackAvatar = (defaultSeats[idx % defaultSeats.length] && defaultSeats[idx % defaultSeats.length].avatar)
+        || DEFAULT_AVATARS[idx % DEFAULT_AVATARS.length];
+
+      const playerObj = {
+        id: `p${idx}`,
+        index: idx,
+        name: seat.name,
+        avatar: seat.avatar || fallbackAvatar,
+        isAI: seat.type === 'ai',
+        aiLevel: seat.aiLevel || 'standard',
+        color: seat.color,
+        mapId: mapDef.id,
+        coins: 25 + startBonusCoins,
+        appeal: idx, // 原版顺位补偿：0, 1, 2, 3 起始魅力
+        conservation: 0,
+        reputation: 1,
+        xTokens: idx >= 2 ? 1 : 0,
+        totalWorkers: 1,
+        availableWorkers: 1,
+        handLimit: 3,
+        actionOrder, // index 0 -> Slot 1, index 4 -> Slot 5
+        actionUpgrades,
+        upgradeCount: 0,
+        hand: seat.type === 'ai' ? this._aiPickStartingHand(dealt) : dealt,
+        needsInitialMulligan: seat.type !== 'ai',
+        finalCard: finalCardsDeck.pop(),
+        partners: [],     // ['africa', ...]
+        universities: [], // ['uni_rep2', ...]
+        buildings: [],    // [{ id, type, size, cells:[key], occupants:[card], waterAdj, rockAdj }]
+        occupiedHexKeys: new Set(),
+        zooAnimals: [],
+        sponsors: [],
+        rescuedCards: [],
+        mapZonesClaimed: [],
+        hollywoodCount: 0,
+        iceCreamCount: 0,
+        harborActivated: false,
+        instituteActivated: false,
+        fullMapAwarded: false,
+        pouchedCards: 0,
+        supportedProjectsCount: 0,
+        unlockedBonuses: [], // ids from CONSERVATION_UNLOCK_BONUSES
+        milestonesClaimed: {
+          cons2: false, cons5: false, cons8: false,
+          rep3: false, rep5: false, rep8: false, rep10: false, rep12: false, rep13: false, rep15: false
+        },
+        assocTasksUsedThisBreak: [] // 记录本轮协会已占用槽位
+      };
+
+      // Map A / 魔法 A 等带预设起手建筑的地图：自动落位免费预建建筑
+      if (mapDef.startingBuildings && mapDef.startingBuildings.length > 0) {
+        mapDef.startingBuildings.forEach((sb, sbIdx) => {
+          const cat = pack.buildingCatalog.find(b => b.type === sb.type);
+          if (!cat) return;
+          const cellObjs = sb.cells.map(k => mapDef.cells.find(c => c.key === k)).filter(Boolean);
+          if (cellObjs.length !== sb.cells.length) return;
+          const adjWaterSet = new Set();
+          const adjRockSet = new Set();
+          for (const c of cellObjs) {
+            playerObj.occupiedHexKeys.add(c.key);
+            for (const [dq, dr] of AXIAL_DIRS) {
+              const nb = mapDef.cells.find(x => x.q === c.q + dq && x.r === c.r + dr);
+              if (nb && nb.terrain === 'water') adjWaterSet.add(nb.key);
+              if (nb && nb.terrain === 'rock') adjRockSet.add(nb.key);
+            }
+          }
+          playerObj.buildings.push({
+            id: `bld_start_${idx}_${sbIdx}`,
+            type: sb.type,
+            name: cat.name,
+            size: cat.size,
+            capacity: cat.capacity,
+            usedSlots: 0,
+            cells: sb.cells.slice(),
+            occupants: [],
+            waterAdj: adjWaterSet.size,
+            rockAdj: adjRockSet.size,
+            touchesTower: false,
+            touchesOutdoor: false
+          });
+        });
+      }
+
+      return playerObj;
+    });
+
+    const discardPile = [];
+
+    this.state = {
+      round: 1,
+      turnCount: 1,
+      activePlayerIndex: 0,
+      themeId,
+      marineExpansion,
+      relaxedMode: Boolean(config.relaxedMode),
+      players,
+      deck: rawDeck,
+      discardPile,
+      display, // length 6 (Slot 1 .. Slot 6)
+      baseProjects,
+      activeProjects: [...baseProjects],
+      partnerPool,
+      uniPool,
+      donationIndex: 0,
+      breakMax,
+      breakCounter: breakMax,
+      breaksCount: 0,
+      pendingQueue: [], // [{ playerId, type, title, ... }]
+      finalRoundTriggered: false,
+      triggeringPlayerIndex: null,
+      finalTurnsRemaining: 0,
+      gameOver: false,
+      standings: null,
+      lastTurnSummary: null,
+      logs: []
+    };
+
+    const modeDesc = themeId === 'wizarding'
+      ? '霍格沃茨魔法世界全转换'
+      : (marineExpansion ? '现代自然方舟 + 海洋世界扩展' : '现代自然方舟基础版');
+    this.log(
+      `🌿 《${terms.gameTitle}》新对局开启！【${modeDesc}】共 ${playerCount} 位守护者竞逐桂冠（${this.state.relaxedMode ? '爽玩模式 · 5卡可全升级' : '原版标准规则 · 5选4升级'}）。`,
+      'system'
+    );
+
+    // 为人类玩家加入起手 6 选 4 提示
+    players.forEach(p => {
+      if (p.needsInitialMulligan) {
+        this.state.pendingQueue.push({
+          id: `init_${p.id}`,
+          playerId: p.id,
+          type: 'initial_draft',
+          keepCount: 4,
+          title: `${p.name}：起手规划（请从 6 张起手牌中勾选保留 4 张）`
+        });
+      }
+    });
+
+    this.emitUpdate();
+  }
+
+  _aiPickStartingHand(cards) {
+    const scored = cards.map(c => {
+      let score = 0;
+      if (c.type === 'animal') {
+        score += 12 - Math.max(0, c.cost - 14) * 0.5;
+        if (!c.reqPartner && !c.reqAnimLvl2 && (!c.prereqTags || c.prereqTags.length === 0)) score += 6;
+      } else if (c.type === 'sponsor') {
+        score += 10 + (c.incomeCoins || 0) * 1.5;
+      } else {
+        score += 5;
+      }
+      return { c, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 4).map(x => x.c);
+  }
+
+  // --------------------------------------------------------------------------
+  // 基础查询辅助方法
+  // --------------------------------------------------------------------------
+  getActivePlayer() {
+    return this.state.players[this.state.activePlayerIndex];
+  }
+
+  getPlayer(playerId) {
+    return this.state.players.find(p => p.id === playerId);
+  }
+
+  getMap(player) {
+    const pack = this.getPack();
+    const resolvedId = MAP_ID_ALIASES[player.mapId] || player.mapId;
+    return pack.maps.find(m => m.id === resolvedId) || pack.maps[0];
+  }
+
+  getMapCell(map, key) {
+    return map.cells.find(c => c.key === key) || null;
+  }
+
+  getMapCellByAxial(map, q, r) {
+    return map.cells.find(c => c.q === q && c.r === r) || null;
+  }
+
+  getNeighbors(map, cell) {
+    const out = [];
+    for (const [dq, dr] of AXIAL_DIRS) {
+      const nb = this.getMapCellByAxial(map, cell.q + dq, cell.r + dr);
+      if (nb) out.push(nb);
+    }
+    return out;
+  }
+
+  isBorderCell(map, cell) {
+    // 严格官方拓扑边界法则：任意不规则轮廓下，地图邻格少于 6 格即为真实外缘边界格
+    return this.getNeighbors(map, cell).length < 6;
+  }
+
+  getActionStrength(player, actionId, xBoost = 0) {
+    const idx = player.actionOrder.indexOf(actionId);
+    return (idx + 1) + xBoost;
+  }
+
+  isActionUpgraded(player, actionId) {
+    return Boolean(player.actionUpgrades[actionId]);
+  }
+
+  getMaxUpgrades() {
+    return this.state && this.state.relaxedMode ? 5 : 4;
+  }
+
+  canUpgradeMore(player) {
+    if (!player) return false;
+    const upgradedCount = Object.values(player.actionUpgrades).filter(Boolean).length;
+    return upgradedCount < this.getMaxUpgrades() && upgradedCount < 5;
+  }
+
+  getConservationUnlockPool() {
+    if (this.state && this.state.relaxedMode) {
+      return [...CONSERVATION_UNLOCK_BONUSES];
+    }
+    return [
+      ...CONSERVATION_UNLOCK_BONUSES.filter(b => b.id !== 'upgrade_card'),
+      STANDARD_EXTRA_UNLOCK_BONUS
+    ];
+  }
+
+  hasSponsorPassive(player, passiveId) {
+    return player.sponsors.some(s => s.passive === passiveId);
+  }
+
+  // 统计玩家拥有的某类标识总数 (动物 + 赞助商 + 合作动物园 + 合作大学)
+  countTag(player, tag) {
+    const pack = this.getPack();
+    let count = 0;
+    for (const p of player.partners) {
+      if (p === tag) count++;
+    }
+    for (const uid of player.universities) {
+      const u = pack.universities.find(x => x.id === uid);
+      if (u && u.tags) {
+        count += u.tags.filter(t => t === tag).length;
+      }
+    }
+    for (const ani of player.zooAnimals) {
+      if (ani.continent === tag) count++;
+      if (ani.category === tag) count++;
+      if (ani.extraTags) {
+        count += ani.extraTags.filter(t => t === tag).length;
+      }
+      if (tag === 'rock' && (ani.rock || 0) > 0) count++;
+      if (tag === 'water' && (ani.water || 0) > 0) count++;
+    }
+    for (const sp of player.sponsors) {
+      if (sp.tags) {
+        count += sp.tags.filter(t => t === tag).length;
+      }
+    }
+    for (const rc of (player.rescuedCards || [])) {
+      if (rc.continent === tag) count++;
+      if (rc.category === tag) count++;
+      if (rc.extraTags && rc.extraTags.includes(tag)) count++;
+    }
+    return count;
+  }
+
+  getAllTagCounts(player) {
+    const pack = this.getPack();
+    const keys = [...Object.keys(pack.continents), ...Object.keys(pack.categories)];
+    const res = {};
+    keys.forEach(k => {
+      res[k] = this.countTag(player, k);
+    });
+    return res;
+  }
+
+  _pushToDisplay(card, allowWave = true) {
+    if (!card || !this.state) return;
+    this.state.display.push(card);
+    // 海洋世界扩展机制：海浪 (Wave) —— 当带海浪标记的牌补入展示区时，淘汰 1 号位旧牌并补 1 张新牌（单次防连锁）
+    if (allowWave && card.wave && this.state.display.length > 1) {
+      const flushed = this.state.display.shift();
+      if (flushed) {
+        this.state.discardPile.push(flushed);
+        this.log(`🌊 海浪潮汐触发！补入【${card.name}】冲刷淘汰了 1 号位【${flushed.name}】，展示区加速流动！`, 'info');
+      }
+      const replacement = this.drawFromDeck(1)[0];
+      if (replacement) {
+        this.state.display.push(replacement);
+      }
+    }
+  }
+
+  drawFromDeck(count = 1) {
+    const drawn = [];
+    for (let i = 0; i < count; i++) {
+      if (this.state.deck.length === 0 && this.state.discardPile.length > 0) {
+        this.state.deck = shuffle(this.state.discardPile);
+        this.state.discardPile = [];
+        this.log('🔄 牌库已耗尽，弃牌堆重新洗混作为新牌库。', 'system');
+      }
+      if (this.state.deck.length > 0) {
+        drawn.push(this.state.deck.pop());
+      }
+    }
+    return drawn;
+  }
+
+  _snapshotRes(player) {
+    return {
+      coins: player.coins,
+      appeal: player.appeal,
+      conservation: player.conservation,
+      reputation: player.reputation,
+      xTokens: player.xTokens,
+      hand: player.hand.length
+    };
+  }
+
+  _diffResDeltas(before, after, extra = []) {
+    const out = [];
+    const dCoins = after.coins - before.coins;
+    const dAppeal = after.appeal - before.appeal;
+    const dCons = after.conservation - before.conservation;
+    const dRep = after.reputation - before.reputation;
+    const dX = after.xTokens - before.xTokens;
+    if (dCoins !== 0) out.push({ icon: 'coin', label: `${dCoins > 0 ? '+' : ''}${dCoins}`, tone: dCoins > 0 ? 'gold' : 'spend' });
+    if (dAppeal !== 0) out.push({ icon: 'appeal', label: `${dAppeal > 0 ? '+' : ''}${dAppeal}`, tone: 'gold' });
+    if (dCons !== 0) out.push({ icon: 'conservation', label: `${dCons > 0 ? '+' : ''}${dCons}`, tone: 'emerald' });
+    if (dRep !== 0) out.push({ icon: 'reputation', label: `${dRep > 0 ? '+' : ''}${dRep}`, tone: 'sky' });
+    if (dX !== 0) out.push({ icon: 'xtoken', label: `${dX > 0 ? '+' : ''}${dX} X`, tone: 'violet' });
+    return [...out, ...extra];
+  }
+
+  _recordTurnSummary(summary) {
+    if (!this.state) return;
+    this._summarySeq = (this._summarySeq || 0) + 1;
+    this.state.lastTurnSummary = {
+      id: `sum_${Date.now()}_${this._summarySeq}`,
+      round: this.state.round,
+      ...summary
+    };
+  }
+
+  recordMultiBuildSummary(player, builtInfos, beforeSnap) {
+    if (!player || !builtInfos || builtInfos.length === 0) return;
+    const afterSnap = this._snapshotRes(player);
+    const lastBld = builtInfos[builtInfos.length - 1];
+    const names = builtInfos.map(b => b.name).join(' + ');
+    const pack = this.getPack();
+    const buildName = pack.actionDefs.build ? pack.actionDefs.build.name : '建造';
+    this._recordTurnSummary({
+      kind: 'build',
+      actor: { id: player.id, name: player.name, avatar: player.avatar, color: player.color, isAI: player.isAI },
+      title: `${buildName} · ${names}`,
+      subtitle: builtInfos.length > 1 ? `${buildName} II 连建 ${builtInfos.length} 座不同类型设施` : (lastBld.desc || '完成园区设施建设'),
+      visualType: 'building',
+      visualUrl: this._getBuildingVisualUrl(lastBld.type),
+      deltas: this._diffResDeltas(beforeSnap, afterSnap)
+    });
+  }
+
+  log(text, category = 'info') {
+    this.state.logs.unshift({
+      id: `${Date.now()}_${Math.random()}`,
+      round: this.state.round,
+      text,
+      category
+    });
+    if (this.state.logs.length > 90) {
+      this.state.logs.length = 90;
+    }
+  }
+
+  emitUpdate() {
+    if (this.state) {
+      this._pruneInvalidPendingDecisions();
+      this.saveToStorage();
+    }
+    this.onUpdate(this.state);
+  }
+
+  // --------------------------------------------------------------------------
+  // localStorage 自动存档与断点续玩序列化 / 反序列化
+  // --------------------------------------------------------------------------
+  serializeState() {
+    if (!this.state) return null;
+    const raw = {
+      ...this.state,
+      players: this.state.players.map(p => ({
+        ...p,
+        occupiedHexKeys: Array.from(p.occupiedHexKeys || []),
+        finalCardId: p.finalCard ? p.finalCard.id : (p.finalCardId || null),
+        finalCard: p.finalCard ? { id: p.finalCard.id, name: p.finalCard.name, desc: p.finalCard.desc, icon: p.finalCard.icon } : null
+      })),
+      waitingTurnAdvance: Boolean(this._waitingTurnAdvance),
+      savedAt: Date.now(),
+      version: 1
+    };
+    return raw;
+  }
+
+  deserializeState(raw) {
+    if (!raw || !Array.isArray(raw.players) || raw.players.length === 0) return null;
+    const themeId = raw.themeId || 'real_world';
+    const marineExpansion = themeId === 'real_world' ? Boolean(raw.marineExpansion) : false;
+    this.pack = buildActivePack({ themeId, marineExpansion });
+    const pack = this.pack;
+    const defaultSeats = pack.preset.defaultSeats || [];
+
+    const players = raw.players.map((p, idx) => {
+      const fcId = p.finalCardId || (p.finalCard && p.finalCard.id) || null;
+      const boundFinal = pack.finalCards.find(fc => fc.id === fcId) || pack.finalCards[0];
+      const fallbackAvatar = (defaultSeats[(p.index ?? idx) % defaultSeats.length] && defaultSeats[(p.index ?? idx) % defaultSeats.length].avatar)
+        || DEFAULT_AVATARS[(p.index ?? idx) % DEFAULT_AVATARS.length];
+      return {
+        ...p,
+        avatar: p.avatar || fallbackAvatar,
+        occupiedHexKeys: new Set(Array.isArray(p.occupiedHexKeys) ? p.occupiedHexKeys : []),
+        finalCard: boundFinal ? { ...boundFinal } : null
+      };
+    });
+
+    const restored = {
+      ...raw,
+      themeId,
+      marineExpansion,
+      relaxedMode: Boolean(raw.relaxedMode),
+      players,
+      pendingQueue: Array.isArray(raw.pendingQueue) ? raw.pendingQueue : [],
+      logs: Array.isArray(raw.logs) ? raw.logs : []
+    };
+    delete restored.waitingTurnAdvance;
+    delete restored.savedAt;
+    delete restored.version;
+
+    this.state = restored;
+    this._waitingTurnAdvance = Boolean(raw.waitingTurnAdvance);
+    this._pruneInvalidPendingDecisions();
+    this._checkPostPendingTurnAdvance();
+    return this.state;
+  }
+
+  saveToStorage() {
+    if (!this.state || typeof localStorage === 'undefined') return false;
+    try {
+      const payload = this.serializeState();
+      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(payload));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  getSavedGameSummary() {
+    if (typeof localStorage === 'undefined') return null;
+    try {
+      const text = localStorage.getItem(AUTOSAVE_KEY);
+      if (!text) return null;
+      const data = JSON.parse(text);
+      if (!data || data.gameOver || !Array.isArray(data.players) || data.players.length === 0) {
+        return null;
+      }
+      const activeP = data.players[data.activePlayerIndex] || data.players[0];
+      return {
+        round: data.round || 1,
+        turnCount: data.turnCount || 1,
+        playersCount: data.players.length,
+        activePlayerName: activeP ? activeP.name : '园长',
+        themeId: data.themeId || 'real_world',
+        marineExpansion: Boolean(data.marineExpansion),
+        savedAt: data.savedAt || Date.now()
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  loadFromStorage() {
+    if (typeof localStorage === 'undefined') return false;
+    try {
+      const text = localStorage.getItem(AUTOSAVE_KEY);
+      if (!text) return false;
+      const data = JSON.parse(text);
+      const ok = this.deserializeState(data);
+      if (!ok) return false;
+      this.emitUpdate();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  clearSavedGame() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.removeItem(AUTOSAVE_KEY);
+    } catch (_) {}
+  }
+
+  // 自动清理队首已失效/无选项的待决弹窗，彻底杜绝死锁
+  _pruneInvalidPendingDecisions() {
+    if (!this.state || !Array.isArray(this.state.pendingQueue)) return;
+    while (this.state.pendingQueue.length > 0) {
+      const item = this.state.pendingQueue[0];
+      const player = item ? this.getPlayer(item.playerId) : null;
+      if (!item || !player) {
+        this.state.pendingQueue.shift();
+        continue;
+      }
+
+      if (item.type === 'upgrade_action') {
+        if (!this.canUpgradeMore(player)) {
+          const maxUpg = this.getMaxUpgrades();
+          player.coins += 4;
+          this.log(`💰 ${player.name} 已达行动卡升级上限 (${player.upgradeCount}/${maxUpg})，改为领取 +4 💰 补偿！`, 'highlight');
+          this.state.pendingQueue.shift();
+          continue;
+        }
+      } else if (item.type === 'conservation_unlock') {
+        const poolIds = new Set(this.getConservationUnlockPool().map(b => b.id));
+        const avail = (item.options || []).filter(b => poolIds.has(b.id) && !player.unlockedBonuses.includes(b.id));
+        item.options = avail;
+        if (avail.length === 0) {
+          player.coins += 4;
+          this.log(`💰 ${player.name} 版图保护奖励已全部解锁，改为领取 +4 💰 补偿！`, 'highlight');
+          this.state.pendingQueue.shift();
+          continue;
+        }
+      } else if (item.type === 'discard_to_limit') {
+        const need = Math.min(item.discardCount || 0, player.hand.length);
+        if (need <= 0) {
+          this.state.pendingQueue.shift();
+          continue;
+        }
+      } else if (item.type === 'pick_drawn_cards') {
+        const cands = item.candidates || [];
+        if (cands.length === 0) {
+          this.state.pendingQueue.shift();
+          continue;
+        }
+        if (cands.length <= (item.keepCount || 0)) {
+          player.hand.push(...cands);
+          this.state.pendingQueue.shift();
+          continue;
+        }
+      }
+
+      break;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 轨道推进与里程碑奖励
+  // --------------------------------------------------------------------------
+  gainAppeal(player, amount, reason = '') {
+    if (!amount || amount <= 0) return;
+    player.appeal = Math.min(113, player.appeal + amount);
+    if (reason) {
+      this.log(`🎟️ ${player.name} ${reason}，魅力 +${amount}（当前 ${player.appeal}）`);
+    }
+  }
+
+  gainConservation(player, amount, reason = '') {
+    if (!amount || amount <= 0) return;
+    const prev = player.conservation;
+    player.conservation = Math.min(41, player.conservation + amount);
+    this.onSound('conservation');
+    if (reason) {
+      this.log(`🛡️ ${player.name} ${reason}，保护点数 +${amount}（当前 ${player.conservation}）`, 'highlight');
+    }
+
+    // 检查保护轨 2 / 5 / 8 里程碑 (原版标准模式：仅 2 点提供升级；5/8 点不含升级；爽玩模式额外开放升级)
+    const relaxed = Boolean(this.state.relaxedMode);
+    if (prev < 2 && player.conservation >= 2 && !player.milestonesClaimed.cons2) {
+      player.milestonesClaimed.cons2 = true;
+      this._enqueueMilestone(player, '保护轨达到 2 点里程碑', ['upgrade', 'worker', 'coins5']);
+    }
+    if (prev < 5 && player.conservation >= 5 && !player.milestonesClaimed.cons5) {
+      player.milestonesClaimed.cons5 = true;
+      this._enqueueMilestone(
+        player,
+        '保护轨达到 5 点里程碑',
+        relaxed ? ['worker', 'upgrade', 'coins5_x'] : ['worker', 'coins5_x', 'rep2_draw1']
+      );
+    }
+    if (prev < 8 && player.conservation >= 8 && !player.milestonesClaimed.cons8) {
+      player.milestonesClaimed.cons8 = true;
+      this._enqueueMilestone(
+        player,
+        '保护轨达到 8 点里程碑',
+        relaxed ? ['coins5_x', 'upgrade', 'worker'] : ['worker', 'coins5_x', 'appeal3_coins3']
+      );
+    }
+  }
+
+  gainReputation(player, amount, reason = '') {
+    if (!amount || amount <= 0) return;
+    const prev = player.reputation;
+    player.reputation = Math.min(15, player.reputation + amount);
+    if (player.reputation === prev) return;
+    if (reason) {
+      this.log(`📖 ${player.name} ${reason}，声望提升至 ${player.reputation}`);
+    }
+
+    const relaxed = Boolean(this.state.relaxedMode);
+    if (prev < 3 && player.reputation >= 3 && !player.milestonesClaimed.rep3) {
+      player.milestonesClaimed.rep3 = true;
+      if (relaxed) {
+        this._enqueueUpgradeCard(player, '声望达到 3 级奖励：升级 1 张行动卡');
+      } else {
+        const cards = this.drawFromDeck(1);
+        player.hand.push(...cards);
+        this.log(`🃏 ${player.name} 声望达到 3 级，从牌库免费抽 1 张牌！`, 'highlight');
+      }
+    }
+    if (prev < 5 && player.reputation >= 5 && !player.milestonesClaimed.rep5) {
+      player.milestonesClaimed.rep5 = true;
+      if (relaxed) {
+        this._grantWorker(player, '声望达到 5 级');
+      } else {
+        this._enqueueUpgradeCard(player, '声望达到 5 级奖励：升级 1 张行动卡');
+      }
+    }
+    if (prev < 8 && player.reputation >= 8 && !player.milestonesClaimed.rep8) {
+      player.milestonesClaimed.rep8 = true;
+      const cards = this.drawFromDeck(1);
+      player.hand.push(...cards);
+      this.log(`🃏 ${player.name} 声望达 8 级，免费抽 1 张牌！`);
+    }
+    if (prev < 10 && player.reputation >= 10 && !player.milestonesClaimed.rep10) {
+      player.milestonesClaimed.rep10 = true;
+      player.xTokens += 1;
+      player.coins += 2;
+      this.log(`✖️ ${player.name} 声望达 10 级，获得 +1 ✖️ 标记与 +2 💰！`);
+    }
+    if (prev < 12 && player.reputation >= 12 && !player.milestonesClaimed.rep12) {
+      player.milestonesClaimed.rep12 = true;
+      player.hand.push(...this.drawFromDeck(1));
+      this.log(`🃏 ${player.name} 声望达 12 级，免费抽 1 张牌！`);
+    }
+    if (prev < 13 && player.reputation >= 13 && !player.milestonesClaimed.rep13) {
+      player.milestonesClaimed.rep13 = true;
+      this.gainConservation(player, 1, '声望达到 13 级');
+    }
+    if (prev < 15 && player.reputation >= 15 && !player.milestonesClaimed.rep15) {
+      player.milestonesClaimed.rep15 = true;
+      this.gainConservation(player, 1, '声望登顶 15 级');
+    }
+  }
+
+  _grantWorker(player, reason = '') {
+    if (player.totalWorkers < 4) {
+      player.totalWorkers += 1;
+      player.availableWorkers += 1;
+      this.log(`👷 ${player.name} (${reason}) 招募了第 ${player.totalWorkers} 名协会员工！`, 'highlight');
+    } else {
+      player.coins += 4;
+      this.log(`💰 ${player.name} 员工已满4名，改为获得 +4 💰。`);
+    }
+  }
+
+  _enqueueUpgradeCard(player, title) {
+    const unupgraded = Object.keys(player.actionUpgrades).filter(k => !player.actionUpgrades[k]);
+    if (!this.canUpgradeMore(player) || unupgraded.length === 0) {
+      const maxUpg = this.getMaxUpgrades();
+      player.coins += 4;
+      this.log(`💰 ${player.name} 已达行动卡升级上限 (${player.upgradeCount}/${maxUpg})，${title ? `(${title}) ` : ''}改为领取 +4 💰 补偿！`, 'highlight');
+      return;
+    }
+    if (player.isAI) {
+      const priority = ['animals', 'build', 'association', 'cards', 'sponsors'];
+      const pick = priority.find(k => !player.actionUpgrades[k]) || unupgraded[0];
+      this.upgradeActionCard(player, pick, title);
+    } else {
+      this.state.pendingQueue.push({
+        id: `upg_${Date.now()}_${Math.random()}`,
+        playerId: player.id,
+        type: 'upgrade_action',
+        title
+      });
+    }
+  }
+
+  _enqueueMilestone(player, title, options) {
+    if (player.isAI) {
+      if (options.includes('upgrade') && this.canUpgradeMore(player) && player.upgradeCount < 3) {
+        this._enqueueUpgradeCard(player, title);
+      } else if (options.includes('worker') && player.totalWorkers < 4) {
+        this._grantWorker(player, title);
+      } else if (options.includes('rep2_draw1')) {
+        this.gainReputation(player, 2, title);
+        player.hand.push(...this.drawFromDeck(1));
+      } else if (options.includes('appeal3_coins3')) {
+        this.gainAppeal(player, 3, title);
+        player.coins += 3;
+      } else {
+        player.coins += 5;
+        player.xTokens += 1;
+      }
+      return;
+    }
+    this.state.pendingQueue.push({
+      id: `ms_${Date.now()}_${Math.random()}`,
+      playerId: player.id,
+      type: 'milestone_choice',
+      title,
+      options
+    });
+  }
+
+  upgradeActionCard(player, actionId, reason = '') {
+    if (!actionId || player.actionUpgrades[actionId] || !this.canUpgradeMore(player)) return false;
+    player.actionUpgrades[actionId] = true;
+    player.upgradeCount = Object.values(player.actionUpgrades).filter(Boolean).length;
+    this.onSound('upgrade');
+    const actName = (this.getPack().actionDefs[actionId] || { name: actionId }).name;
+    this.log(`⬆️ ${player.name} 将【${actName}】升级至 II 级！${reason ? `(${reason})` : ''}`, 'highlight');
+    return true;
+  }
+
+  // 滑移行动卡至 1 号槽位
+  slideActionToSlot1(player, actionId) {
+    const idx = player.actionOrder.indexOf(actionId);
+    if (idx <= 0) return;
+    player.actionOrder.splice(idx, 1);
+    player.actionOrder.unshift(actionId);
+  }
+
+  // --------------------------------------------------------------------------
+  // 咖啡休息轨道与完整休息结算 (Coffee Break)
+  // --------------------------------------------------------------------------
+  advanceBreak(steps, actorName = '') {
+    if (steps <= 0) return false;
+    this.state.breakCounter = Math.max(0, this.state.breakCounter - steps);
+    if (actorName) {
+      this.log(`☕ ${actorName} 推进咖啡休息进度 +${steps} 格（当前 ${this.state.breakMax - this.state.breakCounter}/${this.state.breakMax}，距休息还剩 ${this.state.breakCounter} 格）`);
+    }
+    if (this.state.breakCounter === 0) {
+      this.triggerBreak();
+      return true;
+    }
+    return false;
+  }
+
+  triggerBreak() {
+    this.state.breaksCount += 1;
+    this.onSound('break');
+    this.log(`☕ ====== 第 ${this.state.breaksCount} 次咖啡休息阶段 (BREAK) 开始 ======`, 'break');
+
+    // 1. 中央展示区淘汰 1、2 号位，左移并补满 6 张
+    const removed = this.state.display.splice(0, 2).filter(Boolean);
+    this.state.discardPile.push(...removed);
+    while (this.state.display.length < 6) {
+      const next = this.drawFromDeck(1)[0];
+      if (!next) break;
+      this._pushToDisplay(next, true);
+    }
+
+    // 2. 所有玩家回收协会员工、计算收入、检查手牌上限
+    const breakIncomes = [];
+    for (const p of this.state.players) {
+      p.availableWorkers = p.totalWorkers;
+      p.assocTasksUsedThisBreak = [];
+
+      const breakdown = this.calculateBreakIncome(p);
+      p.coins += breakdown.totalCoins;
+      if (breakdown.rep > 0) {
+        this.gainReputation(p, breakdown.rep, '动物园学校休息收益');
+      }
+      if (breakdown.draw > 0) {
+        p.hand.push(...this.drawFromDeck(breakdown.draw));
+      }
+
+      breakIncomes.push({
+        id: p.id,
+        name: p.name,
+        avatar: p.avatar,
+        color: p.color,
+        coins: breakdown.totalCoins,
+        rep: breakdown.rep,
+        draw: breakdown.draw
+      });
+
+      this.log(
+        `💰 ${p.name} 休息收入 +${breakdown.totalCoins}💰（魅力基础 ${breakdown.appealIncome} + 售货亭 ${breakdown.kioskIncome} + 赞助商 ${breakdown.sponsorIncome}）`,
+        'info'
+      );
+
+      // 手牌上限检查
+      const over = p.hand.length - p.handLimit;
+      if (over > 0) {
+        if (p.isAI) {
+          // AI 自动弃掉评分最低的牌
+          p.hand.sort((a, b) => (a.cost || 8) - (b.cost || 8));
+          const discarded = p.hand.splice(p.handLimit, over);
+          this.state.discardPile.push(...discarded);
+          this.log(`🗂️ ${p.name} 按手牌上限弃置了 ${over} 张手牌。`);
+        } else {
+          this.state.pendingQueue.push({
+            id: `brk_disc_${p.id}_${this.state.breaksCount}`,
+            playerId: p.id,
+            type: 'discard_to_limit',
+            discardCount: over,
+            title: `☕ 休息阶段：你的手牌超出上限 (${p.hand.length}/${p.handLimit})，请选择弃置 ${over} 张手牌`
+          });
+        }
+      }
+    }
+
+    // 3. 重置咖啡标记并记录休息艺术结算浮卡
+    const terms = this.getPack().preset.terms;
+    this.state.breakCounter = this.state.breakMax;
+    this._recordTurnSummary({
+      kind: 'break',
+      actor: null,
+      title: `第 ${this.state.breaksCount} 次${terms.breakName}阶段结算`,
+      subtitle: `全体${terms.association}员工归队 · ${terms.folder}刷新 · 领取基础与场馆${terms.coin}`,
+      visualType: 'coffee',
+      visualIcon: 'coffee',
+      playerIncomes: breakIncomes,
+      deltas: []
+    });
+  }
+
+  calculateBreakIncome(player) {
+    const appealIncome = getAppealIncome(player.appeal);
+    const map = this.getMap(player);
+
+    // 售货亭收益：每座售货亭周围相邻的每座【已入驻围栏 / 凉亭】+1（Map 7 全清冷饮摊额外 +1/亭）
+    let kioskIncome = 0;
+    const kioskBoost = (this.hasSponsorPassive(player, 'kiosk_boost') ? 1 : 0)
+      + ((map.passiveId === 'ice_cream_parlors' && (player.iceCreamCount || 0) >= 3) ? 1 : 0);
+    const kiosks = player.buildings.filter(b => b.type === 'kiosk');
+
+    for (const k of kiosks) {
+      const kCell = this.getMapCell(map, k.cells[0]);
+      if (!kCell) continue;
+      const nbs = this.getNeighbors(map, kCell);
+      const countedBuildingIds = new Set();
+      let adjCount = 0;
+
+      for (const nb of nbs) {
+        const bld = player.buildings.find(b => b.id !== k.id && b.cells.includes(nb.key));
+        if (bld && !countedBuildingIds.has(bld.id)) {
+          const isProductive =
+            bld.type === 'pavilion' ||
+            (bld.occupants && bld.occupants.length > 0);
+          if (isProductive) {
+            countedBuildingIds.add(bld.id);
+            adjCount += 1;
+          }
+        }
+      }
+      kioskIncome += adjCount + (adjCount > 0 || (map.passiveId === 'ice_cream_parlors' && (player.iceCreamCount || 0) >= 3) ? kioskBoost : 0);
+    }
+
+    // Map 5 园区餐厅 / 三把扫帚酒馆：周围每有 1 格被建筑覆盖即产 +1 金币/加隆
+    if (map.passiveId === 'park_restaurant') {
+      for (const c of map.cells) {
+        if (c.terrain === 'restaurant') {
+          const coveredNbs = this.getNeighbors(map, c).filter(nb => player.occupiedHexKeys.has(nb.key)).length;
+          kioskIncome += coveredNbs;
+        }
+      }
+    }
+    // Map 4 商业港口 / 对角巷商贸港：激活后每次休息固定提供 +2 贸易红利
+    if (map.passiveId === 'commercial_harbor' && player.harborActivated) {
+      kioskIncome += 2;
+    }
+
+    // 赞助商收入
+    let sponsorIncome = 0;
+    let rep = 0;
+    let draw = 0;
+    for (const sp of player.sponsors) {
+      sponsorIncome += sp.incomeCoins || 0;
+      rep += sp.incomeRep || 0;
+      draw += sp.incomeDraw || 0;
+      if (sp.passive === 'cable_car') {
+        const rockOccupied = player.buildings.filter(b => b.occupants.length > 0 && b.rockAdj > 0).length;
+        sponsorIncome += Math.max(0, rockOccupied - 1);
+      }
+      if (sp.passive === 'reef_income') {
+        const reefCnt = this.countTag(player, 'reef');
+        sponsorIncome += Math.max(0, reefCnt - (sp.incomeCoins || 0));
+      }
+    }
+
+    return {
+      appealIncome,
+      kioskIncome,
+      sponsorIncome,
+      totalCoins: appealIncome + kioskIncome + sponsorIncome,
+      rep,
+      draw
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // 建造系统几何与合法性校验
+  // --------------------------------------------------------------------------
+  getFootprint(map, anchorKey, buildingType, shapeVariant = 0, rotation = 0) {
+    const anchor = this.getMapCell(map, anchorKey);
+    if (!anchor) return null;
+    const shapes = this.getPack().buildingShapes;
+    const variants = shapes[buildingType] || [[[0, 0]]];
+    const shape = variants[shapeVariant % variants.length];
+
+    const cells = [];
+    for (const offset of shape) {
+      const [rq, rr] = rotateAxial(offset, rotation);
+      const target = this.getMapCellByAxial(map, anchor.q + rq, anchor.r + rr);
+      if (!target) return null;
+      cells.push(target);
+    }
+    return cells;
+  }
+
+  getBuildCost(player, size) {
+    let raw = size * 2;
+    if (this.hasSponsorPassive(player, 'build_discount_2')) {
+      raw = Math.max(0, raw - 2);
+    }
+    return raw;
+  }
+
+  validateBuild(player, buildingType, anchorKey, shapeVariant = 0, rotation = 0, maxStrength = 5) {
+    const pack = this.getPack();
+    const terms = pack.preset.terms;
+    const cat = pack.buildingCatalog.find(b => b.type === buildingType);
+    if (!cat) return { ok: false, reason: '未知建筑类型' };
+
+    const upgraded = this.isActionUpgraded(player, 'build');
+    const buildName = pack.actionDefs.build ? pack.actionDefs.build.name : '建造';
+    if (cat.reqLvl2 && !upgraded) {
+      return { ok: false, reason: `需要升级【${buildName} II】行动卡才能建造此特殊场馆` };
+    }
+    if (cat.size > maxStrength) {
+      return { ok: false, reason: `当前建造强度为 ${maxStrength}，不足以建造 ${cat.size} 格建筑` };
+    }
+
+    // 限建1座检查
+    if (['petting_zoo', 'aviary', 'reptile_house', 'aquarium_small', 'aquarium_dome'].includes(buildingType)) {
+      if (player.buildings.some(b => b.type === buildingType)) {
+        return { ok: false, reason: `每座${terms.zoo}最多只能建造 1 座${cat.name}` };
+      }
+    }
+
+    const cost = this.getBuildCost(player, cat.size);
+    if (player.coins < cost) {
+      return { ok: false, reason: `${terms.coin}不足（需 ${cost}💰，当前 ${player.coins}💰）` };
+    }
+
+    const map = this.getMap(player);
+    const cells = this.getFootprint(map, anchorKey, buildingType, shapeVariant, rotation);
+    if (!cells) {
+      return { ok: false, reason: `超出${terms.zoo}园区边界` };
+    }
+
+    for (const c of cells) {
+      if (c.terrain !== 'grass') {
+        return { ok: false, reason: '不可在岩石山峰、水域/熔岩或固定地标上建造' };
+      }
+      if (player.occupiedHexKeys.has(c.key)) {
+        return { ok: false, reason: '该区域已有其它建筑' };
+      }
+      if (c.reqBuild2 && !upgraded) {
+        return { ok: false, reason: `红色施工区需要升级【${buildName} II】后才可开发` };
+      }
+    }
+
+    // 海洋水族馆水域邻接校验
+    if (cat.reqWaterAdj && cat.reqWaterAdj > 0) {
+      const adjWater = new Set();
+      for (const c of cells) {
+        for (const nb of this.getNeighbors(map, c)) {
+          if (nb.terrain === 'water') adjWater.add(nb.key);
+        }
+      }
+      if (adjWater.size < cat.reqWaterAdj) {
+        return { ok: false, reason: `【${cat.name}】必须至少紧邻 ${cat.reqWaterAdj} 格水域地形 💧` };
+      }
+    }
+
+    // 首座建筑必须贴边，后续建筑必须紧邻已有建筑
+    if (player.occupiedHexKeys.size === 0) {
+      const touchesBorder = cells.some(c => this.isBorderCell(map, c));
+      if (!touchesBorder) {
+        return { ok: false, reason: '园区首座建筑必须紧贴园区边缘或自然山水地形建造' };
+      }
+    } else {
+      const touchesExisting = cells.some(c =>
+        this.getNeighbors(map, c).some(nb => player.occupiedHexKeys.has(nb.key))
+      );
+      if (!touchesExisting) {
+        return { ok: false, reason: '新建筑必须与园区内已有建筑紧邻相接' };
+      }
+    }
+
+    // 售货亭不可紧邻另一座售货亭
+    if (buildingType === 'kiosk') {
+      const c0 = cells[0];
+      const existingKiosks = player.buildings.filter(b => b.type === 'kiosk');
+      for (const ek of existingKiosks) {
+        const ekCell = this.getMapCell(map, ek.cells[0]);
+        if (ekCell && axialDistance(c0, ekCell) <= 1) {
+          return { ok: false, reason: '售货亭之间不可直接紧邻，请保持至少 1 格间距' };
+        }
+      }
+    }
+
+    return { ok: true, cells, cost, cat };
+  }
+
+  placeBuilding(player, buildingType, anchorKey, shapeVariant = 0, rotation = 0) {
+    const map = this.getMap(player);
+    const check = this.validateBuild(player, buildingType, anchorKey, shapeVariant, rotation, 99);
+    if (!check.ok) return check;
+
+    const { cells, cost, cat } = check;
+    player.coins -= cost;
+
+    // 统计该建筑相邻的水域格数、岩石格数与特殊地标邻接
+    const adjWaterSet = new Set();
+    const adjRockSet = new Set();
+    let touchesTower = false;
+    let touchesOutdoor = false;
+    let touchesHarbor = false;
+    let touchesInstitute = false;
+
+    for (const c of cells) {
+      player.occupiedHexKeys.add(c.key);
+      for (const nb of this.getNeighbors(map, c)) {
+        if (nb.terrain === 'water') adjWaterSet.add(nb.key);
+        if (nb.terrain === 'rock') adjRockSet.add(nb.key);
+        if (nb.terrain === 'tower') touchesTower = true;
+        if (nb.terrain === 'outdoor') touchesOutdoor = true;
+        if (nb.terrain === 'harbor') touchesHarbor = true;
+        if (nb.terrain === 'institute') touchesInstitute = true;
+      }
+    }
+
+    const pack = this.getPack();
+    const terms = pack.preset.terms;
+    const isWiz = pack.themeId === 'wizarding';
+    const coinUnit = isWiz ? '加隆' : '💰';
+
+    const building = {
+      id: `bld_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+      type: buildingType,
+      name: cat.name,
+      size: cat.size,
+      capacity: cat.capacity,
+      usedSlots: 0,
+      cells: cells.map(c => c.key),
+      occupants: [],
+      waterAdj: adjWaterSet.size,
+      rockAdj: adjRockSet.size,
+      touchesTower,
+      touchesOutdoor
+    };
+    player.buildings.push(building);
+    this.onSound('build');
+    this.log(`🏗️ ${player.name} 花费 ${cost} ${coinUnit} 建造了【${cat.name}】`);
+
+    if (buildingType === 'pavilion') {
+      this.gainAppeal(player, 1, `建成${cat.name}`);
+    }
+
+    if (adjWaterSet.size > 0 && cat.capacity > 0 && map.passiveId === 'coral_cove') {
+      this.gainAppeal(player, 1, '珊瑚礁环礁邻水加成');
+    }
+
+    if (map.passiveId === 'lagoon' && (buildingType === 'aquarium_small' || buildingType === 'aquarium_dome')) {
+      this.gainReputation(player, 1, '泻湖水族馆落成加成');
+    }
+
+    if (touchesHarbor && map.passiveId === 'commercial_harbor' && !player.harborActivated) {
+      player.harborActivated = true;
+      player.coins += 3;
+      this.log(`⚓ ${player.name} 连通${isWiz ? '对角巷商贸港' : '商业港口'}：立即获 +3 ${coinUnit} 商港首航红利，此后每次休息 +2 ${coinUnit}！`, 'highlight');
+    }
+
+    if (touchesInstitute && map.passiveId === 'research_institute' && !player.instituteActivated) {
+      player.instituteActivated = true;
+      this.log(`🔬 ${player.name} 连通${isWiz ? '神秘事务司研究所' : '自然研究所'}：此后打出${terms.animalUnit}牌可自动无视 1 项前置条件！`, 'highlight');
+    }
+
+    // 结算覆盖格子的印刷奖励
+    for (const c of cells) {
+      if (c.bonus) {
+        this._grantHexPlacementBonus(player, c.bonus);
+        if (map.passiveId === 'park_resort') {
+          this.gainAppeal(player, 1, isWiz ? '伸展皮箱奖励格加成' : '皇家林苑奖励格开发加成');
+        }
+      }
+    }
+
+    // Map 13 蓝图规划园 / 活点地图：检查是否完整填满任一规划区
+    if (map.passiveId === 'drawing_board') {
+      const zoneNames = isWiz
+        ? { sector_a: '西翼密道区', sector_b: '中央礼堂区', sector_c: '东翼塔楼区' }
+        : { sector_a: '西规划区', sector_b: '中规划区', sector_c: '东规划区' };
+      player.mapZonesClaimed = player.mapZonesClaimed || [];
+      for (const zId of ['sector_a', 'sector_b', 'sector_c']) {
+        if (player.mapZonesClaimed.includes(zId)) continue;
+        const zCells = map.cells.filter(x => x.zone === zId && x.terrain === 'grass');
+        if (zCells.length > 0 && zCells.every(x => player.occupiedHexKeys.has(x.key))) {
+          player.mapZonesClaimed.push(zId);
+          player.coins += 4;
+          this.gainConservation(player, 1, `完成${zoneNames[zId]}`);
+          this.log(`📐 ${player.name} 完整填满【${zoneNames[zId]}】，获赠 +1 ${terms.conservation} 与 +4 ${coinUnit}！`, 'highlight');
+        }
+      }
+    }
+
+    // 官方满图闭环奖励：完全覆盖全图所有可建格，立即 +7 魅力/奇观！
+    if (!player.fullMapAwarded) {
+      const buildable = map.cells.filter(c => c.terrain === 'grass');
+      if (buildable.length > 0 && buildable.every(c => player.occupiedHexKeys.has(c.key))) {
+        player.fullMapAwarded = true;
+        this.gainAppeal(player, 7, `完整铺满${terms.zoo}全图`);
+        this.log(`🏆 ${player.name} 达成满图闭环壮举，立即获赠 +7 ${terms.appeal}！`, 'highlight');
+      }
+    }
+
+    return { ok: true, building };
+  }
+
+  _grantHexPlacementBonus(player, bonus) {
+    const pack = this.getPack();
+    const terms = pack.preset.terms;
+    const isWiz = pack.themeId === 'wizarding';
+    const coinUnit = isWiz ? '加隆' : '💰';
+
+    switch (bonus) {
+      case 'coin5':
+        player.coins += 5;
+        this.log(`💰 ${player.name} 覆盖版图奖励格，获得 +5 ${coinUnit}！`);
+        break;
+      case 'coin2':
+        player.coins += 2;
+        this.log(`💧 ${player.name} 覆盖湖岸返现格，获得 +2 ${coinUnit}！`);
+        break;
+      case 'rep1':
+        this.gainReputation(player, 1, `覆盖版图${terms.reputation}格`);
+        break;
+      case 'xtoken':
+        player.xTokens += 1;
+        this.log(`✖️ ${player.name} 覆盖版图奖励格，获得 +1 ${terms.xtoken}！`);
+        break;
+      case 'card1':
+        player.hand.push(...this.drawFromDeck(1));
+        this.log(`🃏 ${player.name} 覆盖版图奖励格，抽取 1 张${isWiz ? '典籍牌' : '手牌'}！`);
+        break;
+      case 'clever':
+        this._triggerClever(player, `覆盖版图${isWiz ? '灵动' : '机敏'}奖励格`);
+        break;
+      case 'appeal2':
+        this.gainAppeal(player, 2, `覆盖版图${terms.appeal}格`);
+        break;
+      case 'dig': {
+        const idx = this.state.deck.findIndex(c => c.type === 'animal');
+        if (idx >= 0) {
+          const [rescued] = this.state.deck.splice(idx, 1);
+          player.rescuedCards = player.rescuedCards || [];
+          player.rescuedCards.push(rescued);
+          this.log(`🏕️ ${player.name} 触发${isWiz ? '寻踪收容' : '救助站挖掘'}：收容【${rescued.name}】入档，永久保留其全部标识！`, 'highlight');
+        } else {
+          player.coins += 3;
+          this.log(`🏕️ ${player.name} 触发挖掘补给 +3 ${coinUnit}！`);
+        }
+        break;
+      }
+      case 'hollywood': {
+        player.hollywoodCount = (player.hollywoodCount || 0) + 1;
+        const sIdx = this.state.deck.findIndex(c => c.type === 'sponsor');
+        if (sIdx >= 0) {
+          const [sp] = this.state.deck.splice(sIdx, 1);
+          player.hand.push(sp);
+          this.log(`⭐ ${player.name} 覆盖${isWiz ? '魔法部勋章格' : '星光 [H] 格'}，检索【${sp.name}】加入手牌（${player.hollywoodCount}/3）！`, 'highlight');
+        } else {
+          player.hand.push(...this.drawFromDeck(1));
+        }
+        if (player.hollywoodCount === 3) {
+          this.log(`🌟 ${player.name} 集齐 3 处高地星标：此后所有${isWiz ? '支援机构' : '赞助商'}等级需求永久 -1！`, 'highlight');
+        }
+        break;
+      }
+      case 'icecream': {
+        player.iceCreamCount = (player.iceCreamCount || 0) + 1;
+        player.coins += 2;
+        this.log(`🍦 ${player.name} 覆盖${isWiz ? '蜂蜜公爵糖果摊' : '冷饮摊位'} +2 ${coinUnit}（${player.iceCreamCount}/3）！`);
+        if (player.iceCreamCount === 3) {
+          this.log(`🎉 ${player.name} 全清 3 处摊位：此后每次休息每座${isWiz ? '霍格莫德小摊' : '售货亭'}额外 +1 ${coinUnit}！`, 'highlight');
+        }
+        break;
+      }
+      case 'ai_core': {
+        player.xTokens += 1;
+        this.gainAppeal(player, 2, isWiz ? '激活魔导核' : '激活智械核心');
+        this.log(`⚡ ${player.name} 激活${isWiz ? '魔导核心' : '智械核心'}：+1 ${terms.xtoken}、+2 ${terms.appeal}！`, 'highlight');
+        break;
+      }
+      case 'cave': {
+        player.handLimit += 1;
+        player.coins += 2;
+        this.log(`🪨 ${player.name} 开发${isWiz ? '古灵阁藏宝窟' : '奇岩溶洞'}：手牌上限永久 +1（当前 ${player.handLimit}），获 +2 ${coinUnit}！`, 'highlight');
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // 动物入驻校验与结算
+  // --------------------------------------------------------------------------
+  getAnimalCost(player, card, displaySlotIndex = null) {
+    let cost = card.cost;
+    if (card.continent && player.partners.includes(card.continent)) {
+      cost -= 3;
+    }
+    if (this.hasSponsorPassive(player, 'vet_discount_2')) {
+      cost -= 2;
+    }
+    if (displaySlotIndex !== null) {
+      // 从展示区直接打出额外支付展位费 (槽位1~6 -> 0,1,1,2,2,3)
+      cost += Math.floor(displaySlotIndex / 2);
+    }
+    return Math.max(0, cost);
+  }
+
+  getEligibleEnclosures(player, card) {
+    const out = [];
+    const hasExtensionCharm = this.hasSponsorPassive(player, 'extension_charm');
+    for (const b of player.buildings) {
+      if (card.reqPettingZoo) {
+        if (b.type === 'petting_zoo' && b.occupants.length < 3) {
+          out.push(b);
+        }
+        continue;
+      }
+
+      // 普通标准围栏 (支持无痕伸展咒 +1 容量、Map 2 户外区邻接 +2 容量、鸟蛇自由伸缩 >=2 格)
+      if (b.type.startsWith('enc_')) {
+        const outdoorBonus = (b.touchesOutdoor && this.getMap(player).passiveId === 'outdoor_areas') ? 2 : 0;
+        const effectiveSize = b.size + (hasExtensionCharm ? 1 : 0) + outdoorBonus;
+        const sizeOk = card.occamyFlex ? (effectiveSize >= 2) : (effectiveSize >= card.size);
+        if (
+          b.occupants.length === 0 &&
+          sizeOk &&
+          b.waterAdj >= (card.water || 0) &&
+          b.rockAdj >= (card.rock || 0)
+        ) {
+          out.push(b);
+        }
+      } else if ((b.type === 'aquarium_small' || b.type === 'aquarium_dome') && card.seaSlots) {
+        // 海洋水族馆：自带水域生态，按剩余海水舱位容纳多只海洋/珊瑚礁生物
+        const cap = b.capacity || (b.type === 'aquarium_dome' ? 5 : 2);
+        const freeSlots = cap - (b.usedSlots || 0);
+        if (
+          freeSlots >= card.seaSlots &&
+          b.rockAdj >= (card.rock || 0)
+        ) {
+          out.push(b);
+        }
+      } else if (b.type === 'aviary' && card.aviarySlots) {
+        const freeSlots = (b.capacity || 5) - (b.usedSlots || 0);
+        if (
+          freeSlots >= card.aviarySlots &&
+          b.waterAdj >= (card.water || 0) &&
+          b.rockAdj >= (card.rock || 0)
+        ) {
+          out.push(b);
+        }
+      } else if (b.type === 'reptile_house' && card.reptileSlots) {
+        const freeSlots = (b.capacity || 5) - (b.usedSlots || 0);
+        if (
+          freeSlots >= card.reptileSlots &&
+          b.waterAdj >= (card.water || 0) &&
+          b.rockAdj >= (card.rock || 0)
+        ) {
+          out.push(b);
+        }
+      }
+    }
+
+    // 优先使用特殊场馆（水族馆/鸟舍/爬行馆）或最小刚好够用的围栏
+    const specialTypes = new Set(['aquarium_small', 'aquarium_dome', 'aviary', 'reptile_house']);
+    out.sort((a, b) => {
+      const aSpec = specialTypes.has(a.type) ? 0 : 1;
+      const bSpec = specialTypes.has(b.type) ? 0 : 1;
+      if (aSpec !== bSpec) return aSpec - bSpec;
+      return a.size - b.size;
+    });
+    return out;
+  }
+
+  canPlayAnimal(player, card, displaySlotIndex = null) {
+    const pack = this.getPack();
+    const terms = pack.preset.terms;
+    const aniActName = (pack.actionDefs.animals || { name: '动物' }).name;
+    if (card.type !== 'animal') return { ok: false, reason: `不是${terms.animalUnit}卡` };
+
+    if (displaySlotIndex !== null) {
+      if (!this.isActionUpgraded(player, 'animals')) {
+        return { ok: false, reason: `需升级【${aniActName} II】才可直接从${terms.folder}打出` };
+      }
+      const reach = getReputationReach(player.reputation);
+      if (displaySlotIndex + 1 > reach) {
+        return { ok: false, reason: `${terms.reputation}不足以触及${terms.folder} ${displaySlotIndex + 1} 号位` };
+      }
+    }
+
+    // Map 6 自然研究所 / 神秘事务司：连通后打出动物可自动无视 1 项前置条件（动物II / 合作园 / 1 枚前置标识）
+    let ignoreBudget = (player.instituteActivated && this.getMap(player).passiveId === 'research_institute') ? 1 : 0;
+
+    if (card.reqAnimLvl2 && !this.isActionUpgraded(player, 'animals')) {
+      if (ignoreBudget > 0) {
+        ignoreBudget--;
+      } else {
+        return { ok: false, reason: `需要升级【${aniActName} II】行动卡` };
+      }
+    }
+
+    if (card.reqPartner && !player.partners.includes(card.reqPartner)) {
+      if (ignoreBudget > 0) {
+        ignoreBudget--;
+      } else {
+        const pName = (pack.continents[card.reqPartner] || { name: card.reqPartner }).name;
+        return { ok: false, reason: `需要拥有【${pName}】${terms.partners}` };
+      }
+    }
+
+    if (card.prereqTags && card.prereqTags.length > 0) {
+      const needed = {};
+      card.prereqTags.forEach(t => { needed[t] = (needed[t] || 0) + 1; });
+      for (const [tag, reqCnt] of Object.entries(needed)) {
+        const have = this.countTag(player, tag);
+        if (have < reqCnt) {
+          const deficit = reqCnt - have;
+          if (ignoreBudget >= deficit) {
+            ignoreBudget -= deficit;
+          } else {
+            const tName = (pack.categories[tag] || pack.continents[tag] || { name: tag }).name;
+            return { ok: false, reason: `前置标识不足：需要 ${reqCnt} 个【${tName}】（当前 ${have}）` };
+          }
+        }
+      }
+    }
+
+    const cost = this.getAnimalCost(player, card, displaySlotIndex);
+    if (player.coins < cost) {
+      return { ok: false, reason: `${terms.coin}不足（需要 ${cost}💰，当前 ${player.coins}💰）` };
+    }
+
+    const enclosures = this.getEligibleEnclosures(player, card);
+    if (enclosures.length === 0) {
+      if (card.reqPettingZoo) {
+        const petBld = pack.buildingCatalog.find(b => b.type === 'petting_zoo');
+        return { ok: false, reason: `需要有空余位置的【${petBld ? petBld.name : '爱宠动物园'}】` };
+      }
+      const wr = [];
+      if (card.water) wr.push(`${card.water}格水邻接`);
+      if (card.rock) wr.push(`${card.rock}格岩石邻接`);
+      const seaHint = card.seaSlots ? ` 或有 ≥${card.seaSlots} 空舱的水族馆` : '';
+      return {
+        ok: false,
+        reason: `缺少可用空围栏（需尺寸 ≥ ${card.occamyFlex ? 2 : card.size}${wr.length ? ' 且满足 ' + wr.join('/') : ''}${seaHint}）`
+      };
+    }
+
+    return { ok: true, cost, enclosures };
+  }
+
+  // 计算单只动物在指定建筑中消耗的舱位数与该建筑在批次模拟中的剩余容量
+  _getBuildingSlotUsage(bld, card, simUsedSingleIds, simMultiUsed) {
+    if (bld.type.startsWith('enc_')) {
+      const free = (bld.occupants.length === 0 && !simUsedSingleIds.has(bld.id)) ? 1 : 0;
+      return { need: 1, free, isSingle: true };
+    }
+    if (bld.type === 'petting_zoo') {
+      const used = bld.occupants.length + (simMultiUsed.get(bld.id) || 0);
+      return { need: 1, free: 3 - used, isSingle: false };
+    }
+    if (bld.type === 'aviary') {
+      const used = (bld.usedSlots || 0) + (simMultiUsed.get(bld.id) || 0);
+      return { need: card.aviarySlots || 1, free: (bld.capacity || 5) - used, isSingle: false };
+    }
+    if (bld.type === 'reptile_house') {
+      const used = (bld.usedSlots || 0) + (simMultiUsed.get(bld.id) || 0);
+      return { need: card.reptileSlots || 1, free: (bld.capacity || 5) - used, isSingle: false };
+    }
+    if (bld.type === 'aquarium_small' || bld.type === 'aquarium_dome') {
+      const cap = bld.capacity || (bld.type === 'aquarium_dome' ? 5 : 2);
+      const used = (bld.usedSlots || 0) + (simMultiUsed.get(bld.id) || 0);
+      return { need: card.seaSlots || 1, free: cap - used, isSingle: false };
+    }
+    return { need: 1, free: 0, isSingle: true };
+  }
+
+  // 整批动物行动只读原子前置校验：确保 0 扣费、0 移牌、0 落子、0 泄露 pendingQueue
+  validateAnimalsBatch(player, plays = []) {
+    const pack = this.getPack();
+    const terms = pack.preset.terms;
+    if (!Array.isArray(plays) || plays.length === 0) {
+      return { ok: false, reason: `未选择要打出的${terms.animalUnit}` };
+    }
+
+    const seenCardIds = new Set();
+    const seenDisplaySlots = new Set();
+    const simUsedSingleIds = new Set();
+    const simMultiUsed = new Map();
+    let totalCost = 0;
+
+    for (const item of plays) {
+      if (!item) return { ok: false, reason: `存在无效的${terms.animalUnit}出牌项` };
+      const fromIdx = item.fromDisplayIndex ?? null;
+      let card = null;
+      if (fromIdx !== null) {
+        if (seenDisplaySlots.has(fromIdx)) {
+          return { ok: false, reason: `不能在同一回合重复选择展示区 #${fromIdx + 1} 号位` };
+        }
+        card = this.state.display[fromIdx];
+        if (!card || (item.cardId && card.id !== item.cardId)) {
+          return { ok: false, reason: `展示区 #${fromIdx + 1} 号位未找到对应${terms.animalUnit}牌` };
+        }
+        seenDisplaySlots.add(fromIdx);
+      } else {
+        card = player.hand.find(c => c.id === item.cardId);
+        if (!card) return { ok: false, reason: `手牌中未找到对应${terms.animalUnit}牌` };
+      }
+
+      if (seenCardIds.has(card.id)) {
+        return { ok: false, reason: `不能在同一回合重复打出【${card.name}】` };
+      }
+      seenCardIds.add(card.id);
+
+      const check = this.canPlayAnimal(player, card, fromIdx);
+      if (!check.ok) {
+        return { ok: false, reason: `无法引进【${card.name}】：${check.reason}` };
+      }
+
+      totalCost += check.cost;
+
+      // 校验围栏/多舱位特殊场馆在本批次内的累计容量（单容量围栏最多容纳 1 只）
+      let chosenEnc = null;
+      if (item.enclosureId) {
+        const reqEnc = check.enclosures.find(e => e.id === item.enclosureId);
+        if (!reqEnc) {
+          return { ok: false, reason: `所选围栏不满足【${card.name}】的入驻条件` };
+        }
+        const usage = this._getBuildingSlotUsage(reqEnc, card, simUsedSingleIds, simMultiUsed);
+        if (usage.free < usage.need) {
+          return { ok: false, reason: `【${reqEnc.name}】容量不足，无法同时容纳【${card.name}】` };
+        }
+        chosenEnc = reqEnc;
+      } else {
+        chosenEnc = check.enclosures.find(e => {
+          const usage = this._getBuildingSlotUsage(e, card, simUsedSingleIds, simMultiUsed);
+          return usage.free >= usage.need;
+        });
+        if (!chosenEnc) {
+          return { ok: false, reason: `空围栏或场馆容量不足，无法同时引进【${card.name}】` };
+        }
+      }
+
+      const finalUsage = this._getBuildingSlotUsage(chosenEnc, card, simUsedSingleIds, simMultiUsed);
+      if (finalUsage.isSingle) {
+        simUsedSingleIds.add(chosenEnc.id);
+      } else {
+        simMultiUsed.set(chosenEnc.id, (simMultiUsed.get(chosenEnc.id) || 0) + finalUsage.need);
+      }
+    }
+
+    if (totalCost > player.coins) {
+      return {
+        ok: false,
+        reason: `${terms.coin}不足以同时引进这 ${plays.length} 只${terms.animalUnit}（共需 ${totalCost}💰，当前 ${player.coins}💰）`
+      };
+    }
+
+    return { ok: true, totalCost };
+  }
+
+  playAnimal(player, cardId, enclosureId = null, fromDisplayIndex = null) {
+    let card = null;
+    let liveDisplayIdx = fromDisplayIndex;
+    if (fromDisplayIndex !== null) {
+      card = this.state.display[fromDisplayIndex];
+      if ((!card || (cardId && card.id !== cardId)) && cardId) {
+        liveDisplayIdx = this.state.display.findIndex(c => c.id === cardId);
+        card = liveDisplayIdx >= 0 ? this.state.display[liveDisplayIdx] : null;
+      }
+    } else {
+      card = player.hand.find(c => c.id === cardId);
+    }
+    if (!card) return { ok: false, reason: '未找到该动物牌' };
+
+    const check = this.canPlayAnimal(player, card, fromDisplayIndex);
+    if (!check.ok) return check;
+
+    const targetEnc =
+      (enclosureId && check.enclosures.find(e => e.id === enclosureId)) ||
+      check.enclosures[0];
+
+    // 扣款并移除卡牌
+    player.coins -= check.cost;
+    if (fromDisplayIndex !== null) {
+      if (liveDisplayIdx >= 0 && liveDisplayIdx < this.state.display.length) {
+        this.state.display.splice(liveDisplayIdx, 1);
+      }
+      const refill = this.drawFromDeck(1)[0];
+      if (refill) this._pushToDisplay(refill, true);
+    } else {
+      const idx = player.hand.findIndex(c => c.id === card.id);
+      if (idx >= 0) player.hand.splice(idx, 1);
+    }
+
+    // 放入围栏 / 特殊场馆
+    targetEnc.occupants.push(card);
+    if (targetEnc.type === 'aviary') {
+      targetEnc.usedSlots = (targetEnc.usedSlots || 0) + (card.aviarySlots || 1);
+    } else if (targetEnc.type === 'reptile_house') {
+      targetEnc.usedSlots = (targetEnc.usedSlots || 0) + (card.reptileSlots || 1);
+    } else if (targetEnc.type === 'aquarium_small' || targetEnc.type === 'aquarium_dome') {
+      targetEnc.usedSlots = (targetEnc.usedSlots || 0) + (card.seaSlots || 1);
+    }
+    player.zooAnimals.push(card);
+    this.onSound('animal');
+
+    this.log(`🐾 ${player.name} 花费 ${check.cost}💰 引进【${card.name}】入驻 ${targetEnc.name}！`, 'highlight');
+
+    // 基础数值奖励
+    if (card.appeal) this.gainAppeal(player, card.appeal, `引进${card.name}`);
+    if (card.conservation) this.gainConservation(player, card.conservation, `引进${card.name}`);
+    if (card.rep) this.gainReputation(player, card.rep, `引进${card.name}`);
+
+    // 官方地图入驻被动联动 (Map 1 瞭望塔 / Map 9 地理分区 / Map 14 泻湖)
+    const activeMap = this.getMap(player);
+    const activePack = this.getPack();
+    const isWizMode = activePack.themeId === 'wizarding';
+    const coinLbl = isWizMode ? '加隆' : '💰';
+    if (activeMap.passiveId === 'observation_tower' && targetEnc.type.startsWith('enc_') && targetEnc.touchesTower) {
+      this.gainAppeal(player, 2, isWizMode ? '紧邻天文塔入驻奇兽加成' : '紧邻瞭望塔入驻动物加成');
+    }
+    if (activeMap.passiveId === 'lagoon' && (targetEnc.waterAdj || 0) > 0) {
+      player.coins += 2;
+      this.log(`🌊 ${player.name} 紧邻泻湖入驻【${card.name}】，获赠 +2 ${coinLbl}！`);
+    }
+    if (activeMap.passiveId === 'geographical_zoo' && card.continent) {
+      player.mapZonesClaimed = player.mapZonesClaimed || [];
+      const bldZones = new Set(
+        targetEnc.cells.map(k => this.getMapCell(activeMap, k)).filter(Boolean).map(c => c.zone).filter(Boolean)
+      );
+      if (bldZones.has(card.continent) && !player.mapZonesClaimed.includes(card.continent)) {
+        player.mapZonesClaimed.push(card.continent);
+        player.coins += 3;
+        this.gainReputation(player, 1, `激活分区【${(activePack.continents[card.continent] || { name: card.continent }).name}】`);
+        this.log(`🗺️ ${player.name} 完成地理分区【${(activePack.continents[card.continent] || { name: card.continent }).name}】入驻（${player.mapZonesClaimed.length}/5）：+3 ${coinLbl}、+1 ${activePack.preset.terms.reputation}！`, 'highlight');
+        if (player.mapZonesClaimed.length >= 5) {
+          this.gainConservation(player, 1, '集齐全部五大分区');
+          this.log(`🏆 ${player.name} 集齐全部五大分区，获赠 +1 ${activePack.preset.terms.conservation}！`, 'highlight');
+        }
+      }
+    }
+
+    // 赞助商联动被动
+    this._triggerSponsorAnimalPassives(player, card);
+
+    // 珊瑚礁共振联动 (Marine Worlds: 每次打出珊瑚礁生物，全园所有珊瑚礁引擎连锁触发！)
+    if (card.reef) {
+      this._triggerReefDwellers(player, card);
+    }
+
+    // 动物专属技能
+    if (card.ability) {
+      this._resolveAnimalAbility(player, card);
+    }
+
+    return { ok: true, card, enclosure: targetEnc };
+  }
+
+  _triggerReefDwellers(player, triggeringCard) {
+    const reefCards = player.zooAnimals.filter(a => a.reef && a.reefEffect);
+    if (reefCards.length === 0) return;
+    let totalAppeal = 0;
+    let totalCoins = 0;
+    let totalDraw = 0;
+    for (const rc of reefCards) {
+      const ef = rc.reefEffect;
+      if (ef.type === 'appeal') totalAppeal += ef.val || 1;
+      else if (ef.type === 'coins' || ef.type === 'xtoken_or_coin') totalCoins += ef.val || 2;
+      else if (ef.type === 'draw') totalDraw += ef.val || 1;
+    }
+    if (totalAppeal > 0) this.gainAppeal(player, totalAppeal, `珊瑚礁共振(${reefCards.length}株)`);
+    if (totalCoins > 0) player.coins += totalCoins;
+    if (totalDraw > 0) player.hand.push(...this.drawFromDeck(totalDraw));
+    const parts = [];
+    if (totalAppeal > 0) parts.push(`+${totalAppeal}🎟️`);
+    if (totalCoins > 0) parts.push(`+${totalCoins}💰`);
+    if (totalDraw > 0) parts.push(`抽${totalDraw}牌`);
+    this.log(`🪸 ${player.name} 触发【${triggeringCard.name}】珊瑚礁共振（园内 ${reefCards.length} 只联动）：${parts.join('、')}！`, 'highlight');
+  }
+
+  _triggerSponsorAnimalPassives(player, card) {
+    if ((card.size || 0) >= 4 && this.hasSponsorPassive(player, 'large_animal_appeal')) {
+      this.gainAppeal(player, 2, '大型生物专题加成');
+    }
+    if ((card.water || 0) > 0 && this.hasSponsorPassive(player, 'water_bonus')) {
+      this.gainAppeal(player, 2, '水系生态联动');
+      player.coins += 2;
+    }
+    if (
+      (card.category === 'sea' || (card.extraTags && card.extraTags.includes('sea'))) &&
+      this.hasSponsorPassive(player, 'sea_research_boost')
+    ) {
+      player.coins += 2;
+      this.gainAppeal(player, 1, '深海科考船联动');
+    }
+    if (
+      (card.category === 'bird' || card.category === 'predator' || (card.extraTags && card.extraTags.includes('predator'))) &&
+      this.hasSponsorPassive(player, 'bird_predator_coins')
+    ) {
+      player.coins += 3;
+      this.log(`💰 ${player.name} 触发猛禽繁育基金补贴 +3 💰！`);
+    }
+    if (card.category === 'primate' && this.hasSponsorPassive(player, 'primate_boost')) {
+      this.gainReputation(player, 1, '灵长类行为研究所');
+      this.gainAppeal(player, 1, '灵长类行为研究所');
+    }
+    if (card.category === 'reptile' && this.hasSponsorPassive(player, 'reptile_boost')) {
+      this.gainAppeal(player, 2, '爬虫生态温箱');
+    }
+    if ((card.size || 0) <= 2 && this.hasSponsorPassive(player, 'small_animal_boost')) {
+      this.gainAppeal(player, 1, '幼崽/小型物种繁育联动');
+      player.coins += 2;
+    }
+    if (card.category === 'bear' && this.hasSponsorPassive(player, 'bear_boost')) {
+      this.gainAppeal(player, 2, '熊科/重甲生态联动');
+      player.coins += 2;
+    }
+  }
+
+  _resolveAnimalAbility(player, card) {
+    const ab = card.ability;
+    switch (ab.id) {
+      case 'clever':
+        this._triggerClever(player, `${card.name}【${ab.title}】`);
+        break;
+      case 'sprint': {
+        const drawn = this.drawFromDeck(ab.val || 2);
+        if (drawn.length > 0) {
+          if (player.isAI || drawn.length === 1) {
+            player.hand.push(drawn[0]);
+            this.state.discardPile.push(...drawn.slice(1));
+            this.log(`⚡ ${player.name} 触发【${ab.title}】，抽取并保留了 1 张新牌。`);
+          } else {
+            this.state.pendingQueue.push({
+              id: `ab_pick_${Date.now()}`,
+              playerId: player.id,
+              type: 'pick_drawn_cards',
+              candidates: drawn,
+              keepCount: 1,
+              title: `⚡ ${card.name}【${ab.title}】：请从抽出的 ${drawn.length} 张牌中选择 1 张加入手牌`
+            });
+          }
+        }
+        break;
+      }
+      case 'predator': {
+        const drawn = this.drawFromDeck(ab.val || 3);
+        const animals = drawn.filter(c => c.type === 'animal');
+        const others = drawn.filter(c => c.type !== 'animal');
+        this.state.discardPile.push(...others);
+        if (animals.length === 0) {
+          this.log(`🦁 ${player.name} 触发【${ab.title}】，翻开 ${drawn.length} 张牌但未发现动物牌。`);
+        } else if (player.isAI || animals.length === 1) {
+          player.hand.push(animals[0]);
+          this.state.discardPile.push(...animals.slice(1));
+          this.log(`🦁 ${player.name} 触发【${ab.title}】，捕获 1 张动物牌加入手牌！`);
+        } else {
+          this.state.pendingQueue.push({
+            id: `ab_pred_${Date.now()}`,
+            playerId: player.id,
+            type: 'pick_drawn_cards',
+            candidates: animals,
+            keepCount: 1,
+            title: `🦁 ${card.name}【${ab.title}】：请选择 1 张动物牌加入手牌`
+          });
+        }
+        break;
+      }
+      case 'perception': {
+        const drawn = this.drawFromDeck(ab.val || 3);
+        if (drawn.length > 0) {
+          if (player.isAI || drawn.length === 1) {
+            player.hand.push(drawn[0]);
+            this.state.discardPile.push(...drawn.slice(1));
+          } else {
+            this.state.pendingQueue.push({
+              id: `ab_perc_${Date.now()}`,
+              playerId: player.id,
+              type: 'pick_drawn_cards',
+              candidates: drawn,
+              keepCount: 1,
+              title: `🦅 ${card.name}【${ab.title}】：检视 ${drawn.length} 张牌，任选 1 张加入手牌`
+            });
+          }
+        }
+        break;
+      }
+      case 'pack': {
+        const cnt = Math.min(4, this.countTag(player, ab.val));
+        if (cnt > 0) {
+          this.gainAppeal(player, cnt, `${card.name}【${ab.title}】群体加成`);
+        }
+        break;
+      }
+      case 'pouch': {
+        const maxPouch = ab.val || 1;
+        if (player.hand.length > 0) {
+          if (player.isAI) {
+            const cnt = Math.min(maxPouch, Math.max(0, player.hand.length - 1));
+            for (let i = 0; i < cnt; i++) {
+              player.hand.pop();
+              player.pouchedCards += 1;
+              this.gainAppeal(player, 2, `${card.name}育儿袋`);
+            }
+          } else {
+            this.state.pendingQueue.push({
+              id: `ab_pouch_${Date.now()}`,
+              playerId: player.id,
+              type: 'pouch_cards',
+              maxCount: Math.min(maxPouch, player.hand.length),
+              title: `🦘 ${card.name}【${ab.title}】：可选择最多 ${maxPouch} 张手牌塞入育儿袋（每张换取 +2 🎟️ 魅力）`
+            });
+          }
+        }
+        break;
+      }
+      case 'sunbathing': {
+        const maxSell = ab.val || 2;
+        if (player.hand.length > 0 && !player.isAI) {
+          this.state.pendingQueue.push({
+            id: `ab_sun_${Date.now()}`,
+            playerId: player.id,
+            type: 'sunbathing_cards',
+            maxCount: Math.min(maxSell, player.hand.length),
+            title: `☀️ ${card.name}【${ab.title}】：可卖出最多 ${maxSell} 张手牌（每张换取 +4 💰 金币）`
+          });
+        } else if (player.isAI && player.coins < 8 && player.hand.length > 2) {
+          player.hand.pop();
+          player.coins += 4;
+          this.log(`☀️ ${player.name} 触发日光浴卖出 1 张手牌换取 +4 💰。`);
+        }
+        break;
+      }
+      case 'jumping':
+        player.coins += 3;
+        this.log(`🏔️ ${player.name} 触发【${ab.title}】获得 +3 💰！`);
+        break;
+      case 'iconic':
+        player.xTokens += 1;
+        player.coins += 4;
+        this.log(`🌟 ${player.name} 触发【${ab.title}】获得 +4 💰 与 +1 ✖️ 标记！`);
+        break;
+      case 'full_throated':
+        this.gainReputation(player, 1, `${card.name}【${ab.title}】`);
+        player.xTokens += 1;
+        break;
+      case 'digging':
+        player.coins += 3;
+        player.hand.push(...this.drawFromDeck(1));
+        this.log(`🐾 ${player.name} 触发【${ab.title}】抽 1 张牌并获得 +3 💰！`);
+        break;
+      case 'resistance':
+        player.hand.push(...this.drawFromDeck(2));
+        this.log(`🐘 ${player.name} 触发【${ab.title}】直接抽 2 张牌加入手牌！`);
+        break;
+      case 'assertion':
+        player.coins += 5;
+        this.log(`🦏 ${player.name} 触发【${ab.title}】获得 +5 💰！`);
+        break;
+      case 'glide':
+        this.gainReputation(player, 1, `${card.name}【${ab.title}】`);
+        player.hand.push(...this.drawFromDeck(1));
+        break;
+      case 'venom':
+        player.coins += 5;
+        this.gainReputation(player, 1, `${card.name}【${ab.title}】`);
+        break;
+      case 'constriction':
+        player.xTokens += 1;
+        this.advanceBreak(2, player.name);
+        break;
+      case 'petting_bonus': {
+        const petCnt = this.countTag(player, 'petting');
+        this.gainAppeal(player, petCnt * 3, `萌兽乐园联动 (${petCnt}只×3)`);
+        break;
+      }
+      case 'niffler_gold': {
+        const gold = ab.val || 6;
+        player.coins += gold;
+        this.log(`💰 ${player.name} 的【${card.name}】发动【${ab.title}】，搜刮到 +${gold} 💰！`, 'highlight');
+        break;
+      }
+      case 'phoenix_rebirth': {
+        const firstAct = player.actionOrder.shift();
+        if (firstAct) {
+          player.actionOrder.push(firstAct);
+          const actName = (this.getPack().actionDefs[firstAct] || { name: firstAct }).name;
+          this.log(`🔥 ${player.name} 的【${card.name}】发动【浴火重生】：将 1 号位【${actName}】直接推升至 5 号满蓄位！`, 'highlight');
+        }
+        break;
+      }
+      case 'demiguise_vision': {
+        const drawn = this.drawFromDeck(ab.val || 4);
+        const keep = Math.min(2, drawn.length);
+        if (drawn.length > 0) {
+          if (player.isAI || drawn.length <= keep) {
+            player.hand.push(...drawn.slice(0, keep));
+            this.state.discardPile.push(...drawn.slice(keep));
+            this.log(`✨ ${player.name} 发动【${ab.title}】预知未来，精选 ${keep} 张牌加入手牌！`);
+          } else {
+            this.state.pendingQueue.push({
+              id: `ab_demi_${Date.now()}`,
+              playerId: player.id,
+              type: 'pick_drawn_cards',
+              candidates: drawn,
+              keepCount: keep,
+              title: `✨ ${card.name}【${ab.title}】：预知牌库顶 ${drawn.length} 张牌，任选 ${keep} 张加入手牌`
+            });
+          }
+        }
+        break;
+      }
+      case 'reef_dwellers':
+        // 已在 playAnimal 中统一触发全园 _triggerReefDwellers 连锁共振
+        break;
+      default:
+        break;
+    }
+  }
+
+  _triggerClever(player, reason = '') {
+    if (player.isAI) {
+      // AI 把最弱或刚用过的低优先卡滑到1，从而把高优先卡往右推
+      const low = player.actionOrder[1];
+      if (low) this.slideActionToSlot1(player, low);
+      return;
+    }
+    this.state.pendingQueue.push({
+      id: `clv_${Date.now()}_${Math.random()}`,
+      playerId: player.id,
+      type: 'clever_slide',
+      title: `🦊 机敏效果 (${reason})：可选择任意 1 张行动卡滑移至 1 号槽位（也可跳过）`
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 赞助商校验与打出
+  // --------------------------------------------------------------------------
+  canPlaySponsor(player, card, maxStrength, fromDisplayIndex = null) {
+    if (card.type !== 'sponsor') return { ok: false, reason: '不是赞助商卡' };
+    const upgraded = this.isActionUpgraded(player, 'sponsors');
+    const limit = upgraded ? maxStrength + 1 : maxStrength;
+
+    if (fromDisplayIndex !== null) {
+      if (!upgraded) return { ok: false, reason: '需升级【赞助商 II】才可从展示区打出赞助商' };
+      if (fromDisplayIndex + 1 > getReputationReach(player.reputation)) {
+        return { ok: false, reason: '声望范围不足以触及该展示槽位' };
+      }
+      const fee = Math.floor(fromDisplayIndex / 2);
+      if (player.coins < fee) return { ok: false, reason: `支付展位费不足 (${fee}💰)` };
+    }
+
+    const effectiveLevel = (this.getMap(player).passiveId === 'hollywood_hills' && (player.hollywoodCount || 0) >= 3)
+      ? Math.max(1, card.level - 1)
+      : card.level;
+    if (effectiveLevel > limit) {
+      return { ok: false, reason: `赞助商等级为 ${effectiveLevel}，超出当前行动强度上限 ${limit}` };
+    }
+
+    if (card.prereqTags && card.prereqTags.length > 0) {
+      const pack = this.getPack();
+      for (const t of card.prereqTags) {
+        if (this.countTag(player, t) < 1) {
+          return { ok: false, reason: `缺少前置标识：${(pack.categories[t] || pack.continents[t] || { name: t }).name}` };
+        }
+      }
+    }
+
+    return { ok: true };
+  }
+
+  playSponsor(player, cardId, maxStrength, fromDisplayIndex = null) {
+    const card =
+      fromDisplayIndex !== null
+        ? this.state.display[fromDisplayIndex]
+        : player.hand.find(c => c.id === cardId);
+    if (!card) return { ok: false, reason: '未找到赞助商卡' };
+
+    const check = this.canPlaySponsor(player, card, maxStrength, fromDisplayIndex);
+    if (!check.ok) return check;
+
+    if (fromDisplayIndex !== null) {
+      const fee = Math.floor(fromDisplayIndex / 2);
+      player.coins -= fee;
+      this.state.display.splice(fromDisplayIndex, 1);
+      const next = this.drawFromDeck(1)[0];
+      if (next) this._pushToDisplay(next, true);
+    } else {
+      const idx = player.hand.findIndex(c => c.id === card.id);
+      if (idx >= 0) player.hand.splice(idx, 1);
+    }
+
+    player.sponsors.push(card);
+    this.onSound('sponsor');
+    this.log(`🏛️ ${player.name} 打出赞助商【${card.name}】(等级 ${card.level})！`, 'highlight');
+
+    if (card.immediateCoins) player.coins += card.immediateCoins;
+    if (card.immediateXTokens) player.xTokens += card.immediateXTokens;
+    const totalApp = (card.appeal || 0) + (card.immediateExtraAppeal || 0);
+    if (totalApp > 0) this.gainAppeal(player, totalApp, card.name);
+    if (card.conservation) this.gainConservation(player, card.conservation, card.name);
+    if (card.rep) this.gainReputation(player, card.rep, card.name);
+
+    return { ok: true, card };
+  }
+
+  // --------------------------------------------------------------------------
+  // 协会行动与保护项目支持
+  // --------------------------------------------------------------------------
+  evaluateProjectMetric(player, project) {
+    const pack = this.getPack();
+    if (project.checkMode === 'distinct_categories') {
+      const cats = pack.marineExpansion
+        ? ['predator', 'herbivore', 'bird', 'reptile', 'primate', 'bear', 'petting', 'sea']
+        : ['predator', 'herbivore', 'bird', 'reptile', 'primate', 'bear', 'petting'];
+      return cats.filter(c => this.countTag(player, c) > 0).length;
+    }
+    if (project.checkMode === 'distinct_continents') {
+      const conts = Object.keys(pack.continents);
+      return conts.filter(c => this.countTag(player, c) > 0).length;
+    }
+    if (project.checkMode === 'dual_tag_sum') {
+      return (project.targetTags || []).reduce((acc, t) => acc + this.countTag(player, t), 0);
+    }
+    return this.countTag(player, project.targetTag);
+  }
+
+  getAvailableProjectTiers(player, project) {
+    // 玩家在同一项目最多放 1 个标记
+    const alreadySupported = Object.values(project.tierClaims || {}).some(arr => arr.includes(player.id));
+    if (alreadySupported) return [];
+
+    const val = this.evaluateProjectMetric(player, project);
+    const singlePlayer = this.state.players.length === 1;
+    return project.tiers.filter(tier => {
+      const claimed = (project.tierClaims && project.tierClaims[tier.id]) || [];
+      // 原版规则：同一档位仅限1个方块（4人局部分不限，这里允许每个档位最多1名玩家抢占，激发桌游卡位感！）
+      if (!singlePlayer && claimed.length >= 1) return false;
+      return val >= tier.need;
+    });
+  }
+
+  // ==========================================================================
+  // 五大核心行动执行入口 (供 UI 与 AI 统一调用，自动滑移行动卡并推进回合)
+  // ==========================================================================
+
+  // 0. 任意行动卡放弃执行，改为置于1号位并拿取 +1 X标记
+  executeGainXToken(actionId) {
+    const player = this.getActivePlayer();
+    const pack = this.getPack();
+    const actName = (pack.actionDefs[actionId] || { name: actionId }).name;
+    const terms = pack.preset.terms;
+    player.xTokens += 1;
+    this.slideActionToSlot1(player, actionId);
+    this.onSound('card');
+    this.log(`✖️ ${player.name} 将【${actName}】移回 1 号位，换取 +1 ✖️ ${terms.xtoken}。`);
+    this._recordTurnSummary({
+      kind: 'xtoken',
+      actor: { id: player.id, name: player.name, avatar: player.avatar, color: player.color, isAI: player.isAI },
+      title: `蓄力休整 · 换取 ${terms.xtoken}`,
+      subtitle: `将【${actName}】移回 1 号槽位，其余行动顺位推进`,
+      visualType: 'icon',
+      visualIcon: 'xtoken',
+      deltas: [{ icon: 'xtoken', label: '+1 X', tone: 'violet' }]
+    });
+    this.finishTurn();
+  }
+
+  // 1. 卡牌行动 (CARDS)
+  executeCardsAction({ xBoost = 0, mode = 'draw', snapIndex = null }) {
+    const player = this.getActivePlayer();
+    if (xBoost > player.xTokens) return { ok: false, reason: 'X标记不足' };
+
+    const strength = Math.min(5, this.getActionStrength(player, 'cards', xBoost));
+    const upgraded = this.isActionUpgraded(player, 'cards');
+    const table = upgraded ? CARDS_TABLE_L2[strength] : CARDS_TABLE_L1[strength];
+    const before = this._snapshotRes(player);
+
+    player.xTokens -= xBoost;
+    this.slideActionToSlot1(player, 'cards');
+    this.onSound('card');
+
+    let summaryMeta = null;
+    if (mode === 'snap') {
+      if (!table.canSnap) return { ok: false, reason: '当前强度不可执行直接拿取(Snap)' };
+      const reach = getReputationReach(player.reputation);
+      if (snapIndex === null || snapIndex + 1 > reach || !this.state.display[snapIndex]) {
+        return { ok: false, reason: '所选展示区卡牌超出声望范围' };
+      }
+      const picked = this.state.display.splice(snapIndex, 1)[0];
+      player.hand.push(picked);
+      const next = this.drawFromDeck(1)[0];
+      if (next) this._pushToDisplay(next, true);
+      this.log(`🃏 ${player.name} 执行【卡牌 ${strength}】直接拿取了展示区的【${picked.name}】！`, 'highlight');
+      summaryMeta = {
+        kind: 'cards',
+        title: `拿取展示卡 · ${picked.name}`,
+        subtitle: `强度 ${strength} 直接拿取声望范围内的展示卡`,
+        visualType: 'card',
+        visualUrl: picked.photoUrl,
+        extraDeltas: [{ icon: 'cards', label: '+1 牌', tone: 'sky' }, { icon: 'coffee', label: '休 +2', tone: 'gold' }]
+      };
+    } else {
+      const drawn = this.drawFromDeck(table.draw);
+      if (table.discardExisting > 0) {
+        player.hand.push(...drawn);
+        if (player.isAI) {
+          const d = player.hand.shift();
+          if (d) this.state.discardPile.push(d);
+        } else if (player.hand.length > 0) {
+          this.state.pendingQueue.push({
+            id: `cards_disc_${Date.now()}`,
+            playerId: player.id,
+            type: 'discard_to_limit',
+            discardCount: 1,
+            title: `📖 卡牌行动 (强度1 抽1弃1)：请选择弃置 1 张手牌`
+          });
+        }
+        this.log(`📖 ${player.name} 执行【卡牌 ${strength}】抽 1 张并弃 1 张手牌。`);
+      } else if (drawn.length > table.keep) {
+        if (player.isAI) {
+          player.hand.push(...drawn.slice(0, table.keep));
+          this.state.discardPile.push(...drawn.slice(table.keep));
+        } else {
+          this.state.pendingQueue.push({
+            id: `cards_pick_${Date.now()}`,
+            playerId: player.id,
+            type: 'pick_drawn_cards',
+            candidates: drawn,
+            keepCount: table.keep,
+            title: `📖 卡牌行动 (强度${strength})：已抽出 ${drawn.length} 张牌，请选择保留 ${table.keep} 张`
+          });
+        }
+        this.log(`📖 ${player.name} 执行【卡牌 ${strength}】抽 ${drawn.length} 留 ${table.keep}。`);
+      } else {
+        player.hand.push(...drawn);
+        this.log(`📖 ${player.name} 执行【卡牌 ${strength}】抽取了 ${drawn.length} 张新牌！`);
+      }
+      const keepDesc = table.discardExisting > 0 ? '抽 1 弃 1' : `抽 ${drawn.length} 留 ${Math.min(drawn.length, table.keep)}`;
+      summaryMeta = {
+        kind: 'cards',
+        title: `卡牌行动 · ${keepDesc}`,
+        subtitle: `规划蓝图并推进咖啡休息 2 格`,
+        visualType: 'icon',
+        visualIcon: 'cards',
+        extraDeltas: [{ icon: 'cards', label: `+${Math.min(drawn.length, table.keep || 1)} 牌`, tone: 'sky' }, { icon: 'coffee', label: '休 +2', tone: 'gold' }]
+      };
+    }
+
+    const broke = this.advanceBreak(2, player.name);
+    if (!broke && summaryMeta) {
+      this._recordTurnSummary({
+        kind: summaryMeta.kind,
+        actor: { id: player.id, name: player.name, avatar: player.avatar, color: player.color, isAI: player.isAI },
+        title: summaryMeta.title,
+        subtitle: summaryMeta.subtitle,
+        visualType: summaryMeta.visualType,
+        visualUrl: summaryMeta.visualUrl || null,
+        visualIcon: summaryMeta.visualIcon || null,
+        deltas: this._diffResDeltas(before, this._snapshotRes(player), summaryMeta.extraDeltas || [])
+      });
+    }
+    this.finishTurn();
+    return { ok: true };
+  }
+
+  // 2. 建造行动 (BUILD — 支持 I 级单建筑 与 II 级多建筑列表)
+  executeBuildAction({ xBoost = 0, placements = [] }) {
+    const player = this.getActivePlayer();
+    if (xBoost > player.xTokens) return { ok: false, reason: 'X标记不足' };
+    if (!placements || placements.length === 0) return { ok: false, reason: '请先在版图上放置建筑' };
+
+    const strength = this.getActionStrength(player, 'build', xBoost);
+    const upgraded = this.isActionUpgraded(player, 'build');
+
+    if (!upgraded && placements.length > 1) {
+      return { ok: false, reason: '未升级建造II时每次行动限建 1 座建筑' };
+    }
+
+    // 建造 II 原版规则：同一次行动中不可建造两座相同类型的建筑
+    const seenTypes = new Set();
+    for (const pl of placements) {
+      if (seenTypes.has(pl.buildingType)) {
+        return { ok: false, reason: '建造 II 同一次行动不可建造两座相同类型的建筑' };
+      }
+      seenTypes.add(pl.buildingType);
+    }
+
+    const catalog = this.getPack().buildingCatalog;
+    const totalSize = placements.reduce((sum, p) => {
+      const cat = catalog.find(b => b.type === p.buildingType);
+      return sum + (cat ? cat.size : 99);
+    }, 0);
+
+    if (totalSize > strength) {
+      return { ok: false, reason: `建造总尺寸(${totalSize})超过当前行动强度(${strength})` };
+    }
+
+    const before = this._snapshotRes(player);
+    const builtCats = [];
+    for (const pl of placements) {
+      const check = this.validateBuild(player, pl.buildingType, pl.anchorKey, pl.shapeVariant, pl.rotation, strength);
+      if (!check.ok) return check;
+      this.placeBuilding(player, pl.buildingType, pl.anchorKey, pl.shapeVariant, pl.rotation);
+      builtCats.push(check.cat);
+    }
+
+    player.xTokens -= xBoost;
+    this.slideActionToSlot1(player, 'build');
+    this.recordMultiBuildSummary(player, builtCats, before);
+    this.finishTurn();
+    return { ok: true };
+  }
+
+  // 3. 动物行动 (ANIMALS — 支持打 1 或 2 只动物)
+  executeAnimalsAction({ xBoost = 0, plays = [] }) {
+    const player = this.getActivePlayer();
+    if (xBoost > player.xTokens) return { ok: false, reason: 'X标记不足' };
+    if (!plays || plays.length === 0) return { ok: false, reason: '未选择要打出的动物' };
+
+    const strength = this.getActionStrength(player, 'animals', xBoost);
+    const upgraded = this.isActionUpgraded(player, 'animals');
+    const maxAnimals = strength >= 5 ? 2 : strength >= 2 ? 1 : 0;
+
+    if (maxAnimals === 0) {
+      return { ok: false, reason: '动物行动在 1 号槽位时强度不足以打出动物，请使用 ✖️ 标记增强或等待滑移' };
+    }
+    if (plays.length > maxAnimals) {
+      return { ok: false, reason: `当前强度最多可打出 ${maxAnimals} 只动物` };
+    }
+
+    // 整批只读原子前置校验：避免第 1 只已扣费/入栏/压入 pendingQueue 后第 2 只失败造成半落子污染
+    const batchCheck = this.validateAnimalsBatch(player, plays);
+    if (!batchCheck.ok) {
+      return batchCheck;
+    }
+
+    const before = this._snapshotRes(player);
+    const playedAnimals = [];
+    for (const item of plays) {
+      const res = this.playAnimal(player, item.cardId, item.enclosureId, item.fromDisplayIndex ?? null);
+      if (!res.ok) {
+        if (playedAnimals.length > 0) {
+          this.emitUpdate();
+        }
+        return res;
+      }
+      if (res.card) playedAnimals.push(res.card);
+    }
+
+    if (upgraded && strength >= 5) {
+      this.gainReputation(player, 1, '动物II级强度5奖励');
+    }
+
+    player.xTokens -= xBoost;
+    this.slideActionToSlot1(player, 'animals');
+
+    if (playedAnimals.length > 0) {
+      const mainAni = playedAnimals[0];
+      const names = playedAnimals.map(a => a.name).join('、');
+      const abilitySub = playedAnimals
+        .filter(a => a.ability)
+        .map(a => `${a.ability.title}：${a.ability.desc}`)
+        .join(' · ');
+      this._recordTurnSummary({
+        kind: 'animals',
+        actor: { id: player.id, name: player.name, avatar: player.avatar, color: player.color, isAI: player.isAI },
+        title: `引进 ${names}`,
+        subtitle: abilitySub || '新物种顺利入驻园区生态栖息地',
+        visualType: 'animal',
+        visualUrl: `./assets/animals_cutout/${mainAni.cutoutId || mainAni.id}.png`,
+        fallbackUrl: mainAni.photoUrl,
+        deltas: this._diffResDeltas(before, this._snapshotRes(player))
+      });
+    }
+
+    this.finishTurn();
+    return { ok: true };
+  }
+
+  // 4. 协会行动 (ASSOCIATION)
+  executeAssociationAction({ xBoost = 0, taskType, targetId = null, tierId = null, fromHandCardId = null, donate = false }) {
+    const player = this.getActivePlayer();
+    if (xBoost > player.xTokens) return { ok: false, reason: 'X标记不足' };
+
+    const strength = this.getActionStrength(player, 'association', xBoost);
+    const upgraded = this.isActionUpgraded(player, 'association');
+
+    const taskCostMap = { rep2: 2, partner: 3, university: 4, project: 5 };
+    const reqStr = taskCostMap[taskType] || 99;
+    if (strength < reqStr) {
+      return { ok: false, reason: `该协会任务需要强度 ≥ ${reqStr}（当前 ${strength}）` };
+    }
+
+    const repeatPenalty = player.assocTasksUsedThisBreak.includes(taskType) ? 2 : 1;
+    if (player.availableWorkers < repeatPenalty) {
+      return {
+        ok: false,
+        reason: repeatPenalty === 2
+          ? '本轮已执行过该同类任务，再次派遣需 2 名可用协会员工'
+          : '没有可用的协会员工（请等待咖啡休息阶段员工归来）'
+      };
+    }
+
+    const before = this._snapshotRes(player);
+    let assocMeta = null;
+
+    if (taskType === 'rep2') {
+      player.availableWorkers -= repeatPenalty;
+      player.assocTasksUsedThisBreak.push('rep2');
+      this.gainReputation(player, 2, '派遣协会代表参加国际学术会议');
+      assocMeta = {
+        title: '协会 · 国际学术交流',
+        subtitle: '提升国际声誉，拓展展示区可触及范围',
+        visualType: 'icon',
+        visualIcon: 'reputation'
+      };
+    } else if (taskType === 'partner') {
+      const pack = this.getPack();
+      const terms = pack.preset.terms;
+      const partnerDef = pack.continents[targetId];
+      if (!targetId || !partnerDef) return { ok: false, reason: `请选择${terms.partners}` };
+      if (player.partners.includes(targetId)) return { ok: false, reason: `你已拥有该${terms.partners}` };
+      if (player.partners.length >= 4) return { ok: false, reason: `${terms.partners}槽位已满 (4/4)` };
+      if ((this.state.partnerPool[targetId] || 0) <= 0) return { ok: false, reason: `该${terms.partners}名额已被抢光` };
+      if (player.partners.length === 2 && !Object.values(player.actionUpgrades).some(Boolean)) {
+        return { ok: false, reason: `签订第 3 座${terms.partners}前，需至少已升级 1 张行动卡` };
+      }
+
+      this.state.partnerPool[targetId] -= 1;
+      player.availableWorkers -= repeatPenalty;
+      player.assocTasksUsedThisBreak.push('partner');
+      player.partners.push(targetId);
+      this.log(`🌍 ${player.name} 与【${partnerDef.name}】缔结${terms.partners}！（今后${partnerDef.name}${terms.animalUnit}减免 3💰）`, 'highlight');
+
+      if (player.partners.length === 2) {
+        this._enqueueUpgradeCard(player, `缔结第 2 座${terms.partners}奖励：升级 1 张行动卡`);
+      }
+      assocMeta = {
+        title: `缔结 · ${partnerDef.name}`,
+        subtitle: `今后引进${partnerDef.name}${terms.animalUnit}费用永久 -3 ${terms.coin}`,
+        visualType: 'icon',
+        visualIcon: targetId
+      };
+    } else if (taskType === 'university') {
+      const pack = this.getPack();
+      const terms = pack.preset.terms;
+      const uni = pack.universities.find(u => u.id === targetId);
+      if (!uni) return { ok: false, reason: `请选择${terms.universities}` };
+      if (player.universities.includes(uni.id)) return { ok: false, reason: `你已与该${terms.universities}建立合作` };
+      if (player.universities.length >= 3) return { ok: false, reason: `${terms.universities}槽位已满 (3/3)` };
+      if ((this.state.uniPool[uni.id] || 0) <= 0) return { ok: false, reason: `该${terms.universities}名额已满` };
+
+      this.state.uniPool[uni.id] -= 1;
+      player.availableWorkers -= repeatPenalty;
+      player.assocTasksUsedThisBreak.push('university');
+      player.universities.push(uni.id);
+      if (uni.handLimit > player.handLimit) player.handLimit = uni.handLimit;
+      this.log(`🎓 ${player.name} 与【${uni.name}】签署科研合作协议！`, 'highlight');
+      if (uni.rep > 0) this.gainReputation(player, uni.rep, uni.name);
+
+      if (player.universities.length === 2) {
+        this._enqueueUpgradeCard(player, `签署第 2 所${terms.universities}奖励：升级 1 张行动卡`);
+      }
+      assocMeta = {
+        title: `签约 · ${uni.name}`,
+        subtitle: uni.desc,
+        visualType: 'icon',
+        visualIcon: 'university'
+      };
+    } else if (taskType === 'project') {
+      let project = null;
+      let chosenTier = null;
+      if (fromHandCardId) {
+        const hIdx = player.hand.findIndex(c => c.id === fromHandCardId && c.type === 'project');
+        if (hIdx < 0) return { ok: false, reason: '手牌中未找到该保护项目卡' };
+        project = {
+          ...player.hand[hIdx],
+          tierClaims: { t3: [], t2: [], t1: [] }
+        };
+        const tiers = this.getAvailableProjectTiers(player, project);
+        chosenTier = tiers.find(t => t.id === tierId) || tiers[0];
+        if (!chosenTier) return { ok: false, reason: '尚未满足该保护项目的任何档位标识需求' };
+
+        player.hand.splice(hIdx, 1);
+        this.state.activeProjects.push(project);
+        this._claimProjectTier(player, project, chosenTier);
+      } else {
+        project = this.state.activeProjects.find(p => p.id === targetId);
+        if (!project) return { ok: false, reason: '请选择要支持的保护项目' };
+        const tiers = this.getAvailableProjectTiers(player, project);
+        chosenTier = tiers.find(t => t.id === tierId) || tiers[0];
+        if (!chosenTier) return { ok: false, reason: '尚未满足该保护项目所选档位需求或该档位已被占据' };
+        this._claimProjectTier(player, project, chosenTier);
+      }
+
+      player.availableWorkers -= repeatPenalty;
+      player.assocTasksUsedThisBreak.push('project');
+      assocMeta = {
+        title: `支持保护项目 · ${project.name}`,
+        subtitle: `达成档位【${chosenTier.label}】并解锁园区保护奖励`,
+        visualType: 'card',
+        visualUrl: project.photoUrl
+      };
+    } else {
+      return { ok: false, reason: '未知的协会任务类型' };
+    }
+
+    // 协会 II 级特权：捐款换取 +1 保护点
+    if (donate && upgraded) {
+      const dCost = DONATION_COSTS[Math.min(this.state.donationIndex, DONATION_COSTS.length - 1)];
+      if (player.coins >= dCost) {
+        player.coins -= dCost;
+        this.state.donationIndex += 1;
+        this.gainConservation(player, 1, `向野生动物基金会捐款 ${dCost}💰`);
+      }
+    }
+
+    player.xTokens -= xBoost;
+    this.slideActionToSlot1(player, 'association');
+    this.onSound('worker');
+    if (assocMeta) {
+      this._recordTurnSummary({
+        kind: 'association',
+        actor: { id: player.id, name: player.name, avatar: player.avatar, color: player.color, isAI: player.isAI },
+        title: assocMeta.title,
+        subtitle: assocMeta.subtitle,
+        visualType: assocMeta.visualType,
+        visualUrl: assocMeta.visualUrl || null,
+        visualIcon: assocMeta.visualIcon || null,
+        deltas: this._diffResDeltas(before, this._snapshotRes(player))
+      });
+    }
+    this.finishTurn();
+    return { ok: true };
+  }
+
+  _claimProjectTier(player, project, tier) {
+    project.tierClaims[tier.id].push(player.id);
+    player.supportedProjectsCount += 1;
+    this.log(`🛡️ ${player.name} 支持保护项目【${project.name} · ${tier.label}】，赢得 +${tier.conservation} 🛡️ 保护点数！`, 'highlight');
+    this.gainConservation(player, tier.conservation, `支持${project.name}`);
+
+    if (this.hasSponsorPassive(player, 'project_cashback')) {
+      player.coins += 3;
+      this.log(`💰 ${player.name} 触发世界自然保护信托返还 +3 💰！`);
+    }
+
+    // 解锁版图左侧保护奖励 (标准模式隐藏 upgrade_card，改用强化物资补给)
+    const availableBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
+    if (availableBonuses.length > 0) {
+      if (player.isAI) {
+        const pick = availableBonuses[0];
+        this._applyConservationUnlockBonus(player, pick.id);
+      } else {
+        this.state.pendingQueue.push({
+          id: `cons_unl_${Date.now()}`,
+          playerId: player.id,
+          type: 'conservation_unlock',
+          options: availableBonuses,
+          title: `🛡️ 支持保护项目成功！请选择解锁 1 项动物园版图保护奖励`
+        });
+      }
+    }
+  }
+
+  _applyConservationUnlockBonus(player, bonusId) {
+    if (player.unlockedBonuses.includes(bonusId)) return;
+    player.unlockedBonuses.push(bonusId);
+    switch (bonusId) {
+      case 'upgrade_card':
+        this._enqueueUpgradeCard(player, '保护项目版图解锁奖励');
+        break;
+      case 'gain_worker':
+        this._grantWorker(player, '保护项目版图解锁奖励');
+        break;
+      case 'coins_5':
+        player.coins += 5;
+        player.xTokens += 1;
+        this.log(`💰 ${player.name} 解锁版图奖励：+5 💰 与 +1 ✖️ 标记！`);
+        break;
+      case 'snap_card':
+        this.gainReputation(player, 2, '保护项目版图解锁奖励');
+        player.hand.push(...this.drawFromDeck(2));
+        break;
+      case 'free_enc2':
+        this.gainAppeal(player, 3, '保护项目版图解锁奖励');
+        player.coins += 3;
+        break;
+      case 'x2_coins3':
+        player.xTokens += 2;
+        player.coins += 3;
+        this.log(`✖️ ${player.name} 解锁版图奖励：+2 ✖️ 增强标记与 +3 💰 金币！`, 'highlight');
+        break;
+      default:
+        break;
+    }
+  }
+
+  // 5. 赞助商行动 (SPONSORS — 出牌 或 推进咖啡休息换钱)
+  executeSponsorsAction({ xBoost = 0, mode = 'break', cardId = null, fromDisplayIndex = null }) {
+    const player = this.getActivePlayer();
+    if (xBoost > player.xTokens) return { ok: false, reason: 'X标记不足' };
+
+    const strength = this.getActionStrength(player, 'sponsors', xBoost);
+    const upgraded = this.isActionUpgraded(player, 'sponsors');
+    const before = this._snapshotRes(player);
+
+    if (mode === 'break') {
+      const gained = upgraded ? strength * 2 : strength;
+      player.coins += gained;
+      player.xTokens -= xBoost;
+      this.slideActionToSlot1(player, 'sponsors');
+      this.onSound('coin');
+      this.log(`💰 ${player.name} 执行【赞助商筹资 ${strength}】获得 +${gained} 💰 金币！`);
+      const broke = this.advanceBreak(strength, player.name);
+      if (!broke) {
+        this._recordTurnSummary({
+          kind: 'sponsors',
+          actor: { id: player.id, name: player.name, avatar: player.avatar, color: player.color, isAI: player.isAI },
+          title: `赞助筹资 · 推进休息 ${strength} 格`,
+          subtitle: `获得赞助资金补充，加速咖啡休息到来`,
+          visualType: 'coffee',
+          visualIcon: 'coffee',
+          deltas: this._diffResDeltas(before, this._snapshotRes(player), [{ icon: 'coffee', label: `休 +${strength}`, tone: 'gold' }])
+        });
+      }
+      this.finishTurn();
+      return { ok: true };
+    }
+
+    const res = this.playSponsor(player, cardId, strength, fromDisplayIndex);
+    if (!res.ok) return res;
+
+    player.xTokens -= xBoost;
+    this.slideActionToSlot1(player, 'sponsors');
+    if (res.card) {
+      this._recordTurnSummary({
+        kind: 'sponsors',
+        actor: { id: player.id, name: player.name, avatar: player.avatar, color: player.color, isAI: player.isAI },
+        title: `打出赞助商 · ${res.card.name}`,
+        subtitle: res.card.incomeText || res.card.effectText || '启用现代赞助机构增益',
+        visualType: 'card',
+        visualUrl: res.card.photoUrl,
+        deltas: this._diffResDeltas(before, this._snapshotRes(player))
+      });
+    }
+    this.finishTurn();
+    return { ok: true };
+  }
+
+  // --------------------------------------------------------------------------
+  // 处理人类玩家的弹窗选择队列 (pendingQueue)
+  // --------------------------------------------------------------------------
+  resolvePendingDecision(decisionId, payload = {}) {
+    const idx = this.state.pendingQueue.findIndex(d => d.id === decisionId);
+    if (idx < 0) return { ok: false };
+    const item = this.state.pendingQueue[idx];
+    const player = this.getPlayer(item.playerId);
+    const safePayload = payload || {};
+
+    if (!player) {
+      this.state.pendingQueue.splice(idx, 1);
+      this._pruneInvalidPendingDecisions();
+      this._checkPostPendingTurnAdvance();
+      this.emitUpdate();
+      return { ok: true };
+    }
+
+    if (item.type === 'initial_draft') {
+      const selectedIds = safePayload.selectedIds || [];
+      const clampedKeep = Math.min(item.keepCount || 0, player.hand.length);
+      if (clampedKeep > 0 && selectedIds.length !== clampedKeep) {
+        return { ok: false, reason: `请选择 ${clampedKeep} 张起手牌` };
+      }
+      const kept = player.hand.filter(c => selectedIds.includes(c.id));
+      const dropped = player.hand.filter(c => !selectedIds.includes(c.id));
+      player.hand = kept;
+      player.needsInitialMulligan = false;
+      this.state.discardPile.push(...dropped);
+      this.log(`🃏 ${player.name} 完成了起手 ${kept.length} 张蓝图规划。`);
+    } else if (item.type === 'upgrade_action') {
+      if (safePayload.actionId && !player.actionUpgrades[safePayload.actionId] && this.canUpgradeMore(player)) {
+        this.upgradeActionCard(player, safePayload.actionId, item.title);
+      } else {
+        const maxUpg = this.getMaxUpgrades();
+        player.coins += 4;
+        this.log(`💰 ${player.name} 已达行动卡升级上限 (${player.upgradeCount}/${maxUpg})，领取 +4 💰 补偿！`, 'highlight');
+      }
+    } else if (item.type === 'milestone_choice') {
+      const choice = safePayload.choice;
+      if (choice === 'upgrade') {
+        this.state.pendingQueue.splice(idx, 1);
+        this._enqueueUpgradeCard(player, item.title);
+        this._pruneInvalidPendingDecisions();
+        this._checkPostPendingTurnAdvance();
+        this.emitUpdate();
+        return { ok: true };
+      } else if (choice === 'worker') {
+        this._grantWorker(player, item.title);
+      } else if (choice === 'coins5') {
+        player.coins += 5;
+        this.log(`💰 ${player.name} 选择获得 +5 💰 金币。`);
+      } else if (choice === 'coins5_x') {
+        player.coins += 5;
+        player.xTokens += 1;
+        this.log(`💰 ${player.name} 选择获得 +5 💰 与 +1 ✖️ 标记。`);
+      } else if (choice === 'rep2_draw1') {
+        this.gainReputation(player, 2, '保护轨 5 点里程碑');
+        const drawn = this.drawFromDeck(1);
+        player.hand.push(...drawn);
+        this.log(`📖 ${player.name} 选择获得 +2 📖 声望并免费抽 1 张牌！`, 'highlight');
+      } else if (choice === 'appeal3_coins3') {
+        this.gainAppeal(player, 3, '保护轨 8 点里程碑');
+        player.coins += 3;
+        this.log(`🎟️ ${player.name} 选择获得 +3 🎟️ 魅力与 +3 💰 金币！`, 'highlight');
+      } else {
+        player.coins += 4;
+        this.log(`💰 ${player.name} 领取 +4 💰 里程碑补偿。`);
+      }
+    } else if (item.type === 'conservation_unlock') {
+      if (safePayload.bonusId) {
+        this._applyConservationUnlockBonus(player, safePayload.bonusId);
+      } else {
+        player.coins += 4;
+        this.log(`💰 ${player.name} 领取 +4 💰 版图保护奖励补偿。`);
+      }
+    } else if (item.type === 'clever_slide') {
+      if (safePayload.actionId) {
+        const actName = (this.getPack().actionDefs[safePayload.actionId] || { name: safePayload.actionId }).name;
+        this.slideActionToSlot1(player, safePayload.actionId);
+        this.log(`🦊 ${player.name} 发动【机敏】将【${actName}】滑移至 1 号槽位！`);
+      }
+    } else if (item.type === 'pick_drawn_cards') {
+      const cands = item.candidates || [];
+      const clampedKeep = Math.min(item.keepCount || 0, cands.length);
+      const selectedIds = safePayload.selectedIds || [];
+      const kept = cands.filter(c => selectedIds.includes(c.id)).slice(0, clampedKeep);
+      const rest = cands.filter(c => !kept.includes(c));
+      player.hand.push(...kept);
+      this.state.discardPile.push(...rest);
+    } else if (item.type === 'discard_to_limit') {
+      const selectedIds = safePayload.selectedIds || [];
+      const clampedDiscard = Math.min(item.discardCount || 0, player.hand.length);
+      if (clampedDiscard > 0 && selectedIds.length !== clampedDiscard) return { ok: false };
+      const removed = player.hand.filter(c => selectedIds.includes(c.id));
+      player.hand = player.hand.filter(c => !selectedIds.includes(c.id));
+      this.state.discardPile.push(...removed);
+    } else if (item.type === 'pouch_cards') {
+      const selectedIds = safePayload.selectedIds || [];
+      if (selectedIds.length > 0) {
+        player.hand = player.hand.filter(c => !selectedIds.includes(c.id));
+        player.pouchedCards += selectedIds.length;
+        this.gainAppeal(player, selectedIds.length * 2, `育儿袋收纳 ${selectedIds.length} 张牌`);
+      }
+    } else if (item.type === 'sunbathing_cards') {
+      const selectedIds = safePayload.selectedIds || [];
+      if (selectedIds.length > 0) {
+        const sold = player.hand.filter(c => selectedIds.includes(c.id));
+        player.hand = player.hand.filter(c => !selectedIds.includes(c.id));
+        this.state.discardPile.push(...sold);
+        player.coins += sold.length * 4;
+        this.log(`☀️ ${player.name} 日光浴卖出 ${sold.length} 张手牌，获得 +${sold.length * 4} 💰！`);
+      }
+    }
+
+    this.state.pendingQueue.splice(idx, 1);
+    this._pruneInvalidPendingDecisions();
+    this._checkPostPendingTurnAdvance();
+    this.emitUpdate();
+    return { ok: true };
+  }
+
+  // --------------------------------------------------------------------------
+  // 回合流转与双轨交汇终局检测
+  // --------------------------------------------------------------------------
+  finishTurn() {
+    const active = this.getActivePlayer();
+
+    // 检测当前行动者是否达成双轨交汇 (魅力 >= 保护对应交汇点)
+    const target = getCrossoverAppeal(active.conservation);
+    if (!this.state.finalRoundTriggered && active.appeal >= target) {
+      this.state.finalRoundTriggered = true;
+      this.state.triggeringPlayerIndex = this.state.activePlayerIndex;
+      // 其余每位玩家各进行最后 1 回合（单人局如果交汇则直接胜利结算！）
+      this.state.finalTurnsRemaining = Math.max(0, this.state.players.length - 1);
+      this.onSound('victory');
+      this.log(
+        `🔥 ====== 终局触发！${active.name} 的魅力轨(${active.appeal})与保护轨(${active.conservation}→交汇线${target})成功交汇！其余玩家各进行最后 1 回合！ ======`,
+        'break'
+      );
+
+      if (this.state.finalTurnsRemaining === 0) {
+        this._waitingTurnAdvance = true;
+        this._checkPostPendingTurnAdvance();
+        this.emitUpdate();
+        return;
+      }
+    } else if (this.state.finalRoundTriggered) {
+      this.state.finalTurnsRemaining -= 1;
+    }
+
+    // 单人挑战模式：若完成 4 次休息 (约 24~27 回合) 仍未交汇也进入终局盘点
+    if (this.state.players.length === 1 && this.state.breaksCount >= 5 && !this.state.finalRoundTriggered) {
+      this.state.finalRoundTriggered = true;
+      this.state.finalTurnsRemaining = 0;
+    }
+
+    this._waitingTurnAdvance = true;
+    this._checkPostPendingTurnAdvance();
+    this.emitUpdate();
+  }
+
+  _checkPostPendingTurnAdvance() {
+    this._pruneInvalidPendingDecisions();
+    if (!this._waitingTurnAdvance) return;
+    // 如果还有人类待决弹窗（不含起手），等弹窗选完再切下一位玩家，避免视角突然跳走
+    if (this.state.pendingQueue.length > 0) return;
+
+    this._waitingTurnAdvance = false;
+
+    if (this.state.finalRoundTriggered && this.state.finalTurnsRemaining <= 0) {
+      this.finalizeGame();
+      return;
+    }
+
+    const prevIdx = this.state.activePlayerIndex;
+    this.state.activePlayerIndex = (prevIdx + 1) % this.state.players.length;
+    if (this.state.activePlayerIndex === 0) {
+      this.state.round += 1;
+    }
+    this.state.turnCount += 1;
+  }
+
+  finalizeGame() {
+    this.state.gameOver = true;
+    this.onSound('victory');
+
+    const standings = this.state.players.map(p => {
+      let bonusConservation = 0;
+      const bonusDetails = [];
+
+      // 1. 终局计分卡
+      if (p.finalCard && p.finalCard.evaluate) {
+        const res = p.finalCard.evaluate(p, {
+          countTag: (pl, t) => this.countTag(pl, t),
+          pack: this.getPack()
+        });
+        if (res.conservation > 0) {
+          bonusConservation += res.conservation;
+          bonusDetails.push(`终局卡【${p.finalCard.name}】：${res.detail}`);
+        } else {
+          bonusDetails.push(`终局卡【${p.finalCard.name}】：未达标 (+0🛡️)`);
+        }
+      }
+
+      // 2. 赞助商终局奖励
+      for (const sp of p.sponsors) {
+        if (sp.endGameCheck) {
+          const cnt = this.countTag(p, sp.endGameCheck.tag);
+          if (cnt >= sp.endGameCheck.count) {
+            bonusConservation += sp.endGameCheck.conservation;
+            bonusDetails.push(`赞助商【${sp.name}】：+${sp.endGameCheck.conservation}🛡️`);
+          }
+        }
+        if (sp.endGamePartners && p.partners.length >= sp.endGamePartners.min) {
+          bonusConservation += sp.endGamePartners.conservation;
+          bonusDetails.push(`赞助商【${sp.name}】：+${sp.endGamePartners.conservation}🛡️`);
+        }
+      }
+
+      const finalConservation = Math.min(41, p.conservation + bonusConservation);
+      const crossoverAppeal = getCrossoverAppeal(finalConservation);
+      // 《方舟动物园》官方净胜分 = 最终魅力 - 最终保护点对应的交汇魅力线
+      const netScore = p.appeal - crossoverAppeal;
+
+      return {
+        playerId: p.id,
+        name: p.name,
+        avatar: p.avatar || DEFAULT_AVATARS[(p.index ?? 0) % DEFAULT_AVATARS.length],
+        color: p.color,
+        isAI: p.isAI,
+        appeal: p.appeal,
+        baseConservation: p.conservation,
+        bonusConservation,
+        finalConservation,
+        crossoverAppeal,
+        netScore,
+        animalsCount: p.zooAnimals.length,
+        projectsCount: p.supportedProjectsCount,
+        bonusDetails
+      };
+    });
+
+    standings.sort((a, b) => {
+      if (b.netScore !== a.netScore) return b.netScore - a.netScore;
+      return b.finalConservation - a.finalConservation;
+    });
+
+    this.state.standings = standings;
+    this.log(`🏆 ====== 游戏结束！${standings[0].name} 以净胜分 ${standings[0].netScore >= 0 ? '+' : ''}${standings[0].netScore} 分夺得最佳现代动物园桂冠！ ======`, 'break');
+  }
+}

@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方舟动物园 ARK NOVA — 2.5D 写实策略桌游</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css?v=3.3.2" />
+</head>
+<body>
+  <div id="app">
+    <!-- 1. 全屏 2.5D《文明 6》风格动物园立体沙盘世界底层 (直达屏幕最顶端，零顶栏遮挡) -->
+    <div id="zoo-canvas-wrap" class="world-viewport">
+      <canvas id="zoo-canvas"></canvas>
+    </div>
+
+    <!-- 终局触发悬浮警示条 -->
+    <div id="final-banner" class="final-ribbon hidden">
+      <span class="ico-gold" data-icon="flame" data-size="14"></span>
+      <span>双轨交汇终局已触发！其余园长各完成最后 1 回合后立即结算终局计分卡与净胜分！</span>
+    </div>
+
+    <!-- 2A. 左上角：两根竖直拉丝黄铜旗杆与向右飘展纹章锦旗 (五大洲合作园 & 三所合作大学) -->
+    <section id="alliances-hud" class="alliances-hud" aria-label="合作动物园与合作大学锦旗串">
+      <!-- 动态渲染竖直旗杆与飘展锦旗 -->
+    </section>
+
+    <!-- 2B. 顶部正中央：原版《方舟动物园》皮质拉丝黄铜「收藏夹 (Card Folder)」 -->
+    <section id="river-section" class="river-hud card-folder-hud" aria-label="方舟动物园收藏夹">
+      <div class="folder-spine">
+        <div class="folder-spine-left">
+          <span class="folder-clasp" aria-hidden="true"></span>
+          <span class="folder-brand-tab">
+            <span class="ico-gold" data-icon="river" data-size="12"></span>
+            <strong>收藏夹</strong>
+          </span>
+          <span id="rep-reach-tip" class="folder-reach-tip">声望 1 · 触及 1~2 号夹</span>
+        </div>
+        <div class="folder-spine-right">
+          <span class="deck-mini">牌库 <strong id="deck-count">60</strong> · <small id="discard-count">弃 0</small></span>
+          <div id="river-mode-toggle" class="river-mode-toggle" role="group" aria-label="收藏夹展示模式">
+            <button type="button" class="rm-btn active" data-river-mode="compact" title="紧凑等高缩略模式">缩略</button>
+            <button type="button" class="rm-btn" data-river-mode="full" title="完整 MTG 卡牌阅读模式">完整</button>
+          </div>
+          <button type="button" id="btn-toggle-river" class="folder-fold-btn" title="展开/收起收藏夹内页">
+            <span class="fold-txt">收起</span>
+          </button>
+        </div>
+      </div>
+      <div id="folder-body" class="folder-body">
+        <div id="display-river" class="river-cards-row folder-pockets">
+          <!-- 6 个编号半透明卡袋夹槽 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 2C. 右上角：自然学家大头像 + 双轨同心圆环计分仪 + 精简三项资源 + 快捷切人与设置 (#leader-hub) -->
+    <aside id="leader-hub" class="leader-hub" aria-label="园长双轨计分仪与核心态势">
+      <!-- 顶部外角：低调精致的圆形黄铜设置按钮 + 弹出菜单 -->
+      <div class="settings-anchor">
+        <button type="button" id="btn-settings" class="settings-gear-btn" title="系统设置（音效 / 规则 / 自动跳过 / 新对局）" aria-expanded="false" aria-controls="settings-popover" data-icon="settings" data-size="15"></button>
+        <div id="settings-popover" class="settings-popover obsidian-hud hidden" role="menu">
+          <div class="settings-pop-head">
+            <span class="title-with-ico"><span class="ico-gold" data-icon="settings" data-size="12"></span> 系统设置</span>
+            <span id="settings-round-tag" class="settings-round-tag">第 1 轮</span>
+          </div>
+          <button type="button" id="btn-sound" class="settings-item" role="menuitem">
+            <span class="settings-item-left"><span id="sound-menu-ico" class="ico-gold" data-icon="sound_on" data-size="14"></span> <span>游戏音效</span></span>
+            <span id="sound-menu-val" class="settings-state-pill is-on">开启</span>
+          </button>
+          <button type="button" id="btn-menu-folder" class="settings-item" role="menuitem">
+            <span class="settings-item-left"><span class="ico-gold" data-icon="river" data-size="14"></span> <span>顶部收藏夹</span></span>
+            <span id="folder-menu-val" class="settings-state-pill is-on">展开</span>
+          </button>
+          <div class="settings-divider"></div>
+          <div class="settings-section-block">
+            <div class="settings-section-title">
+              <span class="title-with-ico"><span class="ico-gold" data-icon="bolt" data-size="12"></span> 结算自动关闭</span>
+              <div class="settings-dur-stepper">
+                <button type="button" id="btn-dur-minus" class="dur-step-btn" title="减少 0.5 秒">−</button>
+                <strong id="settings-dur-val" class="dur-val-txt">2.0秒</strong>
+                <button type="button" id="btn-dur-plus" class="dur-step-btn" title="增加 0.5 秒">+</button>
+              </div>
+            </div>
+            <div id="settings-dur-presets" class="settings-dur-presets" role="group" aria-label="快捷时长档位">
+              <button type="button" class="dur-preset-btn" data-ms="1000">1s</button>
+              <button type="button" class="dur-preset-btn active" data-ms="2000">2s</button>
+              <button type="button" class="dur-preset-btn" data-ms="3000">3s</button>
+              <button type="button" class="dur-preset-btn" data-ms="5000">5s</button>
+            </div>
+            <div id="settings-player-autoclose-list" class="settings-player-list">
+              <!-- 动态渲染每位园长与休息阶段的独立手动/自动开关 -->
+            </div>
+          </div>
+          <div class="settings-divider"></div>
+          <button type="button" id="btn-rules" class="settings-item" role="menuitem">
+            <span class="settings-item-left"><span class="ico-gold" data-icon="rules" data-size="14"></span> <span>规则手册</span></span>
+            <span class="settings-arrow">›</span>
+          </button>
+          <button type="button" id="btn-changelog" class="settings-item" role="menuitem">
+            <span class="settings-item-left"><span class="ico-gold" data-icon="quill" data-size="14"></span> <span id="btn-changelog-label">更新日志 · v3.3.0</span></span>
+            <span class="settings-arrow">›</span>
+          </button>
+          <button type="button" id="btn-new-game" class="settings-item" role="menuitem">
+            <span class="settings-item-left"><span class="ico-emerald" data-icon="rotate" data-size="14"></span> <span>开局设置 / 新对局</span></span>
+            <span class="settings-arrow">›</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 双轨同心圆环计分仪 + 中心 66×66px 自然学家大头像 -->
+      <div id="leader-ring-wrap" class="leader-ring-wrap" title="外环暖金（顺时针）：魅力值 / 114；内环翠绿（逆时针）：保护轨交汇进度。两弧相遇即触发双轨交汇终局！">
+        <div id="leader-ring-svg-host" class="leader-ring-svg-host"></div>
+        <div id="leader-avatar-disc" class="leader-avatar-disc">
+          <img id="leader-avatar-img" src="./assets/avatars/darwin.jpg" alt="园长肖像" />
+        </div>
+        <div class="ring-score-badges">
+          <span id="ring-appeal-pill" class="ring-val-pill is-appeal" title="当前魅力值"></span>
+          <span id="ring-cons-pill" class="ring-val-pill is-cons" title="当前保护点数"></span>
+        </div>
+      </div>
+
+      <!-- 交汇差距 + 轮次 + 当前回合指示 -->
+      <div class="leader-meta-card obsidian-hud">
+        <div id="leader-name-row" class="leader-name-row">
+          <strong id="leader-owner-name">达尔文</strong>
+          <button type="button" id="btn-hud-version" class="hud-version-badge" title="查看版本与更新日志">v3.3.0</button>
+          <small id="round-badge">第 1 轮</small>
+        </div>
+        <div id="crossover-hint" class="leader-cross-line">距交汇差 114</div>
+        <div id="turn-status-pill" class="leader-turn-hint">轮到你：点击左下行动卡</div>
+
+        <!-- 精简三项核心资源胶囊：金币(+收入) | 声望 | 员工 -->
+        <div id="active-res-strip" class="leader-res-strip"></div>
+
+        <!-- 紧凑快捷操作行：玩家圆形头像切换 + 协会 + 日志 -->
+        <div class="leader-quick-row">
+          <div id="board-tabs" class="leader-avatar-switcher" aria-label="切换查看园长园区"></div>
+          <div class="leader-quick-btns">
+            <button type="button" id="btn-quick-assoc-hub" class="hub-chip-btn" title="打开国际动物园协会与保护项目版图">
+              <span class="ico-gold" data-icon="association" data-size="12"></span>
+              <span>协会</span>
+            </button>
+            <button type="button" id="btn-toggle-drawer" class="hub-chip-btn" title="展开编年日志、对手态势与生态标识档案">
+              <span class="ico-gold" data-icon="quill" data-size="12"></span>
+              <span>日志</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 4. 右侧可收放详情抽屉 (各玩家对比、生态标识统计、终局卡预测、编年日志) -->
+    <aside id="right-sidebar" class="side-drawer obsidian-hud hidden">
+      <div class="drawer-header">
+        <span class="title-with-ico"><span class="ico-gold" data-icon="chart" data-size="14"></span> 园长态势 &amp; 生态档案</span>
+        <button id="btn-close-drawer" class="mini-close-btn" aria-label="关闭">×</button>
+      </div>
+      <div id="players-roster" class="players-roster"></div>
+      <div class="inspector-panel">
+        <div class="panel-head">
+          <span class="title-with-ico"><span class="ico-emerald" data-icon="herbivore" data-size="13"></span> 生态标识 &amp; 终局计分卡</span>
+          <small id="active-zoo-owner"></small>
+        </div>
+        <div id="tag-counters" class="tag-counters"></div>
+        <div id="final-card-box" class="final-card-box"></div>
+      </div>
+      <div class="log-panel">
+        <div class="panel-head">
+          <span class="title-with-ico"><span class="ico-gold" data-icon="quill" data-size="13"></span> 动物园编年日志</span>
+        </div>
+        <div id="game-log" class="game-log"></div>
+      </div>
+    </aside>
+
+    <!-- 5. 居中悬浮：国际动物园协会与保护项目面板 -->
+    <div id="association-view" class="association-modal obsidian-hud hidden">
+      <!-- 动态渲染协会任务与保护项目卡 -->
+    </div>
+
+    <!-- 6. 左下角行动指令浮动控制条 (点击 1~5 行动卡后在行动坞正上方弹出) -->
+    <div id="action-drawer" class="action-command-bar obsidian-hud hidden"></div>
+
+    <!-- 6B. 地图原位建造确认浮条 (蓝图落位后紧贴地图蓝图弹出，建造菜单自动收起还空间给沙盘) -->
+    <div id="map-build-popover" class="map-build-popover obsidian-hud hidden"></div>
+
+    <!-- 6C. 屏幕正中央立体溢出式回合行动结算艺术浮卡 (默认手动点击「继续」后才流转下一位，可切自动跳过) -->
+    <div id="turn-summary-overlay" class="turn-summary-overlay hidden" role="dialog" aria-modal="false" aria-label="回合行动结算">
+      <div id="turn-summary-toast" class="turn-summary-toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <!-- 沙盘镜头缩放与复位微控条 -->
+    <div class="cam-controls obsidian-hud">
+      <button id="btn-cam-in" title="拉近镜头" data-icon="zoom_in" data-size="14"></button>
+      <button id="btn-cam-reset" title="重置沙盘视角" data-icon="center" data-size="14"></button>
+      <button id="btn-cam-out" title="拉远镜头" data-icon="zoom_out" data-size="14"></button>
+    </div>
+
+    <!-- 7. 左下角 1~5 号行动卡滑轨坞 + 顶部集成 Coffee Break 咖啡休息分段进度条 -->
+    <section class="action-dock obsidian-hud">
+      <div id="coffee-dock-bar" class="coffee-dock-bar" title="咖啡休息进度条：集满时触发休息结算（回收员工、刷新收藏夹并领取门票与场馆收入）">
+        <span class="coffee-dock-label">
+          <span class="ico-gold" data-icon="coffee" data-size="14"></span>
+          <span>休息</span>
+        </span>
+        <div id="coffee-segments" class="coffee-segments" aria-label="咖啡休息分段进度"></div>
+        <div class="coffee-dock-right">
+          <strong id="break-val" class="coffee-count-txt">0 / 9</strong>
+          <span id="xtoken-pill" class="x-badge">X 0</span>
+        </div>
+      </div>
+      <div id="action-rail" class="action-rail">
+        <!-- 5 张行动卡 -->
+      </div>
+    </section>
+
+    <!-- 8. 右下角弧形扇面大画幅写实手牌区 (无滚动条、hover 完全不裁切) -->
+    <section class="hand-dock">
+      <div class="hand-meta-pill obsidian-hud">
+        <span id="hand-title">手牌 4 / 上限 3</span>
+      </div>
+      <div id="hand-container" class="hand-fan">
+        <!-- 大画幅写实手牌 -->
+      </div>
+    </section>
+
+    <!-- 待决交互弹窗 (起手6选4 / 升级行动卡 / 里程碑 / 抽牌留牌 / 机敏滑移) -->
+    <div id="decision-modal" class="modal-backdrop hidden">
+      <div class="modal-card obsidian-hud decision-card">
+        <h3 id="decision-title">请选择</h3>
+        <div id="decision-body" class="decision-body"></div>
+        <div id="decision-footer" class="modal-footer"></div>
+      </div>
+    </div>
+
+    <!-- 卡牌高清大图放大检视器 -->
+    <div id="inspect-modal" class="modal-backdrop hidden">
+      <div class="modal-card obsidian-hud inspect-card">
+        <div id="inspect-content" class="inspect-content"></div>
+        <div id="inspect-actions" class="modal-footer"></div>
+      </div>
+    </div>
+
+    <!-- 开局设置弹窗 -->
+    <div id="setup-modal" class="modal-backdrop">
+      <div class="modal-card obsidian-hud setup-card">
+        <div class="setup-hero">
+          <img src="./assets/ui_redesign_concept.jpg" alt="方舟动物园 2.5D" class="setup-hero-img" />
+          <div class="setup-hero-overlay">
+            <button type="button" id="btn-setup-version" class="version-badge-pill" title="查看版本与更新日志">v3.3.0</button>
+            <div class="hero-tag">2.5D ISOMETRIC STRATEGY BOARD GAME</div>
+            <h2>方舟动物园 · ARK NOVA</h2>
+            <p>《文明 6》级立体六边形生态沙盘 · 全套大画幅写实物种与现代场馆图鉴</p>
+          </div>
+        </div>
+        <div class="setup-body">
+          <div id="seat-list" class="seat-list"></div>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-cancel-setup" class="brass-btn hidden">返回沙盘</button>
+          <button id="btn-launch-game" class="brass-btn gold-cta">
+            <span class="ico-ivory" data-icon="animals" data-size="15"></span>
+            <span>开启 2.5D 方舟动物园对局</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 规则手册弹窗 -->
+    <div id="rules-modal" class="modal-backdrop hidden">
+      <div class="modal-card obsidian-hud rules-card">
+        <div class="rules-header">
+          <h2 class="title-with-ico"><span class="ico-gold" data-icon="rules" data-size="20"></span> 《方舟动物园》(Ark Nova) 核心规则速览</h2>
+          <button id="btn-close-rules" class="brass-btn">关闭</button>
+        </div>
+        <div class="rules-grid">
+          <div class="rule-block">
+            <h3 class="title-with-ico"><span class="ico-gold" data-icon="appeal" data-size="15"></span> 1. 双轨交汇胜利机制</h3>
+            <p>右上角自然学家同心圆环计分仪包含两条反向推进的计分轨：<strong>外环暖金魅力轨（顺时针，决定休息门票收入）</strong>与<strong>内环翠绿保护轨（逆时针，每格跨越 2~3 格魅力）</strong>。当任一园长的两条圆弧物理交汇时触发终局！结算<strong>终局计分卡</strong>后，以<strong>「最终魅力 − 保护交汇线」净胜分最高者</strong>获胜。</p>
+          </div>
+          <div class="rule-block">
+            <h3 class="title-with-ico"><span class="ico-gold" data-icon="cards" data-size="15"></span> 2. 五张行动卡滑轨 (1~5 号槽位)</h3>
+            <p>左下角陈列 5 张行动卡：<strong>卡牌、建造、动物、协会、赞助商</strong>。所在槽位数字即为行动强度 X（可用 X 标记每枚 +1）。执行后该卡<strong>滑回 1 号位</strong>，其左侧卡牌依次右移 +1 强度！也可放弃效果将任意卡移回 1 号位换取 <strong>+1 X 标记</strong>。</p>
+          </div>
+          <div class="rule-block">
+            <h3 class="title-with-ico"><span class="ico-gold" data-icon="build" data-size="15"></span> 3. 2.5D 立体沙盘建造与动物入驻</h3>
+            <p>• <strong>沙盘操控</strong>：支持<strong>鼠标拖拽平移</strong>与<strong>滚轮无级缩放</strong>欣赏园区细节。<br/>• <strong>建造</strong>：首座建筑需贴近台地边缘或自然山水，后续建筑需与已有建筑相邻（2 金币/格，原版固定几何刀模，按 <code>R</code> 或点击旋转进行 60° 旋转）。<br/>• <strong>动物</strong>：满足空置围栏尺寸、水/岩邻接及前置标识即可支付金币引进，围栏将自动切换为对应大洲微缩生态栖息地！</p>
+          </div>
+          <div class="rule-block">
+            <h3 class="title-with-ico"><span class="ico-emerald" data-icon="association" data-size="15"></span> 4. 国际协会、5 选 4 升级与官方里程碑</h3>
+            <p>• <strong>协会</strong>：派遣员工执行强度 2(+2 声望)、3(五大洲合作园，对应动物 -3 金币)、4(合作大学)、5(<strong>支持保护项目</strong>赢取高额保护点并解锁版图奖励)。<br/>• <strong>原版 5 选 4 升级 (I→II)</strong>：标准模式下全局最多升级 <strong>4 张行动卡</strong>，精确来源于 <strong>保护 2 点、声望 5 级、第 2 座合作园、第 2 所合作大学</strong>（声望 3 级抽 1 牌；保护 5/8 点提供员工、金币/X 标记、声望抽牌或魅力金币）。亦可在开局设置中勾选「爽玩模式」解锁 5 卡全升级。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 更新日志弹窗 -->
+    <div id="changelog-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
+      <div class="modal-card obsidian-hud changelog-card">
+        <div class="changelog-header">
+          <div class="changelog-title-group">
+            <h2 id="changelog-modal-title" class="title-with-ico"><span class="ico-gold" data-icon="quill" data-size="19"></span> 版本更新日志 · CHANGELOG</h2>
+            <span id="changelog-version-meta" class="changelog-version-meta">v3.3.0 · 2026-12-15</span>
+          </div>
+          <button type="button" id="btn-close-changelog" class="brass-btn">关闭</button>
+        </div>
+        <div id="changelog-body" class="changelog-body">
+          <!-- 动态渲染离线更新日志条目 -->
+        </div>
+      </div>
+    </div>
+
+    <!-- 终局颁奖结算弹窗 -->
+    <div id="victory-modal" class="modal-backdrop hidden">
+      <div class="modal-card obsidian-hud victory-card">
+        <div class="victory-header">
+          <div class="trophy-icon" data-icon="trophy" data-size="38"></div>
+          <h2 id="victory-headline">最佳现代生态动物园结算</h2>
+          <p id="victory-sub"></p>
+        </div>
+        <div id="victory-table-wrap" class="victory-table-wrap"></div>
+        <div class="modal-footer">
+          <button id="btn-inspect-final-board" class="brass-btn">
+            <span class="ico-gold" data-icon="map" data-size="14"></span>
+            <span>自由观赏终局园区</span>
+          </button>
+          <button id="btn-restart-victory" class="brass-btn gold-cta">
+            <span class="ico-ivory" data-icon="animals" data-size="14"></span>
+            <span>再开一局</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=3.3.2"></script>
+</body>
+</html>
