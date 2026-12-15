@@ -766,56 +766,79 @@ export class ArkNovaEngine {
 
   gainReputation(player, amount, reason = '') {
     if (!amount || amount <= 0) return;
+    const pack = this.getPack();
+    const terms = pack.preset.terms;
+    const cardsName = (pack.actionDefs.cards && pack.actionDefs.cards.name) || '卡牌';
+    const cardsUpgraded = this.isActionUpgraded(player, 'cards');
     const prev = player.reputation;
-    player.reputation = Math.min(15, player.reputation + amount);
-    if (player.reputation === prev) return;
-    if (reason) {
-      this.log(`📖 ${player.name} ${reason}，声望提升至 ${player.reputation}`);
+    const relaxed = Boolean(this.state.relaxedMode);
+
+    let overflowAppeal = 0;
+    if (!cardsUpgraded) {
+      if (prev >= 9) {
+        this.log(`📖 ${player.name}${reason ? `（${reason}）` : ''}未升级【${cardsName} II】，${terms.reputation}卡在上限 9 点（需升级【${cardsName} II】才可突破至 10~15）`);
+        return;
+      }
+      const raw = prev + amount;
+      const cappedAt9 = raw > 9;
+      player.reputation = Math.min(9, raw);
+      if (player.reputation > prev && reason) {
+        const capNote = cappedAt9 ? `（未升级【${cardsName} II】上限 9 点，超出部分不生效）` : '';
+        this.log(`📖 ${player.name} ${reason}，${terms.reputation}提升至 ${player.reputation}${capNote}`);
+      }
+    } else {
+      const raw = prev + amount;
+      overflowAppeal = Math.max(0, raw - 15);
+      player.reputation = Math.min(15, raw);
+      if (player.reputation > prev && reason) {
+        this.log(`📖 ${player.name} ${reason}，${terms.reputation}提升至 ${player.reputation}`);
+      }
     }
 
-    const relaxed = Boolean(this.state.relaxedMode);
-    if (prev < 3 && player.reputation >= 3 && !player.milestonesClaimed.rep3) {
-      player.milestonesClaimed.rep3 = true;
-      if (relaxed) {
-        this._enqueueUpgradeCard(player, '声望达到 3 级奖励：升级 1 张行动卡');
-      } else {
-        const cards = this.drawFromDeck(1);
-        player.hand.push(...cards);
-        this.log(`🃏 ${player.name} 声望达到 3 级，从牌库免费抽 1 张牌！`, 'highlight');
+    if (player.reputation > prev) {
+      if (prev < 3 && player.reputation >= 3 && !player.milestonesClaimed.rep3) {
+        player.milestonesClaimed.rep3 = true;
+        if (relaxed) {
+          this._enqueueUpgradeCard(player, `${terms.reputation}达到 3 级奖励：升级 1 张行动卡`);
+        } else {
+          const cards = this.drawFromDeck(1);
+          player.hand.push(...cards);
+          this.log(`🃏 ${player.name} ${terms.reputation}达到 3 级，从牌库免费抽 1 张牌！`, 'highlight');
+        }
+      }
+      if (prev < 5 && player.reputation >= 5 && !player.milestonesClaimed.rep5) {
+        player.milestonesClaimed.rep5 = true;
+        this._enqueueUpgradeCard(player, `${terms.reputation}达到 5 级奖励：升级 1 张行动卡`);
+      }
+      if (prev < 8 && player.reputation >= 8 && !player.milestonesClaimed.rep8) {
+        player.milestonesClaimed.rep8 = true;
+        this._grantWorker(player, `${terms.reputation}达到 8 级`);
+      }
+      if (cardsUpgraded) {
+        if (prev < 10 && player.reputation >= 10 && !player.milestonesClaimed.rep10) {
+          player.milestonesClaimed.rep10 = true;
+          player.xTokens += 1;
+          player.coins += 2;
+          this.log(`✖️ ${player.name} ${terms.reputation}达 10 级，获得 +1 ✖️ 标记与 +2 💰！`);
+        }
+        if (prev < 12 && player.reputation >= 12 && !player.milestonesClaimed.rep12) {
+          player.milestonesClaimed.rep12 = true;
+          player.hand.push(...this.drawFromDeck(1));
+          this.log(`🃏 ${player.name} ${terms.reputation}达 12 级，免费抽 1 张牌！`);
+        }
+        if (prev < 13 && player.reputation >= 13 && !player.milestonesClaimed.rep13) {
+          player.milestonesClaimed.rep13 = true;
+          this.gainConservation(player, 1, `${terms.reputation}达到 13 级`);
+        }
+        if (prev < 15 && player.reputation >= 15 && !player.milestonesClaimed.rep15) {
+          player.milestonesClaimed.rep15 = true;
+          this.gainConservation(player, 1, `${terms.reputation}登顶 15 级`);
+        }
       }
     }
-    if (prev < 5 && player.reputation >= 5 && !player.milestonesClaimed.rep5) {
-      player.milestonesClaimed.rep5 = true;
-      if (relaxed) {
-        this._grantWorker(player, '声望达到 5 级');
-      } else {
-        this._enqueueUpgradeCard(player, '声望达到 5 级奖励：升级 1 张行动卡');
-      }
-    }
-    if (prev < 8 && player.reputation >= 8 && !player.milestonesClaimed.rep8) {
-      player.milestonesClaimed.rep8 = true;
-      const cards = this.drawFromDeck(1);
-      player.hand.push(...cards);
-      this.log(`🃏 ${player.name} 声望达 8 级，免费抽 1 张牌！`);
-    }
-    if (prev < 10 && player.reputation >= 10 && !player.milestonesClaimed.rep10) {
-      player.milestonesClaimed.rep10 = true;
-      player.xTokens += 1;
-      player.coins += 2;
-      this.log(`✖️ ${player.name} 声望达 10 级，获得 +1 ✖️ 标记与 +2 💰！`);
-    }
-    if (prev < 12 && player.reputation >= 12 && !player.milestonesClaimed.rep12) {
-      player.milestonesClaimed.rep12 = true;
-      player.hand.push(...this.drawFromDeck(1));
-      this.log(`🃏 ${player.name} 声望达 12 级，免费抽 1 张牌！`);
-    }
-    if (prev < 13 && player.reputation >= 13 && !player.milestonesClaimed.rep13) {
-      player.milestonesClaimed.rep13 = true;
-      this.gainConservation(player, 1, '声望达到 13 级');
-    }
-    if (prev < 15 && player.reputation >= 15 && !player.milestonesClaimed.rep15) {
-      player.milestonesClaimed.rep15 = true;
-      this.gainConservation(player, 1, '声望登顶 15 级');
+
+    if (overflowAppeal > 0) {
+      this.gainAppeal(player, overflowAppeal, `${terms.reputation}满 15 点溢出转化 (+${overflowAppeal})`);
     }
   }
 
@@ -839,7 +862,9 @@ export class ArkNovaEngine {
       return;
     }
     if (player.isAI) {
-      const priority = ['animals', 'build', 'association', 'cards', 'sponsors'];
+      const priority = (player.reputation >= 8 && !player.actionUpgrades.cards)
+        ? ['cards', 'animals', 'build', 'association', 'sponsors']
+        : ['animals', 'build', 'association', 'cards', 'sponsors'];
       const pick = priority.find(k => !player.actionUpgrades[k]) || unupgraded[0];
       this.upgradeActionCard(player, pick, title);
     } else {
@@ -2403,12 +2428,24 @@ export class ArkNovaEngine {
     let assocMeta = null;
 
     if (taskType === 'rep2') {
+      const pack = this.getPack();
+      const terms = pack.preset.terms;
+      const cardsName = (pack.actionDefs.cards && pack.actionDefs.cards.name) || '卡牌';
+      const cardsUp = this.isActionUpgraded(player, 'cards');
+      if (!cardsUp && player.reputation >= 9) {
+        return {
+          ok: false,
+          reason: `当前${terms.reputation}已卡在上限 9 点，需先升级【${cardsName} II】才可突破至 10~15`
+        };
+      }
       player.availableWorkers -= repeatPenalty;
       player.assocTasksUsedThisBreak.push('rep2');
       this.gainReputation(player, 2, '派遣协会代表参加国际学术会议');
       assocMeta = {
         title: '协会 · 国际学术交流',
-        subtitle: '提升国际声誉，拓展展示区可触及范围',
+        subtitle: (cardsUp && before.reputation >= 15)
+          ? '声望已满 15 点，溢出部分 1:1 转化为魅力收益'
+          : '提升国际声誉，拓展展示区可触及范围',
         visualType: 'icon',
         visualIcon: 'reputation'
       };

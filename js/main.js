@@ -10,10 +10,10 @@ import {
   getReputationReach
 } from './data.js';
 import { THEME_PRESETS, buildActivePack } from './packs.js';
-import { ArkNovaEngine } from './engine.js?v=3.3.2';
+import { ArkNovaEngine } from './engine.js?v=3.3.3';
 import { ArkNovaAI } from './ai.js';
 import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.3.2';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.3.3';
 import { SoundManager } from './audio.js';
 import { svgIcon, tagIcon } from './icons.js';
 import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js';
@@ -1749,6 +1749,13 @@ class ArkNovaApp {
     if (resStrip) {
       const pack = this.engine.getPack();
       const terms = pack.preset.terms;
+      const cardsName = (pack.actionDefs.cards && pack.actionDefs.cards.name) || '卡牌';
+      const cardsUp = this.engine.isActionUpgraded(viewed, 'cards');
+      const repTitle = cardsUp
+        ? `${terms.reputation}等级（上限 15 点，满 15 后每溢出 1 点转为 +1 ${terms.appeal}）`
+        : (viewed.reputation >= 9
+          ? `${terms.reputation}等级（已达未升级【${cardsName} II】上限 9 点，升级后解锁 10~15）`
+          : `${terms.reputation}等级（未升级【${cardsName} II】上限 9 点）`);
       const inc = this.engine.calculateBreakIncome(viewed).totalCoins;
       resStrip.innerHTML = `
         <span class="leader-res-item" title="${terms.coin} (每次${terms.breakName}收入 +${inc})">
@@ -1756,7 +1763,7 @@ class ArkNovaApp {
           <strong>${viewed.coins}</strong>
           <small class="res-inc">+${inc}</small>
         </span>
-        <span class="leader-res-item" title="${terms.reputation}等级">
+        <span class="leader-res-item" title="${repTitle}">
           ${svgIcon('reputation', 'ico-gold', 13)}
           <strong>${viewed.reputation}</strong>
         </span>
@@ -2800,11 +2807,14 @@ class ArkNovaApp {
     const xBoost = isAssocMode ? act.xBoost : 0;
     const str = baseStr + xBoost;
 
+    const cardsName = (pack.actionDefs.cards && pack.actionDefs.cards.name) || '卡牌';
+    const cardsUp = this.engine.isActionUpgraded(player, 'cards');
     const reqMap = { rep2: 2, partner: 3, university: 4, project: 5 };
     const workersNeeded = task => (player.assocTasksUsedThisBreak.includes(task) ? 2 : 1);
     const canSend = task => {
       if (!isAssocMode) return false;
       if (str < (reqMap[task] || 99)) return false;
+      if (task === 'rep2' && !cardsUp && player.reputation >= 9) return false;
       return player.availableWorkers >= workersNeeded(task);
     };
 
@@ -2819,6 +2829,19 @@ class ArkNovaApp {
     // 1. 强度 2 · 声望学术交流
     const repNeedW = workersNeeded('rep2');
     const repSelected = Boolean(staged && staged.taskType === 'rep2');
+    let repPreviewHTML = '';
+    if (!cardsUp && player.reputation >= 9) {
+      repPreviewHTML = `<span style="color:#fca5a5;">已卡在 9 点上限（需${cardsName} II）</span>`;
+    } else if (!cardsUp && player.reputation === 8) {
+      repPreviewHTML = `8 ${svgIcon('arrow_right', 'inline-ico ico-gold', 10)} <strong>9</strong>（未升${cardsName} II 封顶）`;
+    } else if (cardsUp && player.reputation === 14) {
+      repPreviewHTML = `14 ${svgIcon('arrow_right', 'inline-ico ico-gold', 10)} <strong>15</strong>（溢出 +1 ${terms.appeal}）`;
+    } else if (cardsUp && player.reputation >= 15) {
+      repPreviewHTML = `<strong>15</strong> 满级（转化为 +2 ${terms.appeal}）`;
+    } else {
+      repPreviewHTML = `${player.reputation} ${svgIcon('arrow_right', 'inline-ico ico-gold', 10)} <strong>${player.reputation + 2}</strong>`;
+    }
+
     const repCardHTML = `
       <button
         type="button"
@@ -2830,10 +2853,10 @@ class ArkNovaApp {
           <span class="assoc-rep-emblem">${svgIcon('reputation', 'ico-gold', 22)}</span>
           <div class="assoc-rep-title">
             <strong>+2 ${terms.reputation}</strong>
-            <small>${player.reputation} ${svgIcon('arrow_right', 'inline-ico ico-gold', 10)} <strong>${player.reputation + 2}</strong></small>
+            <small>${repPreviewHTML}</small>
           </div>
         </div>
-        <div class="assoc-rep-desc">解锁更远${terms.folder}槽位，达 3 / 5 级触发官方里程碑奖励</div>
+        <div class="assoc-rep-desc">解锁更远${terms.folder}槽位；5 级升级行动卡、8 级获员工，未升${cardsName} II 上限 9，满 15 溢出转${terms.appeal}</div>
         <div class="assoc-worker-chip">
           ${svgIcon('worker', 'ico-gold', 11)}
           <span>消耗 ${repNeedW} 名员工${repNeedW > 1 ? '（本轮复用）' : ''}</span>

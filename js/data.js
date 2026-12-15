@@ -138,13 +138,13 @@ export function getAppealIncome(appeal) {
   return 32 + Math.floor((appeal - 95) / 6);
 }
 
-// 声望轨 -> 可触及的中央展示区最大槽位 (1~6)
+// 声望轨 -> 可触及的中央展示区最大槽位 (1~6，严格对齐实体版图声望轨)
 export function getReputationReach(rep) {
-  if (rep <= 0) return 1;
-  if (rep <= 2) return 2;
-  if (rep <= 5) return 3;
-  if (rep <= 8) return 4;
-  if (rep <= 11) return 5;
+  if (rep <= 1) return 1;
+  if (rep <= 3) return 2;
+  if (rep <= 6) return 3;
+  if (rep <= 9) return 4;
+  if (rep <= 12) return 5;
   return 6;
 }
 
