@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.3.4';
 
 export const AUTOSAVE_KEY = 'ark_nova_autosave_v1';
 
@@ -578,26 +578,72 @@ export class ArkNovaEngine {
     const pack = this.pack;
     const defaultSeats = pack.preset.defaultSeats || [];
 
+    // 从最新主题包构建卡牌索引，水合恢复存档中全部卡图与活画元数据，彻底杜绝旧路径 404
+    const cardLookup = new Map();
+    [
+      ...(pack.animals || []),
+      ...(pack.sponsors || []),
+      ...(pack.baseProjects || []),
+      ...(pack.deckProjects || [])
+    ].forEach(c => {
+      if (c && c.id) cardLookup.set(c.id, c);
+    });
+    const hydrateCard = card => {
+      if (!card || typeof card !== 'object' || !card.id) return card;
+      const fresh = cardLookup.get(card.id);
+      if (!fresh) return card;
+      const next = {
+        ...card,
+        photoUrl: fresh.photoUrl || card.photoUrl
+      };
+      if (fresh.animSpriteUrl !== undefined) next.animSpriteUrl = fresh.animSpriteUrl;
+      else delete next.animSpriteUrl;
+      if (fresh.animFrames !== undefined) next.animFrames = fresh.animFrames;
+      else delete next.animFrames;
+      if (fresh.animStyle !== undefined) next.animStyle = fresh.animStyle;
+      else delete next.animStyle;
+      return next;
+    };
+    const hydrateList = arr => (Array.isArray(arr) ? arr.map(hydrateCard) : arr);
+
     const players = raw.players.map((p, idx) => {
       const fcId = p.finalCardId || (p.finalCard && p.finalCard.id) || null;
       const boundFinal = pack.finalCards.find(fc => fc.id === fcId) || pack.finalCards[0];
       const fallbackAvatar = (defaultSeats[(p.index ?? idx) % defaultSeats.length] && defaultSeats[(p.index ?? idx) % defaultSeats.length].avatar)
         || DEFAULT_AVATARS[(p.index ?? idx) % DEFAULT_AVATARS.length];
+      const buildings = Array.isArray(p.buildings)
+        ? p.buildings.map(b => (b && Array.isArray(b.occupants) ? { ...b, occupants: hydrateList(b.occupants) } : b))
+        : [];
       return {
         ...p,
         avatar: p.avatar || fallbackAvatar,
         occupiedHexKeys: new Set(Array.isArray(p.occupiedHexKeys) ? p.occupiedHexKeys : []),
+        hand: hydrateList(p.hand) || [],
+        zooAnimals: hydrateList(p.zooAnimals) || [],
+        sponsors: hydrateList(p.sponsors) || [],
+        rescuedCards: hydrateList(p.rescuedCards) || [],
+        buildings,
         finalCard: boundFinal ? { ...boundFinal } : null
       };
     });
+
+    const pendingQueue = Array.isArray(raw.pendingQueue)
+      ? raw.pendingQueue.map(item => (item && Array.isArray(item.candidates)
+        ? { ...item, candidates: hydrateList(item.candidates) }
+        : item))
+      : [];
 
     const restored = {
       ...raw,
       themeId,
       marineExpansion,
       relaxedMode: Boolean(raw.relaxedMode),
+      deck: hydrateList(raw.deck) || [],
+      display: hydrateList(raw.display) || [],
+      discardPile: hydrateList(raw.discardPile) || [],
+      activeProjects: hydrateList(raw.activeProjects) || [],
       players,
-      pendingQueue: Array.isArray(raw.pendingQueue) ? raw.pendingQueue : [],
+      pendingQueue,
       logs: Array.isArray(raw.logs) ? raw.logs : []
     };
     delete restored.waitingTurnAdvance;

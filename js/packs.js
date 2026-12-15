@@ -1814,7 +1814,7 @@ export const WIZARDING_DECK_PROJECTS = [
       { id: 't2', need: 3, label: '3个水栖', conservation: 4 },
       { id: 't1', need: 2, label: '2个水栖', conservation: 2 }
     ],
-    photoUrl: './assets/cards_wizarding/wiz_619.jpg',
+    photoUrl: './assets/cards_wizarding/wprj_715.jpg',
     palette: ['#0284c7', '#e0f2fe']
   },
   {

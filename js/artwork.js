@@ -164,7 +164,6 @@ export function renderLivingArtOverlay(card, isWizarding) {
       <div class="living-layer living-layer-b" style="background-image:url('${card.animSpriteUrl}')"></div>
       <div class="living-magic-aura"></div>
     </div>
-    <span class="living-art-badge" title="霍格沃茨动态魔法画片（多帧活画引擎）">✦ 活画</span>
   `;
 }
 
@@ -265,7 +264,7 @@ export function renderCardHTML(card, options = {}) {
           </div>
 
           <div class="mtg-art-frame${livingFrameCls}">
-            <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" />
+            <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/cards/prj_base_species.jpg';}" />
             ${livingArtHTML}
             <div class="art-micro-bar">
               ${sizeMini}${envMicro.join('')}${prereqMicro.join('')}
@@ -320,7 +319,7 @@ export function renderCardHTML(card, options = {}) {
           </div>
 
           <div class="mtg-art-frame${livingFrameCls}">
-            <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" />
+            <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/cards/prj_base_species.jpg';}" />
             ${livingArtHTML}
             <div class="art-micro-bar">
               <span class="art-micro-pill sponsor-tag" title="${isWizarding ? '魔法支援机构' : '赞助商机构'}">${svgIcon(isWizarding ? 'wand' : 'sponsors', '', isCompact ? 8 : 9)}Lv.${card.level}</span>${wavePill}
@@ -379,7 +378,7 @@ export function renderCardHTML(card, options = {}) {
         </div>
 
         <div class="mtg-art-frame">
-          <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" />
+          <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/cards/prj_base_species.jpg';}" />
           <div class="art-micro-bar">
             <span class="art-micro-pill project-tag">${svgIcon('conservation', '', isCompact ? 8 : 9)}计划</span>
           </div>
