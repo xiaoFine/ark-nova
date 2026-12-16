@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.3.5';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.3.6';
 
 export const AUTOSAVE_KEY = 'ark_nova_autosave_v1';
 

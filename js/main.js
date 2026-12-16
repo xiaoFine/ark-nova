@@ -9,14 +9,14 @@ import {
   getCrossoverAppeal,
   getReputationReach
 } from './data.js';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.5';
-import { ArkNovaEngine } from './engine.js?v=3.3.5';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.6';
+import { ArkNovaEngine } from './engine.js?v=3.3.6';
 import { ArkNovaAI } from './ai.js';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.5';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.3.5';
+import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.6';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.3.6';
 import { SoundManager } from './audio.js';
 import { svgIcon, tagIcon } from './icons.js';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.5';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.6';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -4219,23 +4219,48 @@ class ArkNovaApp {
   _showVictoryModal(standings) {
     const winner = standings[0];
     const isWiz = this.engine.getPack().themeId === 'wizarding';
+    const winnerConsWorth = 114 - winner.crossoverAppeal;
     document.getElementById('victory-headline').innerHTML =
-      `<span class="title-with-ico" style="justify-content:center;gap:10px;">${this._renderAvatar(winner.avatar, winner.color, 'victory', winner.name)} <span>${winner.name} 荣获${isWiz ? '魔法部杰出神奇动物守护者桂冠！' : '年度最佳现代生态动物园！'}</span></span>`;
+      `<span class="title-with-ico" style="justify-content:center;gap:10px;flex-wrap:wrap;">${this._renderAvatar(winner.avatar, winner.color, 'victory', winner.name)} <span>${winner.name} 荣获${isWiz ? '魔法部杰出神奇动物守护者桂冠！' : '年度最佳现代生态动物园！'}</span></span>`;
     document.getElementById('victory-sub').innerHTML =
-      `最终魅力 ${winner.appeal} − 保护交汇线 ${winner.crossoverAppeal} (${winner.finalConservation} ${svgIcon('conservation', 'inline-ico ico-emerald', 13)}) = 净胜分 ${winner.netScore >= 0 ? '+' : ''}${winner.netScore} 分`;
+      `最终魅力 <strong>${winner.appeal}</strong> + 保护折算 <strong>${winnerConsWorth}</strong> (${winner.finalConservation} ${svgIcon('conservation', 'inline-ico ico-emerald', 13)}) − 满轨基准 114 = 净胜分 <strong>${winner.netScore >= 0 ? '+' : ''}${winner.netScore} 分</strong><span style="opacity:0.82;">（等价：魅力 ${winner.appeal} − 交汇线 ${winner.crossoverAppeal}）</span>`;
 
-    const rows = standings.map((s, idx) => `
+    const rows = standings.map((s, idx) => {
+      const consWorth = 114 - s.crossoverAppeal;
+      const bonusTxt = s.bonusDetails && s.bonusDetails.length
+        ? formatGameText(s.bonusDetails.join('；'), 'dark', 11)
+        : '无额外终局加分';
+      return `
       <tr>
-        <td><span class="title-with-ico"><strong>#${idx + 1}</strong> ${this._renderAvatar(s.avatar, s.color, 'roster', s.name)} <span>${s.name}</span></span></td>
-        <td><span class="title-with-ico">${svgIcon('appeal', 'ico-gold', 13)} ${s.appeal}</span></td>
-        <td><span class="title-with-ico">${svgIcon('conservation', 'ico-emerald', 13)} ${s.baseConservation} + 终局 ${s.bonusConservation} = <strong>${s.finalConservation}</strong></span></td>
-        <td>交汇线 ${s.crossoverAppeal}</td>
-        <td style="font-weight:900;color:${s.netScore >= 0 ? '#5ce0a0' : '#fca5a5'}">
+        <td class="vic-col-player">
+          <span class="vic-player-wrap">
+            <span class="vic-rank-tag">#${idx + 1}</span>
+            ${this._renderAvatar(s.avatar, s.color, 'roster', s.name)}
+            <strong>${s.name}</strong>
+          </span>
+        </td>
+        <td class="vic-col-num">
+          <span class="vic-inline-stat">${svgIcon('appeal', 'ico-gold', 13)} <strong>${s.appeal}</strong></span>
+        </td>
+        <td class="vic-col-cons">
+          <div class="vic-cons-cell">
+            <span class="vic-inline-stat">${svgIcon('conservation', 'ico-emerald', 13)} <strong>${s.finalConservation}</strong></span>
+            <small class="vic-sub-formula">${s.baseConservation} + 终局 ${s.bonusConservation}</small>
+          </div>
+        </td>
+        <td class="vic-col-cross">
+          <div class="vic-cons-cell">
+            <strong>+${consWorth}</strong>
+            <small class="vic-sub-formula">交汇线 ${s.crossoverAppeal}</small>
+          </div>
+        </td>
+        <td class="vic-col-score" style="font-weight:900;color:${s.netScore >= 0 ? '#5ce0a0' : '#fca5a5'}">
           ${s.netScore >= 0 ? '+' : ''}${s.netScore} 分
         </td>
-        <td style="font-size:11.5px;color:var(--text-muted);">${formatGameText(s.bonusDetails.join('；'), 'dark', 11)}</td>
+        <td class="vic-col-detail">${bonusTxt}</td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
 
     document.getElementById('victory-table-wrap').innerHTML = `
       <table class="victory-table">
@@ -4244,8 +4269,8 @@ class ArkNovaApp {
             <th>排名 / 园长</th>
             <th>最终魅力</th>
             <th>最终保护点</th>
-            <th>目标交汇线</th>
-            <th>官方净胜分</th>
+            <th>保护折算 / 交汇线</th>
+            <th>最终净胜分</th>
             <th>终局计分明细</th>
           </tr>
         </thead>

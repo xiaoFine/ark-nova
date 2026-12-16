@@ -211,8 +211,11 @@ export function renderCardHTML(card, options = {}) {
   const livingArtHTML = renderLivingArtOverlay(card, isWizarding);
   const coinUnit = (pack && pack.preset && pack.preset.terms && pack.preset.terms.coin) || '金币';
 
-  const imgSrc = appendWizArtRev(card.photoUrl || './assets/cards/prj_base_species.jpg');
-  getLoadedPhotoImage(imgSrc);
+  const fallbackImg = isWizarding
+    ? `./assets/cards_wizarding/wsp_301.jpg?v=${WIZ_ART_REV}`
+    : './assets/cards/prj_base_species.jpg';
+  const imgSrc = appendWizArtRev(card.photoUrl || fallbackImg);
+  const imgOnError = `var el=this,n=Number(el.dataset.rt||0);if(n<2){el.dataset.rt=String(n+1);var b=el.dataset.orig||el.getAttribute('src');el.dataset.orig=b;setTimeout(function(){el.src=b+(b.indexOf('?')>=0?'&':'?')+'rt='+(n+1);},n===0?350:900);}else if(!el.dataset.fb){el.dataset.fb='1';el.src='${fallbackImg}';}`;
 
   const isCompact = Boolean(options.compact);
   const selClass = options.selected ? 'is-selected' : '';
@@ -290,7 +293,7 @@ export function renderCardHTML(card, options = {}) {
           </div>
 
           <div class="mtg-art-frame${livingFrameCls}">
-            <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/cards/prj_base_species.jpg';}" />
+            <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="${imgOnError}" />
             ${livingArtHTML}
             <div class="art-micro-bar">
               ${sizeMini}${envMicro.join('')}${prereqMicro.join('')}
@@ -345,7 +348,7 @@ export function renderCardHTML(card, options = {}) {
           </div>
 
           <div class="mtg-art-frame${livingFrameCls}">
-            <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/cards/prj_base_species.jpg';}" />
+            <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="${imgOnError}" />
             ${livingArtHTML}
             <div class="art-micro-bar">
               <span class="art-micro-pill sponsor-tag" title="${isWizarding ? '魔法支援机构' : '赞助商机构'}">${svgIcon(isWizarding ? 'wand' : 'sponsors', '', isCompact ? 8 : 9)}Lv.${card.level}</span>${wavePill}
@@ -404,7 +407,7 @@ export function renderCardHTML(card, options = {}) {
         </div>
 
         <div class="mtg-art-frame">
-          <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/cards/prj_base_species.jpg';}" />
+          <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="${imgOnError}" />
           <div class="art-micro-bar">
             <span class="art-micro-pill project-tag">${svgIcon('conservation', '', isCompact ? 8 : 9)}计划</span>
           </div>

@@ -2247,6 +2247,7 @@ html, body {
   position: absolute;
   bottom: 3px;
   left: 3px;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -2281,6 +2282,7 @@ html, body {
   position: absolute;
   bottom: 3px;
   right: 3px;
+  z-index: 4;
   background: rgba(11, 21, 23, 0.9);
   color: var(--brass-bright);
   font-size: 8px;
@@ -5313,44 +5315,118 @@ html, body {
   }
 }
 
+.modal-card.victory-card {
+  max-width: min(940px, 95vw);
+}
+
 .victory-header {
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .trophy-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--brass-bright);
-  filter: drop-shadow(0 4px 12px rgba(201, 164, 92, 0.45));
+  background: radial-gradient(circle at 50% 35%, rgba(223, 184, 96, 0.24), rgba(20, 32, 34, 0.85));
+  border: 1.5px solid rgba(223, 184, 96, 0.58);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.48), inset 0 0 10px rgba(223, 184, 96, 0.16);
 }
 
 .victory-header h2 {
   font-family: 'Noto Serif SC', serif;
   color: var(--brass-bright);
   font-size: 21px;
+  line-height: 1.35;
 }
 
 .victory-header p {
   font-size: 12.5px;
   color: var(--text-cream);
+  line-height: 1.5;
+}
+
+.victory-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .victory-table {
   width: 100%;
+  min-width: 700px;
   border-collapse: collapse;
   font-size: 12.5px;
 }
 
 .victory-table th, .victory-table td {
-  padding: 8px 9px;
+  padding: 10px 10px;
   border-bottom: 1px solid rgba(201, 164, 92, 0.25);
   text-align: left;
+  vertical-align: middle;
 }
 
 .victory-table th {
   color: var(--brass-bright);
+  white-space: nowrap;
+  font-weight: 800;
+}
+
+.victory-table .vic-col-player,
+.victory-table .vic-col-num,
+.victory-table .vic-col-cons,
+.victory-table .vic-col-cross,
+.victory-table .vic-col-score {
+  white-space: nowrap;
+}
+
+.victory-table .vic-player-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.victory-table .vic-rank-tag {
+  font-family: 'Cinzel', sans-serif;
+  font-weight: 800;
+  color: var(--brass-bright);
+  min-width: 22px;
+}
+
+.victory-table .vic-inline-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.victory-table .vic-cons-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1.22;
+}
+
+.victory-table .vic-sub-formula {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.victory-table .vic-col-detail {
+  min-width: 220px;
+  font-size: 11.5px;
+  line-height: 1.48;
+  color: var(--text-muted);
 }
 
 /* ==========================================================================

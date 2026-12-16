@@ -4,6 +4,18 @@
 
 ---
 
+## [v3.3.6] - 2026-12-16
+
+### Fixed (修复)
+- **霍格沃茨卡牌所需围栏格数与微标遮挡修复**：为 `.art-micro-bar` 与 `.slot-ribbon` 补充 `z-index: 4`（高于 `.living-sprite-stage` 的 `z-index: 2`），恢复手牌、完整模式、弹窗与悬停态下的所需空间格数（`⬡ 1~5` / `萌`）、水/岩邻接、`XX~XXXXX` 危险评级、支援机构 `Lv.X` 及收藏夹槽位角标显示。
+- **iPad 终局结算界面排版与 Safari 渲染修复**：拓宽 `.victory-card` 并重构 `.victory-table` 列宽与双行单元格结构，彻底消除「最终保护点」算式错位折行、园长姓名/表头竖向断字，以及旧版 iPad Safari 上 `.trophy-icon` `drop-shadow` 产生的半透明灰框。
+- **公网隧道下奇兽缩略图错现大象兜底图修复**：新增 `scripts/serve_dualstack.py`（IPv4 + IPv6 `[::]` 双栈 `ThreadingHTTPServer`，`request_queue_size = 256`）消除 `ngrok` 连接 `[::1]:8765` 触发的 `HTTP 502`；移除 `renderCardHTML` 冗余的二次 `Image()` 并发请求，并为卡图增加 2 次阶梯重试与主题匹配兜底图。
+
+### Changed (变更)
+- **终局双轨计分双视角展示**：同时展示「`最终魅力 + 保护折算分 − 114`」与原版版图等价的「`最终魅力 − 交汇线`」，清晰说明魅力与保护两轨同向加分原理，并将前端缓存版本统一刷新至 `?v=3.3.6`。
+
+---
+
 ## [v3.3.5] - 2026-12-15
 
 ### Added (新增)
