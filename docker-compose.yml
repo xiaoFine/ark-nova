@@ -1,0 +1,30 @@
+services:
+  ark-nova:
+    image: nginx:alpine
+    container_name: ark-nova
+    restart: always
+    ports:
+      - "8765:80"
+    volumes:
+      - ./:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    labels:
+      dev.orbstack.domains: ark-nova.orb.local
+
+  ark-nova-ngrok:
+    image: ngrok/ngrok:alpine
+    container_name: ark-nova-ngrok
+    restart: always
+    depends_on:
+      - ark-nova
+    command:
+      - "http"
+      - "--config"
+      - "/etc/ngrok.yml"
+      - "--log"
+      - "stdout"
+      - "http://ark-nova:80"
+    ports:
+      - "127.0.0.1:4040:4040"
+    volumes:
+      - "/Users/zhaoyi/Library/Application Support/ngrok/ngrok.yml:/etc/ngrok.yml:ro"
