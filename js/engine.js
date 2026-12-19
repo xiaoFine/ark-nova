@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.3.6';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.3.7';
 
 export const AUTOSAVE_KEY = 'ark_nova_autosave_v1';
 
@@ -104,6 +104,11 @@ export class ArkNovaEngine {
     return BUILDING_ISO_IMAGE[buildingType] || './assets/iso/hab_empty.png';
   }
 
+  getMaxPublicProjects(playerCount = null) {
+    const n = playerCount || (this.state && Array.isArray(this.state.players) ? this.state.players.length : 2);
+    return n === 4 ? 4 : 3;
+  }
+
   // --------------------------------------------------------------------------
   // 初始化对局
   // --------------------------------------------------------------------------
@@ -119,15 +124,21 @@ export class ArkNovaEngine {
     const playerCount = activeSeats.length;
     const breakMax = playerCount === 1 ? 9 : playerCount === 2 ? 9 : playerCount === 3 ? 12 : 15;
 
-    // 组建主牌库 (动物/奇兽 + 赞助商/支援机构 + 保护项目)
+    // 组建主牌库 (动物/奇兽 + 赞助商/支援机构 + 保护项目；硬性隔离基础公共项目，绝不混入主抽牌堆)
+    const baseProjectIds = new Set((pack.baseProjects || []).map(p => p.id));
+    const baseProjectNames = new Set((pack.baseProjects || []).map(p => p.name));
+    const cleanDeckProjects = (pack.deckProjects || []).filter(
+      c => !c.isBase && !baseProjectIds.has(c.id) && !baseProjectNames.has(c.name)
+    );
     const rawDeck = shuffle([
       ...pack.animals.map(c => ({ ...c })),
       ...pack.sponsors.map(c => ({ ...c })),
-      ...pack.deckProjects.map(c => ({ ...c }))
+      ...cleanDeckProjects.map(c => ({ ...c }))
     ]);
 
     const finalCardsDeck = shuffle(pack.finalCards.map(c => ({ ...c })));
-    const baseProjects = shuffle([...pack.baseProjects]).slice(0, playerCount === 4 ? 4 : 3).map(p => ({
+    const maxPublic = this.getMaxPublicProjects(playerCount);
+    const baseProjects = shuffle([...pack.baseProjects]).slice(0, maxPublic).map(p => ({
       ...p,
       tierClaims: { t3: [], t2: [], t1: [] } // playerIds
     }));
@@ -270,6 +281,7 @@ export class ArkNovaEngine {
       display, // length 6 (Slot 1 .. Slot 6)
       baseProjects,
       activeProjects: [...baseProjects],
+      removedProjects: [],
       partnerPool,
       uniPool,
       donationIndex: 0,
@@ -596,6 +608,19 @@ export class ArkNovaEngine {
         ...card,
         photoUrl: fresh.photoUrl || card.photoUrl
       };
+      if (fresh.type === 'project') {
+        next.name = fresh.name;
+        next.desc = fresh.desc;
+        next.checkMode = fresh.checkMode;
+        next.icon = fresh.icon;
+        next.tiers = fresh.tiers.map(t => ({ ...t }));
+        if (fresh.isBase !== undefined) next.isBase = fresh.isBase;
+        else delete next.isBase;
+        if (fresh.targetTag !== undefined) next.targetTag = fresh.targetTag;
+        else delete next.targetTag;
+        if (fresh.targetTags !== undefined) next.targetTags = [...fresh.targetTags];
+        else delete next.targetTags;
+      }
       if (fresh.animSpriteUrl !== undefined) next.animSpriteUrl = fresh.animSpriteUrl;
       else delete next.animSpriteUrl;
       if (fresh.animFrames !== undefined) next.animFrames = fresh.animFrames;
@@ -642,6 +667,7 @@ export class ArkNovaEngine {
       display: hydrateList(raw.display) || [],
       discardPile: hydrateList(raw.discardPile) || [],
       activeProjects: hydrateList(raw.activeProjects) || [],
+      removedProjects: Array.isArray(raw.removedProjects) ? [...raw.removedProjects] : [],
       players,
       pendingQueue,
       logs: Array.isArray(raw.logs) ? raw.logs : []
@@ -2551,11 +2577,16 @@ export class ArkNovaEngine {
     } else if (taskType === 'project') {
       let project = null;
       let chosenTier = null;
+      let evictedName = null;
       if (fromHandCardId) {
         const hIdx = player.hand.findIndex(c => c.id === fromHandCardId && c.type === 'project');
         if (hIdx < 0) return { ok: false, reason: '手牌中未找到该保护项目卡' };
+        const rawHandProj = player.hand[hIdx];
+        if (this.state.activeProjects.some(p => p.id === rawHandProj.id || p.name === rawHandProj.name)) {
+          return { ok: false, reason: '协会公共保护区已存在同名保护项目，请直接支持桌面上的公共项目' };
+        }
         project = {
-          ...player.hand[hIdx],
+          ...rawHandProj,
           tierClaims: { t3: [], t2: [], t1: [] }
         };
         const tiers = this.getAvailableProjectTiers(player, project);
@@ -2563,8 +2594,19 @@ export class ArkNovaEngine {
         if (!chosenTier) return { ok: false, reason: '尚未满足该保护项目的任何档位标识需求' };
 
         player.hand.splice(hIdx, 1);
-        this.state.activeProjects.push(project);
+        // 原版规则：手牌打出的新保护项目置于公共项目区最左侧（1号槽），超上限（1~3人局3项、4人局4项）时将最右侧最老项目移回游戏盒（绝不进弃牌堆）
+        this.state.activeProjects.unshift(project);
         this._claimProjectTier(player, project, chosenTier);
+        const maxPublic = this.getMaxPublicProjects();
+        while (this.state.activeProjects.length > maxPublic) {
+          const evicted = this.state.activeProjects.pop();
+          if (evicted) {
+            if (!Array.isArray(this.state.removedProjects)) this.state.removedProjects = [];
+            this.state.removedProjects.push(evicted.id);
+            evictedName = evicted.name;
+            this.log(`📦 协会公共保护区已满（上限 ${maxPublic} 项）：最右侧旧项目【${evicted.name}】按原版规则移回游戏盒（不进入弃牌堆）。`);
+          }
+        }
       } else {
         project = this.state.activeProjects.find(p => p.id === targetId);
         if (!project) return { ok: false, reason: '请选择要支持的保护项目' };
@@ -2578,7 +2620,9 @@ export class ArkNovaEngine {
       player.assocTasksUsedThisBreak.push('project');
       assocMeta = {
         title: `支持保护项目 · ${project.name}`,
-        subtitle: `达成档位【${chosenTier.label}】并解锁园区保护奖励`,
+        subtitle: evictedName
+          ? `达成档位【${chosenTier.label}】（旧项目【${evictedName}】已挤出移回游戏盒）`
+          : `达成档位【${chosenTier.label}】并解锁园区保护奖励`,
         visualType: 'card',
         visualUrl: project.photoUrl
       };

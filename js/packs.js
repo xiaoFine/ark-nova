@@ -389,6 +389,25 @@ export const MARINE_SPONSORS = [
   }
 ];
 
+export const MARINE_BASE_PROJECT = {
+  id: 'mprj_base_sea',
+  type: 'project',
+  isBase: true,
+  number: 106,
+  name: '世界大洋生态保护',
+  desc: '你的动物园中海洋生物 🐋 标识总数达标。',
+  checkMode: 'tag_count',
+  targetTag: 'sea',
+  icon: '🐋',
+  tiers: [
+    { id: 't3', need: 5, label: '5个海洋', conservation: 5 },
+    { id: 't2', need: 4, label: '4个海洋', conservation: 4 },
+    { id: 't1', need: 2, label: '2个海洋', conservation: 2 }
+  ],
+  photoUrl: './assets/cards_marine/mprj_base_sea.jpg',
+  palette: ['#0369a1', '#e0f2fe']
+};
+
 export const MARINE_PROJECTS = [
   {
     id: 'mprj_151', type: 'project', number: 151,
@@ -405,13 +424,13 @@ export const MARINE_PROJECTS = [
   },
   {
     id: 'mprj_152', type: 'project', number: 152,
-    name: '深海巨兽海洋保护区',
-    desc: '统计你拥有的海洋生物 🐋 标识总数。',
-    checkMode: 'tag_count', targetTag: 'sea', icon: '🐋',
+    name: '深海科考与海洋繁育',
+    desc: '统计你拥有的海洋生物 🐋 与科研 🔬 标识合计数量。',
+    checkMode: 'dual_tag_sum', targetTags: ['sea', 'science'], icon: '🐋',
     tiers: [
-      { id: 't3', need: 5, label: '5个海洋', conservation: 5 },
-      { id: 't2', need: 4, label: '4个海洋', conservation: 4 },
-      { id: 't1', need: 2, label: '2个海洋', conservation: 2 }
+      { id: 't3', need: 5, label: '5个海/科', conservation: 5 },
+      { id: 't2', need: 4, label: '4个海/科', conservation: 4 },
+      { id: 't1', need: 2, label: '2个海/科', conservation: 2 }
     ],
     photoUrl: './assets/cards_marine/mprj_152.jpg',
     palette: ['#0284c7', '#e0f2fe']
@@ -1707,7 +1726,7 @@ export const WIZARDING_BASE_PROJECTS = [
       { id: 't2', need: 4, label: '4种分类', conservation: 3 },
       { id: 't1', need: 3, label: '3种分类', conservation: 2 }
     ],
-    photoUrl: './assets/cards_wizarding/wsp_301.jpg',
+    photoUrl: './assets/cards_wizarding/wprj_base_species.jpg',
     palette: ['#15803d', '#dcfce7']
   },
   {
@@ -1720,7 +1739,7 @@ export const WIZARDING_BASE_PROJECTS = [
       { id: 't2', need: 4, label: '4所学院', conservation: 4 },
       { id: 't1', need: 3, label: '3所学院', conservation: 2 }
     ],
-    photoUrl: './assets/cards_wizarding/wsp_306.jpg',
+    photoUrl: './assets/cards_wizarding/wprj_base_schools.jpg',
     palette: ['#6d28d9', '#f3e8ff']
   },
   {
@@ -1733,7 +1752,7 @@ export const WIZARDING_BASE_PROJECTS = [
       { id: 't2', need: 4, label: '4个霍格沃茨', conservation: 4 },
       { id: 't1', need: 2, label: '2个霍格沃茨', conservation: 2 }
     ],
-    photoUrl: './assets/cards_wizarding/wsp_307.jpg',
+    photoUrl: './assets/cards_wizarding/wprj_base_hogwarts.jpg',
     palette: ['#9f1239', '#ffe4e6']
   },
   {
@@ -1746,8 +1765,34 @@ export const WIZARDING_BASE_PROJECTS = [
       { id: 't2', need: 3, label: '3个飞翼', conservation: 4 },
       { id: 't1', need: 2, label: '2个飞翼', conservation: 2 }
     ],
-    photoUrl: './assets/cards_wizarding/wiz_609.jpg',
+    photoUrl: './assets/cards_wizarding/wprj_base_birds.jpg',
     palette: ['#0284c7', '#e0f2fe']
+  },
+  {
+    id: 'wprj_base_herbivore', type: 'project', isBase: true, number: 705,
+    name: '神圣森林灵兽庇护令',
+    desc: '统计你拥有的森林灵兽 🦄 标识总数。',
+    checkMode: 'tag_count', targetTag: 'herbivore', icon: '🦄',
+    tiers: [
+      { id: 't3', need: 5, label: '5个灵兽', conservation: 5 },
+      { id: 't2', need: 4, label: '4个灵兽', conservation: 4 },
+      { id: 't1', need: 2, label: '2个灵兽', conservation: 2 }
+    ],
+    photoUrl: './assets/cards_wizarding/wprj_base_herbivore.jpg',
+    palette: ['#166534', '#dcfce7']
+  },
+  {
+    id: 'wprj_base_primate', type: 'project', isBase: true, number: 706,
+    name: '秘境智兽保育宪章',
+    desc: '统计你拥有的秘境智兽 🐒 标识总数。',
+    checkMode: 'tag_count', targetTag: 'primate', icon: '🐒',
+    tiers: [
+      { id: 't3', need: 4, label: '4个智兽', conservation: 5 },
+      { id: 't2', need: 3, label: '3个智兽', conservation: 4 },
+      { id: 't1', need: 2, label: '2个智兽', conservation: 2 }
+    ],
+    photoUrl: './assets/cards_wizarding/wprj_base_primate.jpg',
+    palette: ['#92400e', '#fef3c7']
   }
 ];
 
@@ -2120,7 +2165,7 @@ export function buildActivePack({ themeId = 'real_world', marineExpansion = fals
     ],
     baseProjects: [
       ...BASE_CONSERVATION_PROJECTS.map(c => ({ ...c })),
-      { ...MARINE_PROJECTS[1], id: 'mprj_base_sea', isBase: true, number: 105 }
+      { ...MARINE_BASE_PROJECT }
     ],
     deckProjects: [
       ...DECK_CONSERVATION_PROJECTS.filter(c => !MARINE_ROTATION_OUT_IDS.has(c.id)).map(c => ({ ...c })),

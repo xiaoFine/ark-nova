@@ -9,14 +9,14 @@ import {
   getCrossoverAppeal,
   getReputationReach
 } from './data.js';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.6';
-import { ArkNovaEngine } from './engine.js?v=3.3.6';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.7';
+import { ArkNovaEngine } from './engine.js?v=3.3.7';
 import { ArkNovaAI } from './ai.js';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.6';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.3.6';
+import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.7';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.3.7';
 import { SoundManager } from './audio.js';
 import { svgIcon, tagIcon } from './icons.js';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.6';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.7';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -2929,9 +2929,11 @@ class ArkNovaApp {
 
     // 4. 强度 5 · 野生动物保护项目（黑曜翡翠浮雕牌匾 + 3 枚横向档位徽章）
     const projNeedW = workersNeeded('project');
-    const handProjects = player.hand.filter(c => c.type === 'project');
+    const maxPubSlots = this.engine.getMaxPublicProjects ? this.engine.getMaxPublicProjects() : (state.players.length === 4 ? 4 : 3);
+    const activeNameSet = new Set(state.activeProjects.map(p => p.name));
+    const handProjects = player.hand.filter(c => c.type === 'project' && !activeNameSet.has(c.name));
     const allProjects = [
-      ...state.activeProjects.map(p => ({ ...p, _fromHand: false })),
+      ...state.activeProjects.map((p, sIdx) => ({ ...p, _fromHand: false, _slotIdx: sIdx + 1 })),
       ...handProjects.map(p => ({ ...p, tierClaims: { t3: [], t2: [], t1: [] }, _fromHand: true }))
     ];
 
@@ -2939,8 +2941,9 @@ class ArkNovaApp {
       const myMetric = this.engine.evaluateProjectMetric(player, prj);
       const availTiers = this.engine.getAvailableProjectTiers(player, prj);
       const availIds = new Set(availTiers.map(t => t.id));
-      const prjKey = (prj.targetTag && (pack.continents[prj.targetTag] || pack.categories[prj.targetTag]))
-        ? prj.targetTag
+      const primaryTag = prj.targetTag || (Array.isArray(prj.targetTags) ? prj.targetTags[0] : null);
+      const prjKey = (primaryTag && (pack.continents[primaryTag] || pack.categories[primaryTag]))
+        ? primaryTag
         : 'conservation';
 
       const tiersBtns = prj.tiers.map(t => {
@@ -2980,7 +2983,7 @@ class ArkNovaApp {
           <div class="project-plaque-head">
             <strong class="title-with-ico project-plaque-title">${svgIcon(prjKey, 'ico-emerald', 14)} ${prj.name}</strong>
             <div class="project-plaque-badges">
-              <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}">${prj._fromHand ? '手牌' : '桌面'}</span>
+              <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}" title="${prj._fromHand ? `从手牌打出后置入公共区 1 号槽（满 ${maxPubSlots} 槽时最右侧旧项目移回游戏盒）` : `公共保护项目区第 ${prj._slotIdx}/${maxPubSlots} 槽`}">${prj._fromHand ? '手牌 · 打出入1号槽' : `公共 #${prj._slotIdx}/${maxPubSlots}`}</span>
               <span class="proj-metric-tag ${availIds.size > 0 ? 'is-ready' : ''}">当前 ${myMetric}</span>
             </div>
           </div>

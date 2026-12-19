@@ -1170,7 +1170,7 @@ export const BASE_CONSERVATION_PROJECTS = [
       { id: 't2', need: 4, label: '4个非洲', conservation: 4 },
       { id: 't1', need: 2, label: '2个非洲', conservation: 2 }
     ],
-    photoUrl: './assets/cards/prj_base_species.jpg',
+    photoUrl: './assets/cards/prj_base_africa.jpg',
     palette: ['#d97706', '#fef3c7']
   },
   {
@@ -1190,6 +1190,24 @@ export const BASE_CONSERVATION_PROJECTS = [
     ],
     photoUrl: './assets/cards/prj_base_birds.jpg',
     palette: ['#0284c7', '#e0f2fe']
+  },
+  {
+    id: 'prj_base_australia',
+    type: 'project',
+    isBase: true,
+    number: 105,
+    name: '大洋洲特有物种保护',
+    desc: '你的动物园中大洋洲 🦘 标识总数达标。',
+    checkMode: 'tag_count',
+    targetTag: 'australia',
+    icon: '🦘',
+    tiers: [
+      { id: 't3', need: 5, label: '5个大洋洲', conservation: 5 },
+      { id: 't2', need: 4, label: '4个大洋洲', conservation: 4 },
+      { id: 't1', need: 2, label: '2个大洋洲', conservation: 2 }
+    ],
+    photoUrl: './assets/cards/prj_base_australia.jpg',
+    palette: ['#c2410c', '#ffedd5']
   }
 ];
 

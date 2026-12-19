@@ -148,6 +148,10 @@ function resolveProjectIconKey(card, continentsMap = CONTINENTS, categoriesMap =
   if (card.targetTag && (continentsMap[card.targetTag] || categoriesMap[card.targetTag])) {
     return card.targetTag;
   }
+  if (Array.isArray(card.targetTags) && card.targetTags.length) {
+    const t0 = card.targetTags[0];
+    if (continentsMap[t0] || categoriesMap[t0]) return t0;
+  }
   if (card.checkMode === 'distinct_continents' || card.metric === 'unique_continents') return 'globe';
   if (card.checkMode === 'distinct_categories' || card.metric === 'unique_categories') return 'animals';
   if (card.metric === 'water_adjacent_enclosures') return 'water';
@@ -156,7 +160,7 @@ function resolveProjectIconKey(card, continentsMap = CONTINENTS, categoriesMap =
   return 'conservation';
 }
 
-const WIZ_ART_REV = 'v335';
+const WIZ_ART_REV = 'v337';
 const KEEP_4_FRAME_IDS = new Set(['wiz_601', 'wiz_607', 'wiz_608', 'wiz_615']);
 
 function appendWizArtRev(url) {
