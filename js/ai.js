@@ -72,29 +72,44 @@ export class ArkNovaAI {
 
     const upgraded = this.engine.isActionUpgraded(player, 'association');
 
+    // 评估单个保护项目最佳档位净价值（对放归项目扣除被放归动物的魅力损失，避免亏本放生高魅力巨兽）
+    const evalProjectBest = (prj, fromHand, cardRef = null) => {
+      const tiers = this.engine.getAvailableProjectTiers(player, prj);
+      if (!tiers.length) return null;
+      let bestPick = null;
+      for (const tier of tiers) {
+        if (prj.checkMode === 'release_animal') {
+          const cands = this.engine.getEligibleReleaseAnimals(player, prj, tier.id);
+          if (!cands.length) continue;
+          const ani = cands[0]; // 已按最低基础魅力排序
+          const netVal = tier.conservation * 3 + (tier.rep || 0) - (ani.appeal || 0) + 1.5;
+          if (netVal < 3.5) continue;
+          if (!bestPick || netVal > bestPick.score) {
+            bestPick = { fromHand, project: prj, card: cardRef, tier, releaseAnimalId: ani.id, score: netVal };
+          }
+        } else {
+          const netVal = tier.conservation * 3 + (tier.rep || 0);
+          if (!bestPick || netVal > bestPick.score) {
+            bestPick = { fromHand, project: prj, card: cardRef, tier, releaseAnimalId: null, score: netVal };
+          }
+        }
+      }
+      return bestPick;
+    };
+
     // 检查桌面项目
     let best = null;
     for (const prj of this.engine.state.activeProjects) {
-      const tiers = this.engine.getAvailableProjectTiers(player, prj);
-      if (tiers.length > 0) {
-        const topTier = tiers[0]; // tiers 按高到低排列
-        if (!best || topTier.conservation > best.tier.conservation) {
-          best = { fromHand: false, project: prj, tier: topTier };
-        }
-      }
+      const cand = evalProjectBest(prj, false, null);
+      if (cand && (!best || cand.score > best.score)) best = cand;
     }
 
     // 检查手牌保护项目
     for (const card of player.hand) {
       if (card.type === 'project') {
         const tempPrj = { ...card, tierClaims: { t3: [], t2: [], t1: [] } };
-        const tiers = this.engine.getAvailableProjectTiers(player, tempPrj);
-        if (tiers.length > 0) {
-          const topTier = tiers[0];
-          if (!best || topTier.conservation > best.tier.conservation) {
-            best = { fromHand: true, card, tier: topTier };
-          }
-        }
+        const cand = evalProjectBest(tempPrj, true, card);
+        if (cand && (!best || cand.score > best.score)) best = cand;
       }
     }
 
@@ -106,6 +121,7 @@ export class ArkNovaAI {
       targetId: best.fromHand ? null : best.project.id,
       fromHandCardId: best.fromHand ? best.card.id : null,
       tierId: best.tier.id,
+      releaseAnimalId: best.releaseAnimalId || null,
       donate: upgraded && player.coins >= 12
     });
     return res.ok;

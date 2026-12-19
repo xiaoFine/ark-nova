@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.3.7';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.3.8';
 
 export const AUTOSAVE_KEY = 'ark_nova_autosave_v1';
 
@@ -600,7 +600,10 @@ export class ArkNovaEngine {
     ].forEach(c => {
       if (c && c.id) cardLookup.set(c.id, c);
     });
-    const hydrateCard = card => {
+    const activeTableIds = new Set(
+      Array.isArray(raw.activeProjects) ? raw.activeProjects.map(p => p && p.id).filter(Boolean) : []
+    );
+    const hydrateCard = (card, { isTableProject = false } = {}) => {
       if (!card || typeof card !== 'object' || !card.id) return card;
       const fresh = cardLookup.get(card.id);
       if (!fresh) return card;
@@ -608,7 +611,13 @@ export class ArkNovaEngine {
         ...card,
         photoUrl: fresh.photoUrl || card.photoUrl
       };
-      if (fresh.type === 'project') {
+      // 热更新存档兼容：对已在桌面生效的公共项目（可能已有玩家占档）保留其存档原有机制与档位，仅将未打出的牌库/展示区/手牌项目热升级至最新放归机制
+      const keepExistingTableRule =
+        fresh.type === 'project' &&
+        (isTableProject || activeTableIds.has(card.id)) &&
+        card.checkMode &&
+        card.checkMode !== fresh.checkMode;
+      if (fresh.type === 'project' && !keepExistingTableRule) {
         next.name = fresh.name;
         next.desc = fresh.desc;
         next.checkMode = fresh.checkMode;
@@ -629,7 +638,7 @@ export class ArkNovaEngine {
       else delete next.animStyle;
       return next;
     };
-    const hydrateList = arr => (Array.isArray(arr) ? arr.map(hydrateCard) : arr);
+    const hydrateList = (arr, opts) => (Array.isArray(arr) ? arr.map(c => hydrateCard(c, opts)) : arr);
 
     const players = raw.players.map((p, idx) => {
       const fcId = p.finalCardId || (p.finalCard && p.finalCard.id) || null;
@@ -666,7 +675,7 @@ export class ArkNovaEngine {
       deck: hydrateList(raw.deck) || [],
       display: hydrateList(raw.display) || [],
       discardPile: hydrateList(raw.discardPile) || [],
-      activeProjects: hydrateList(raw.activeProjects) || [],
+      activeProjects: hydrateList(raw.activeProjects, { isTableProject: true }) || [],
       removedProjects: Array.isArray(raw.removedProjects) ? [...raw.removedProjects] : [],
       players,
       pendingQueue,
@@ -2199,10 +2208,93 @@ export class ArkNovaEngine {
   }
 
   // --------------------------------------------------------------------------
-  // 协会行动与保护项目支持
+  // 协会行动与保护项目支持（含原版「放归野外 / 奇兽野化放归」机制）
   // --------------------------------------------------------------------------
+  getAnimalReleaseSize(animal) {
+    if (!animal) return 0;
+    if ((animal.size || 0) > 0) return animal.size;
+    if ((animal.seaSlots || 0) > 0) return animal.seaSlots;
+    return 0; // 爱宠园动物 (reqPettingZoo: true, size: 0) 按原版规则无标准围栏格数，不可用于标准放归档位
+  }
+
+  animalMatchesReleaseProject(animal, project) {
+    if (!animal || !project) return false;
+    const relSize = this.getAnimalReleaseSize(animal);
+    if (relSize <= 0) return false;
+    const tags = Array.isArray(project.targetTags) && project.targetTags.length
+      ? project.targetTags
+      : (project.targetTag ? [project.targetTag] : []);
+    if (!tags.length) return true;
+    return tags.some(t => {
+      if (animal.continent === t || animal.category === t) return true;
+      if (Array.isArray(animal.extraTags) && animal.extraTags.includes(t)) return true;
+      if (t === 'water' && ((animal.water || 0) > 0 || (animal.seaSlots || 0) > 0)) return true;
+      if (t === 'rock' && (animal.rock || 0) > 0) return true;
+      if (t === 'sea' && (animal.category === 'sea' || (animal.seaSlots || 0) > 0)) return true;
+      return false;
+    });
+  }
+
+  getEligibleReleaseAnimals(player, project, tierId = null) {
+    if (!player || !project || project.checkMode !== 'release_animal') return [];
+    const tier = tierId ? (project.tiers || []).find(t => t.id === tierId) : null;
+    const minS = tier && tier.minSize !== undefined ? tier.minSize : 1;
+    const maxS = tier && tier.maxSize !== undefined ? tier.maxSize : 99;
+    return (player.zooAnimals || [])
+      .filter(ani => {
+        if (!this.animalMatchesReleaseProject(ani, project)) return false;
+        const sz = this.getAnimalReleaseSize(ani);
+        return sz >= minS && sz <= maxS;
+      })
+      .slice()
+      .sort((a, b) => ((a.appeal || 0) - (b.appeal || 0)) || (this.getAnimalReleaseSize(b) - this.getAnimalReleaseSize(a)));
+  }
+
+  _releaseAnimalIntoWild(player, animalId) {
+    const zIdx = (player.zooAnimals || []).findIndex(a => a.id === animalId);
+    if (zIdx < 0) return null;
+    const [animal] = player.zooAnimals.splice(zIdx, 1);
+
+    // 腾空其入驻的围栏或特殊场馆舱位，立即恢复为空置可免费复用状态
+    let freedBuilding = null;
+    for (const bld of (player.buildings || [])) {
+      const oIdx = (bld.occupants || []).findIndex(o => o.id === animal.id);
+      if (oIdx >= 0) {
+        bld.occupants.splice(oIdx, 1);
+        if (bld.type === 'aviary') {
+          bld.usedSlots = Math.max(0, (bld.usedSlots || 0) - (animal.aviarySlots || 1));
+        } else if (bld.type === 'reptile_house') {
+          bld.usedSlots = Math.max(0, (bld.usedSlots || 0) - (animal.reptileSlots || 1));
+        } else if (bld.type === 'aquarium_small' || bld.type === 'aquarium_dome') {
+          bld.usedSlots = Math.max(0, (bld.usedSlots || 0) - (animal.seaSlots || 1));
+        } else {
+          bld.usedSlots = bld.occupants.length;
+        }
+        freedBuilding = bld;
+        break;
+      }
+    }
+
+    // 原版规则：动物卡进入弃牌堆（永久失去其提供的所有图标），魅力轨倒退该卡基础魅力值
+    this.state.discardPile.push(animal);
+    const baseAppeal = animal.appeal || 0;
+    const lostAppeal = Math.min(player.appeal, baseAppeal);
+    player.appeal = Math.max(0, player.appeal - baseAppeal);
+
+    const terms = this.getPack().preset.terms;
+    const bldLabel = freedBuilding ? freedBuilding.name : '原围栏';
+    this.log(
+      `🌿 ${player.name} 将【${animal.name}】放归自然！腾空【${bldLabel}】供后续免费入驻（倒扣 -${lostAppeal} ${terms.appeal}，该卡移入弃牌堆并失去其图标）。`,
+      'highlight'
+    );
+    return { animal, freedBuilding, buildingName: bldLabel, lostAppeal };
+  }
+
   evaluateProjectMetric(player, project) {
     const pack = this.getPack();
+    if (project.checkMode === 'release_animal') {
+      return this.getEligibleReleaseAnimals(player, project).length;
+    }
     if (project.checkMode === 'distinct_categories') {
       const cats = pack.marineExpansion
         ? ['predator', 'herbivore', 'bird', 'reptile', 'primate', 'bear', 'petting', 'sea']
@@ -2224,8 +2316,16 @@ export class ArkNovaEngine {
     const alreadySupported = Object.values(project.tierClaims || {}).some(arr => arr.includes(player.id));
     if (alreadySupported) return [];
 
-    const val = this.evaluateProjectMetric(player, project);
     const singlePlayer = this.state.players.length === 1;
+    if (project.checkMode === 'release_animal') {
+      return (project.tiers || []).filter(tier => {
+        const claimed = (project.tierClaims && project.tierClaims[tier.id]) || [];
+        if (!singlePlayer && claimed.length >= 1) return false;
+        return this.getEligibleReleaseAnimals(player, project, tier.id).length > 0;
+      });
+    }
+
+    const val = this.evaluateProjectMetric(player, project);
     return project.tiers.filter(tier => {
       const claimed = (project.tierClaims && project.tierClaims[tier.id]) || [];
       // 原版规则：同一档位仅限1个方块（4人局部分不限，这里允许每个档位最多1名玩家抢占，激发桌游卡位感！）
@@ -2473,7 +2573,7 @@ export class ArkNovaEngine {
   }
 
   // 4. 协会行动 (ASSOCIATION)
-  executeAssociationAction({ xBoost = 0, taskType, targetId = null, tierId = null, fromHandCardId = null, donate = false }) {
+  executeAssociationAction({ xBoost = 0, taskType, targetId = null, tierId = null, fromHandCardId = null, releaseAnimalId = null, donate = false }) {
     const player = this.getActivePlayer();
     if (xBoost > player.xTokens) return { ok: false, reason: 'X标记不足' };
 
@@ -2578,6 +2678,7 @@ export class ArkNovaEngine {
       let project = null;
       let chosenTier = null;
       let evictedName = null;
+      let releaseSummary = null;
       if (fromHandCardId) {
         const hIdx = player.hand.findIndex(c => c.id === fromHandCardId && c.type === 'project');
         if (hIdx < 0) return { ok: false, reason: '手牌中未找到该保护项目卡' };
@@ -2591,7 +2692,20 @@ export class ArkNovaEngine {
         };
         const tiers = this.getAvailableProjectTiers(player, project);
         chosenTier = tiers.find(t => t.id === tierId) || tiers[0];
-        if (!chosenTier) return { ok: false, reason: '尚未满足该保护项目的任何档位标识需求' };
+        if (!chosenTier) {
+          return {
+            ok: false,
+            reason: project.checkMode === 'release_animal'
+              ? '园区内尚无符合该放归项目标识与体型要求的已入驻动物'
+              : '尚未满足该保护项目的任何档位标识需求'
+          };
+        }
+        if (project.checkMode === 'release_animal') {
+          const eligible = this.getEligibleReleaseAnimals(player, project, chosenTier.id);
+          if (!eligible.length) return { ok: false, reason: '园区内没有符合该放归档位体型的动物' };
+          const chosenAni = (releaseAnimalId && eligible.find(a => a.id === releaseAnimalId)) || eligible[0];
+          releaseSummary = this._releaseAnimalIntoWild(player, chosenAni.id);
+        }
 
         player.hand.splice(hIdx, 1);
         // 原版规则：手牌打出的新保护项目置于公共项目区最左侧（1号槽），超上限（1~3人局3项、4人局4项）时将最右侧最老项目移回游戏盒（绝不进弃牌堆）
@@ -2612,19 +2726,35 @@ export class ArkNovaEngine {
         if (!project) return { ok: false, reason: '请选择要支持的保护项目' };
         const tiers = this.getAvailableProjectTiers(player, project);
         chosenTier = tiers.find(t => t.id === tierId) || tiers[0];
-        if (!chosenTier) return { ok: false, reason: '尚未满足该保护项目所选档位需求或该档位已被占据' };
+        if (!chosenTier) {
+          return {
+            ok: false,
+            reason: project.checkMode === 'release_animal'
+              ? '园区内没有符合所选放归档位体型的动物，或该档位已被占据'
+              : '尚未满足该保护项目所选档位需求或该档位已被占据'
+          };
+        }
+        if (project.checkMode === 'release_animal') {
+          const eligible = this.getEligibleReleaseAnimals(player, project, chosenTier.id);
+          if (!eligible.length) return { ok: false, reason: '园区内没有符合所选放归档位体型的动物' };
+          const chosenAni = (releaseAnimalId && eligible.find(a => a.id === releaseAnimalId)) || eligible[0];
+          releaseSummary = this._releaseAnimalIntoWild(player, chosenAni.id);
+        }
         this._claimProjectTier(player, project, chosenTier);
       }
 
       player.availableWorkers -= repeatPenalty;
       player.assocTasksUsedThisBreak.push('project');
+      const relNote = releaseSummary
+        ? `放归【${releaseSummary.animal.name}】腾空${releaseSummary.buildingName}（-${releaseSummary.lostAppeal}${this.getPack().preset.terms.appeal}）`
+        : `达成档位【${chosenTier.label}】`;
       assocMeta = {
-        title: `支持保护项目 · ${project.name}`,
+        title: `${project.checkMode === 'release_animal' ? '野化放归' : '支持保护项目'} · ${project.name}`,
         subtitle: evictedName
-          ? `达成档位【${chosenTier.label}】（旧项目【${evictedName}】已挤出移回游戏盒）`
-          : `达成档位【${chosenTier.label}】并解锁园区保护奖励`,
+          ? `${relNote}（旧项目【${evictedName}】已挤出移回游戏盒）`
+          : `${relNote}并解锁园区保护奖励`,
         visualType: 'card',
-        visualUrl: project.photoUrl
+        visualUrl: releaseSummary ? (releaseSummary.animal.photoUrl || project.photoUrl) : project.photoUrl
       };
     } else {
       return { ok: false, reason: '未知的协会任务类型' };
@@ -2664,6 +2794,9 @@ export class ArkNovaEngine {
     player.supportedProjectsCount += 1;
     this.log(`🛡️ ${player.name} 支持保护项目【${project.name} · ${tier.label}】，赢得 +${tier.conservation} 🛡️ 保护点数！`, 'highlight');
     this.gainConservation(player, tier.conservation, `支持${project.name}`);
+    if (tier.rep > 0) {
+      this.gainReputation(player, tier.rep, `放归奖励(${project.name})`);
+    }
 
     if (this.hasSponsorPassive(player, 'project_cashback')) {
       player.coins += 3;

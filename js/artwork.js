@@ -413,13 +413,13 @@ export function renderCardHTML(card, options = {}) {
         <div class="mtg-art-frame">
           <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="${imgOnError}" />
           <div class="art-micro-bar">
-            <span class="art-micro-pill project-tag">${svgIcon('conservation', '', isCompact ? 8 : 9)}计划</span>
+            <span class="art-micro-pill project-tag ${card.checkMode === 'release_animal' ? 'is-release' : ''}">${svgIcon('conservation', '', isCompact ? 8 : 9)}${card.checkMode === 'release_animal' ? (isCompact ? '放归' : '野化放归') : '计划'}</span>
           </div>
           ${slotBadgeHTML}
         </div>
 
         <div class="mtg-type-bar project-type">
-          <span class="mtg-type-text">${isWizarding ? (isCompact ? '保育计划' : '魔法保育计划') : (isCompact ? '保护计划' : '国际保护计划')}</span>
+          <span class="mtg-type-text">${card.checkMode === 'release_animal' ? (isCompact ? '野化放归' : (isWizarding ? '奇兽放归计划' : '野化放归计划')) : (isWizarding ? (isCompact ? '保育计划' : '魔法保育计划') : (isCompact ? '保护计划' : '国际保护计划'))}</span>
           <span class="mtg-tags-group">
             <span class="mtg-tag-pip" style="background:#0d5c3b">${svgIcon(prjIconKey, '', tagIcoSize)}</span>
           </span>

@@ -1214,26 +1214,26 @@ export const BASE_CONSERVATION_PROJECTS = [
 export const DECK_CONSERVATION_PROJECTS = [
   {
     id: 'prj_111', type: 'project', number: 111,
-    name: '亚洲生态廊道保护',
-    desc: '统计你拥有的亚洲 🎋 标识总数。',
-    checkMode: 'tag_count', targetTag: 'asia', icon: '🎋',
+    name: '亚洲雨林野化放归',
+    desc: '放归园区内 1 只亚洲 🎋 动物：腾空其围栏复用、倒扣该动物基础魅力并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTag: 'asia', icon: '🎋',
     tiers: [
-      { id: 't3', need: 5, label: '5个亚洲', conservation: 5 },
-      { id: 't2', need: 4, label: '4个亚洲', conservation: 4 },
-      { id: 't1', need: 2, label: '2个亚洲', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards/prj_111.jpg',
     palette: ['#047857', '#d1fae5']
   },
   {
     id: 'prj_112', type: 'project', number: 112,
-    name: '大型猛兽保育计划',
-    desc: '统计你拥有的食肉动物 🦁 标识总数。',
-    checkMode: 'tag_count', targetTag: 'predator', icon: '🦁',
+    name: '大型猛兽野化放归',
+    desc: '放归园区内 1 只食肉动物 🦁：腾空其围栏复用、倒扣该动物基础魅力并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTag: 'predator', icon: '🦁',
     tiers: [
-      { id: 't3', need: 5, label: '5个食肉', conservation: 5 },
-      { id: 't2', need: 4, label: '4个食肉', conservation: 4 },
-      { id: 't1', need: 2, label: '2个食肉', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards/ani_401.jpg',
     palette: ['#991b1b', '#fee2e2']
@@ -1253,13 +1253,13 @@ export const DECK_CONSERVATION_PROJECTS = [
   },
   {
     id: 'prj_114', type: 'project', number: 114,
-    name: '两栖与爬行动物方舟',
-    desc: '统计你拥有的爬行动物 🦎 标识总数。',
-    checkMode: 'tag_count', targetTag: 'reptile', icon: '🦎',
+    name: '两栖与爬行物种放归',
+    desc: '放归园区内 1 只爬行动物 🦎：腾空其围栏/爬行馆舱位、倒扣基础魅力并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTag: 'reptile', icon: '🦎',
     tiers: [
-      { id: 't3', need: 5, label: '5个爬行', conservation: 5 },
-      { id: 't2', need: 4, label: '4个爬行', conservation: 4 },
-      { id: 't1', need: 2, label: '2个爬行', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards/ani_453.jpg',
     palette: ['#3f6212', '#ecfccb']
@@ -1292,13 +1292,13 @@ export const DECK_CONSERVATION_PROJECTS = [
   },
   {
     id: 'prj_117', type: 'project', number: 117,
-    name: '美洲自然遗产保护',
-    desc: '统计你拥有的美洲 🏔️ 标识总数。',
-    checkMode: 'tag_count', targetTag: 'americas', icon: '🏔️',
+    name: '美洲国家公园放归',
+    desc: '放归园区内 1 只美洲 🏔️ 动物：腾空其围栏复用、倒扣该动物基础魅力并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTag: 'americas', icon: '🏔️',
     tiers: [
-      { id: 't3', need: 5, label: '5个美洲', conservation: 5 },
-      { id: 't2', need: 4, label: '4个美洲', conservation: 4 },
-      { id: 't1', need: 2, label: '2个美洲', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards/ani_442.jpg',
     palette: ['#b91c1c', '#fee2e2']

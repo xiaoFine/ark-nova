@@ -437,26 +437,26 @@ export const MARINE_PROJECTS = [
   },
   {
     id: 'mprj_153', type: 'project', number: 153,
-    name: '欧洲野生生态野化复兴',
-    desc: '统计你拥有的欧洲 🏛️ 标识总数。',
-    checkMode: 'tag_count', targetTag: 'europe', icon: '🏛️',
+    name: '欧洲自然生态野化放归',
+    desc: '放归园区内 1 只欧洲 🏛️ 动物：腾空其围栏复用、倒扣该动物基础魅力并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTag: 'europe', icon: '🏛️',
     tiers: [
-      { id: 't3', need: 5, label: '5个欧洲', conservation: 5 },
-      { id: 't2', need: 4, label: '4个欧洲', conservation: 4 },
-      { id: 't1', need: 2, label: '2个欧洲', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards_marine/mprj_153.jpg',
     palette: ['#1d4ed8', '#dbeafe']
   },
   {
     id: 'mprj_154', type: 'project', number: 154,
-    name: '滨海潮汐湿地公约',
-    desc: '统计你拥有的水域 💧 标识总数（含水栖动物与赞助商）。',
-    checkMode: 'tag_count', targetTag: 'water', icon: '💧',
+    name: '远洋与潮汐物种放归',
+    desc: '放归园区内 1 只海洋 🐋 或水栖 💧 动物：腾空围栏/水族舱、倒扣基础魅力并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTags: ['sea', 'water'], icon: '💧',
     tiers: [
-      { id: 't3', need: 5, label: '5个水域', conservation: 5 },
-      { id: 't2', need: 4, label: '4个水域', conservation: 4 },
-      { id: 't1', need: 2, label: '2个水域', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格/舱', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格/舱',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格/舱', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards_marine/mprj_154.jpg',
     palette: ['#0f766e', '#ccfbf1']
@@ -1799,13 +1799,13 @@ export const WIZARDING_BASE_PROJECTS = [
 export const WIZARDING_DECK_PROJECTS = [
   {
     id: 'wprj_711', type: 'project', number: 711,
-    name: '国际火龙禁猎公约',
-    desc: '统计你拥有的火龙猛兽标识总数。',
-    checkMode: 'tag_count', targetTag: 'predator', icon: '🐉',
+    name: '罗马尼亚火龙放归令',
+    desc: '放归保护区内 1 只火龙猛兽 🐉 回自然龙穴：腾空围栏复用、倒扣基础奇观度并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTag: 'predator', icon: '🐉',
     tiers: [
-      { id: 't3', need: 5, label: '5个猛兽', conservation: 5 },
-      { id: 't2', need: 3, label: '3个猛兽', conservation: 3 },
-      { id: 't1', need: 2, label: '2个猛兽', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards_wizarding/wiz_615.jpg',
     palette: ['#991b1b', '#fee2e2']
@@ -1825,13 +1825,13 @@ export const WIZARDING_DECK_PROJECTS = [
   },
   {
     id: 'wprj_713', type: 'project', number: 713,
-    name: '东方魔法所奇兽研究',
-    desc: '统计你拥有的魔法所标识总数。',
-    checkMode: 'tag_count', targetTag: 'asia', icon: '🌸',
+    name: '东方魔法所秘境放归',
+    desc: '放归保护区内 1 只魔法所 🌸 奇兽回东方秘境：腾空围栏复用、倒扣基础奇观度并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTag: 'asia', icon: '🌸',
     tiers: [
-      { id: 't3', need: 4, label: '4个魔法所', conservation: 5 },
-      { id: 't2', need: 3, label: '3个魔法所', conservation: 4 },
-      { id: 't1', need: 2, label: '2个魔法所', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards_wizarding/wiz_614.jpg',
     palette: ['#7e22ce', '#f3e8ff']
@@ -1864,13 +1864,13 @@ export const WIZARDING_DECK_PROJECTS = [
   },
   {
     id: 'wprj_716', type: 'project', number: 716,
-    name: '北美伊法魔尼奇兽保育',
-    desc: '统计你拥有的伊法魔尼学院标识总数。',
-    checkMode: 'tag_count', targetTag: 'americas', icon: '🦅',
+    name: '北美伊法魔尼荒野放归',
+    desc: '放归保护区内 1 只伊法魔尼 ⚡ 奇兽回北美荒野：腾空围栏复用、倒扣基础奇观度并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTag: 'americas', icon: '🦅',
     tiers: [
-      { id: 't3', need: 4, label: '4个伊法魔尼', conservation: 5 },
-      { id: 't2', need: 3, label: '3个伊法魔尼', conservation: 4 },
-      { id: 't1', need: 2, label: '2个伊法魔尼', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards_wizarding/wiz_625.jpg',
     palette: ['#991b1b', '#fee2e2']
@@ -1903,13 +1903,13 @@ export const WIZARDING_DECK_PROJECTS = [
   },
   {
     id: 'wprj_719', type: 'project', number: 719,
-    name: '高地重甲巨兽保护令',
-    desc: '统计你拥有的重甲巨兽 🦏 标识总数。',
-    checkMode: 'tag_count', targetTag: 'bear', icon: '🦏',
+    name: '高地重甲巨兽放归令',
+    desc: '放归保护区内 1 只重甲巨兽 🦏 回苏格兰高地：腾空围栏复用、倒扣基础奇观度并移入弃牌堆，额外 +1 📖 声望。',
+    checkMode: 'release_animal', targetTag: 'bear', icon: '🦏',
     tiers: [
-      { id: 't3', need: 4, label: '4个重甲', conservation: 5 },
-      { id: 't2', need: 3, label: '3个重甲', conservation: 4 },
-      { id: 't1', need: 2, label: '2个重甲', conservation: 2 }
+      { id: 't3', minSize: 4, maxSize: 5, need: '4-5格', label: '放归 4~5格', conservation: 5, rep: 1 },
+      { id: 't2', minSize: 3, maxSize: 3, need: '3格',   label: '放归 3格',   conservation: 4, rep: 1 },
+      { id: 't1', minSize: 1, maxSize: 2, need: '1-2格', label: '放归 1~2格', conservation: 3, rep: 1 }
     ],
     photoUrl: './assets/cards_wizarding/wprj_719.jpg',
     palette: ['#5c2d0c', '#f5ebe0']

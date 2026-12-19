@@ -2277,6 +2277,74 @@ html, body {
 .art-micro-pill.partner { color: #fff; border-color: rgba(255, 255, 255, 0.55); }
 .art-micro-pill.sponsor-tag { background: rgba(23, 55, 112, 0.9); border-color: #93c5fd; color: #dbeafe; }
 .art-micro-pill.project-tag { background: rgba(15, 75, 45, 0.9); border-color: #6ee7b7; color: #d1fae5; }
+.art-micro-pill.project-tag.is-release { background: rgba(146, 64, 14, 0.92); border-color: #fcd34d; color: #fef3c7; }
+
+.proj-release-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(180, 83, 9, 0.28);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.release-picker-strip {
+  margin-top: 7px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(10, 22, 20, 0.72);
+  border: 1px solid rgba(223, 184, 96, 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.release-picker-label {
+  font-size: 10.5px;
+  color: var(--brass-bright);
+  font-weight: 700;
+}
+
+.release-picker-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.btn-release-cand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-cream);
+  background: rgba(24, 42, 38, 0.85);
+  border: 1px solid rgba(201, 164, 92, 0.38);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
+}
+
+.btn-release-cand:hover {
+  border-color: rgba(235, 208, 143, 0.82);
+  background: rgba(34, 62, 54, 0.92);
+}
+
+.btn-release-cand.is-picked {
+  background: linear-gradient(135deg, rgba(16, 102, 68, 0.92), rgba(11, 68, 46, 0.96));
+  border-color: #6ee7b7;
+  color: #ecfdf5;
+  box-shadow: 0 0 0 1px rgba(110, 231, 183, 0.35);
+}
+
+.btn-release-cand .rel-loss {
+  font-size: 10px;
+  color: #fca5a5;
+  font-weight: 800;
+}
 
 .slot-ribbon {
   position: absolute;

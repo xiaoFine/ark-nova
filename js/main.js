@@ -9,14 +9,14 @@ import {
   getCrossoverAppeal,
   getReputationReach
 } from './data.js';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.7';
-import { ArkNovaEngine } from './engine.js?v=3.3.7';
-import { ArkNovaAI } from './ai.js';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.7';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.3.7';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.8';
+import { ArkNovaEngine } from './engine.js?v=3.3.8';
+import { ArkNovaAI } from './ai.js?v=3.3.8';
+import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.8';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.3.8';
 import { SoundManager } from './audio.js';
 import { svgIcon, tagIcon } from './icons.js';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.7';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.8';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -108,6 +108,11 @@ class ArkNovaApp {
     this._syncSettingsMenuUI();
     this._initLayoutObservers();
     this._renderSetupSeats();
+
+    // 若存在未完结的进行中对局存档，刷新页面后直接无缝恢复回当前对局沙盘（支持零打断热更新；想开新对局可随时从右上设置进入）
+    if (this.engine.getSavedGameSummary()) {
+      this.resumeSavedGame();
+    }
   }
 
   _loadSummaryPrefs() {
@@ -2946,6 +2951,41 @@ class ArkNovaApp {
         ? primaryTag
         : 'conservation';
 
+      const isReleasePrj = prj.checkMode === 'release_animal';
+      let stagedReleasePickerHTML = '';
+      if (
+        isReleasePrj &&
+        isAssocMode &&
+        staged &&
+        staged.taskType === 'project' &&
+        ((prj._fromHand && staged.fromHandCardId === prj.id) || (!prj._fromHand && staged.targetId === prj.id))
+      ) {
+        const cands = this.engine.getEligibleReleaseAnimals(player, prj, staged.tierId);
+        if (cands.length > 0) {
+          const pickedId = (staged.releaseAnimalId && cands.some(a => a.id === staged.releaseAnimalId))
+            ? staged.releaseAnimalId
+            : cands[0].id;
+          staged.releaseAnimalId = pickedId;
+          const pills = cands.map(ani => {
+            const sz = this.engine.getAnimalReleaseSize(ani);
+            const activeCls = ani.id === pickedId ? 'is-picked' : '';
+            return `
+              <button type="button" class="btn-release-cand ${activeCls}" data-rel-aid="${ani.id}" data-rel-aname="${ani.name}" data-rel-loss="${ani.appeal || 0}">
+                <span>${ani.name}</span>
+                <small>${svgIcon('hex', 'inline-ico ico-gold', 9)}${sz}</small>
+                <span class="rel-loss">-${ani.appeal || 0}${terms.appeal}</span>
+              </button>
+            `;
+          }).join('');
+          stagedReleasePickerHTML = `
+            <div class="release-picker-strip">
+              <span class="release-picker-label">选择放归个体（腾空原围栏免费复用 · 倒扣基础${terms.appeal}）：</span>
+              <div class="release-picker-pills">${pills}</div>
+            </div>
+          `;
+        }
+      }
+
       const tiersBtns = prj.tiers.map(t => {
         const claims = (prj.tierClaims && prj.tierClaims[t.id]) || [];
         const claimChips = claims.map(pid => {
@@ -2961,6 +3001,7 @@ class ArkNovaApp {
           staged.tierId === t.id &&
           ((prj._fromHand && staged.fromHandCardId === prj.id) || (!prj._fromHand && staged.targetId === prj.id))
         );
+        const rwdRepTxt = t.rep ? ` +${t.rep}${svgIcon('reputation', 'inline-ico ico-sky', 10)}` : '';
         return `
           <button
             type="button"
@@ -2968,27 +3009,30 @@ class ArkNovaApp {
             data-pid="${prj.id}"
             data-tid="${t.id}"
             data-hand="${prj._fromHand ? '1' : '0'}"
-            data-label="${prj.name} (${t.label} ➔ +${t.conservation}保护)"
+            data-release="${isReleasePrj ? '1' : '0'}"
+            data-label="${prj.name} (${t.label} ➔ +${t.conservation}保护${t.rep ? ` +${t.rep}${terms.reputation}` : ''})"
             ${ok ? '' : 'disabled'}
           >
             <span class="tier-req-txt">${t.label}</span>
-            <span class="tier-rwd-txt">${svgIcon('arrow_right', 'inline-ico ico-gold', 9)} ${svgIcon('conservation', 'inline-ico ico-emerald', 11)} +${t.conservation}</span>
+            <span class="tier-rwd-txt">${svgIcon('arrow_right', 'inline-ico ico-gold', 9)} ${svgIcon('conservation', 'inline-ico ico-emerald', 11)} +${t.conservation}${rwdRepTxt}</span>
             ${claimChips ? `<span class="tier-owners">${claimChips}</span>` : ''}
           </button>
         `;
       }).join('');
 
       return `
-        <div class="project-board-card ${prj._fromHand ? 'is-hand-proj' : ''}">
+        <div class="project-board-card ${prj._fromHand ? 'is-hand-proj' : ''} ${isReleasePrj ? 'is-release-proj' : ''}">
           <div class="project-plaque-head">
             <strong class="title-with-ico project-plaque-title">${svgIcon(prjKey, 'ico-emerald', 14)} ${prj.name}</strong>
             <div class="project-plaque-badges">
+              ${isReleasePrj ? `<span class="proj-release-badge">野化放归</span>` : ''}
               <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}" title="${prj._fromHand ? `从手牌打出后置入公共区 1 号槽（满 ${maxPubSlots} 槽时最右侧旧项目移回游戏盒）` : `公共保护项目区第 ${prj._slotIdx}/${maxPubSlots} 槽`}">${prj._fromHand ? '手牌 · 打出入1号槽' : `公共 #${prj._slotIdx}/${maxPubSlots}`}</span>
-              <span class="proj-metric-tag ${availIds.size > 0 ? 'is-ready' : ''}">当前 ${myMetric}</span>
+              <span class="proj-metric-tag ${availIds.size > 0 ? 'is-ready' : ''}">${isReleasePrj ? `可放归 ${myMetric} 只` : `当前 ${myMetric}`}</span>
             </div>
           </div>
           <p class="project-plaque-desc">${formatGameText(prj.desc, 'dark', 11)}</p>
           <div class="project-tiers-row">${tiersBtns}</div>
+          ${stagedReleasePickerHTML}
         </div>
       `;
     }).join('');
@@ -3229,15 +3273,42 @@ class ArkNovaApp {
       view.querySelectorAll('.btn-assoc-proj').forEach(btn => {
         btn.addEventListener('click', () => {
           const fromHand = btn.dataset.hand === '1';
+          const isRel = btn.dataset.release === '1';
+          let releaseAnimalId = null;
+          let labelTxt = btn.dataset.label || '保护项目';
+          if (isRel) {
+            const prjObj = fromHand
+              ? player.hand.find(c => c.id === btn.dataset.pid)
+              : state.activeProjects.find(p => p.id === btn.dataset.pid);
+            const cands = prjObj ? this.engine.getEligibleReleaseAnimals(player, prjObj, btn.dataset.tid) : [];
+            if (cands.length > 0) {
+              const prevId = act.stagedTask && act.stagedTask.releaseAnimalId;
+              const picked = (prevId && cands.find(a => a.id === prevId)) || cands[0];
+              releaseAnimalId = picked.id;
+              labelTxt = `${btn.dataset.label} · 放归【${picked.name}】(-${picked.appeal || 0}${terms.appeal})`;
+            }
+          }
           this._stageOrRunAssocTask({
             taskType: 'project',
             targetId: fromHand ? null : btn.dataset.pid,
             fromHandCardId: fromHand ? btn.dataset.pid : null,
             tierId: btn.dataset.tid,
-            label: btn.dataset.label || '保护项目',
+            releaseAnimalId,
+            baseLabel: btn.dataset.label || '保护项目',
+            label: labelTxt,
             reqStr: 5,
             needWorkers: projNeedW
           });
+        });
+      });
+      view.querySelectorAll('.btn-release-cand').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!act.stagedTask || act.stagedTask.taskType !== 'project') return;
+          act.stagedTask.releaseAnimalId = btn.dataset.relAid;
+          const baseLbl = act.stagedTask.baseLabel || '放归项目';
+          act.stagedTask.label = `${baseLbl} · 放归【${btn.dataset.relAname}】(-${btn.dataset.relLoss}${terms.appeal})`;
+          act.assocError = '';
+          this.onStateUpdated(this.engine.state);
         });
       });
     }
@@ -3254,7 +3325,8 @@ class ArkNovaApp {
       taskType: params.taskType,
       targetId: params.targetId ?? null,
       fromHandCardId: params.fromHandCardId ?? null,
-      tierId: params.tierId ?? null
+      tierId: params.tierId ?? null,
+      releaseAnimalId: params.releaseAnimalId ?? null
     });
     if (res && res.ok) {
       this.activeAction = null;
