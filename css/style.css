@@ -6411,3 +6411,409 @@ body.theme-wizarding .turn-summary-toast {
 @media (prefers-reduced-motion: reduce) {
   .living-sprite-stage { display: none; }
 }
+
+/* ==========================================================================
+   v3.3.9 行动卡正负面 Buff/Debuff 标记 · 双重连发引导条 · 终局计分卡 2 选 1 舍弃
+   ========================================================================== */
+
+/* 行动坞顶部：双重行动 (×2) 连发鎏金引导条 */
+.mult-chain-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(88, 28, 135, 0.72) 0%, rgba(161, 98, 7, 0.76) 52%, rgba(88, 28, 135, 0.72) 100%);
+  border: 1.4px solid #fde047;
+  box-shadow:
+    0 0 14px rgba(250, 204, 21, 0.34),
+    inset 0 1px 0 rgba(254, 249, 195, 0.32);
+}
+
+.mult-chain-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fef9c3;
+  line-height: 1.25;
+}
+
+.mult-chain-text strong {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: rgba(254, 240, 138, 0.75);
+}
+
+.mult-skip-btn {
+  padding: 3px 9px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.98));
+  border-color: #fde68a;
+  color: #fef3c7;
+}
+
+/* 行动卡立体 Buff / Debuff 标记条 */
+.act-token-bar {
+  position: absolute;
+  top: 26px;
+  left: 3px;
+  right: 3px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.act-token-badge {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.2px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.78);
+}
+
+.act-token-badge.is-mult {
+  background: linear-gradient(135deg, #7e22ce 0%, #ca8a04 100%);
+  border: 1px solid #fef08a;
+  color: #fffbeb;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.65), 0 2px 6px rgba(0, 0, 0, 0.78);
+}
+
+.act-token-badge.is-constrict {
+  background: linear-gradient(135deg, #92400e 0%, #451a03 100%);
+  border: 1px solid #fbbf24;
+  color: #fde68a;
+}
+
+.act-token-badge.is-venom {
+  background: linear-gradient(135deg, #166534 0%, #581c87 100%);
+  border: 1px solid #86efac;
+  color: #dcfce7;
+}
+
+/* 行动卡带标记外框视觉增强 & 双重连发锁定态 */
+.action-card-tile.has-mult-token {
+  border-color: #fde047;
+  box-shadow:
+    0 0 14px rgba(192, 132, 252, 0.45),
+    0 0 10px rgba(250, 204, 21, 0.42),
+    0 5px 14px rgba(0, 0, 0, 0.72);
+}
+
+.action-card-tile.has-constrict-token {
+  border-color: #f59e0b;
+}
+
+.action-card-tile.has-venom-token {
+  border-color: #4ade80;
+}
+
+.action-card-tile.is-chain-active {
+  transform: translateY(-5px);
+  border-color: #fef08a;
+  box-shadow:
+    0 0 0 2.5px #fde047,
+    0 0 18px rgba(250, 204, 21, 0.65),
+    0 8px 20px rgba(0, 0, 0, 0.85);
+}
+
+.action-card-tile.is-chain-disabled {
+  opacity: 0.34;
+  filter: grayscale(0.75);
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.slot-corner-badge.is-constricted {
+  width: auto;
+  min-width: 19px;
+  padding: 0 4px;
+  background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+  border-color: #fcd34d;
+  font-size: 9.5px;
+}
+
+.slot-corner-badge.is-constricted-zero {
+  width: auto;
+  min-width: 22px;
+  padding: 0 4px;
+  background: linear-gradient(180deg, #991b1b 0%, #450a0a 100%);
+  border-color: #fca5a5;
+  color: #fee2e2;
+  font-size: 9.5px;
+}
+
+.slot-corner-badge.is-chain-locked {
+  background: linear-gradient(180deg, #9333ea 0%, #ca8a04 100%);
+  border-color: #fef08a;
+  color: #fffbeb;
+}
+
+.corner-sub {
+  font-size: 7.5px;
+  opacity: 0.88;
+  margin-left: 1px;
+}
+
+/* 抽屉内状态芯片与缠绕低强度警示条 */
+.drawer-token-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.drawer-token-chip.is-mult {
+  background: linear-gradient(135deg, rgba(126, 34, 206, 0.65), rgba(202, 138, 4, 0.65));
+  border: 1px solid #fde047;
+  color: #fef9c3;
+}
+
+.drawer-token-chip.is-constrict {
+  background: rgba(146, 64, 14, 0.55);
+  border: 1px solid #fbbf24;
+  color: #fde68a;
+}
+
+.drawer-token-chip.is-venom {
+  background: linear-gradient(135deg, rgba(22, 101, 52, 0.62), rgba(88, 28, 135, 0.62));
+  border: 1px solid #86efac;
+  color: #dcfce7;
+}
+
+.brass-pill.is-low-str {
+  background: rgba(127, 29, 29, 0.52);
+  border-color: #fca5a5;
+  color: #fecaca;
+}
+
+.drawer-constrict-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: rgba(146, 64, 14, 0.34);
+  border: 1px solid rgba(251, 191, 36, 0.6);
+  color: #fde68a;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.38;
+}
+
+/* 右侧边栏：双终局计分卡预览 (2 选 1 阶段) */
+.final-dual-banner {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--brass-bright);
+  margin-bottom: 5px;
+}
+
+.final-dual-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.final-dual-item {
+  background: rgba(8, 18, 20, 0.68);
+  border: 1px solid rgba(201, 164, 92, 0.34);
+  border-radius: 7px;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.final-dual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #fef3c7;
+}
+
+.final-dual-pts {
+  color: var(--emerald-bright);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.final-dual-desc {
+  font-size: 10px;
+  color: var(--text-cream);
+  line-height: 1.35;
+}
+
+.final-dual-detail {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+/* 待决弹窗：终局计分卡 2 选 1 舍弃对比界面 */
+.final-discard-notice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: rgba(146, 64, 14, 0.34);
+  border: 1px solid rgba(251, 191, 36, 0.56);
+  color: #fef3c7;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.final-discard-notice strong {
+  color: #fca5a5;
+}
+
+.final-discard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.final-discard-card {
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  background: linear-gradient(165deg, rgba(22, 39, 43, 0.94) 0%, rgba(10, 20, 22, 0.98) 100%);
+  border: 1.6px solid rgba(201, 164, 92, 0.48);
+  border-radius: 11px;
+  padding: 12px;
+  color: var(--text-light);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.final-discard-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--brass-bright);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.62);
+}
+
+.final-discard-card.is-discard-selected {
+  background: linear-gradient(165deg, rgba(102, 24, 30, 0.92) 0%, rgba(44, 10, 14, 0.98) 100%);
+  border-color: #f87171;
+  box-shadow:
+    0 0 0 2px rgba(248, 113, 113, 0.72),
+    0 0 18px rgba(239, 68, 68, 0.35);
+}
+
+.final-discard-card.is-kept-preview {
+  background: linear-gradient(165deg, rgba(18, 56, 41, 0.92) 0%, rgba(9, 28, 21, 0.98) 100%);
+  border-color: #5ce0a0;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.24);
+}
+
+.fdc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fdc-title {
+  font-size: 14.5px;
+  color: #fef3c7;
+}
+
+.fdc-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 78, 52, 0.56);
+  border: 1px solid rgba(92, 224, 160, 0.55);
+  color: #bbf7d0;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.fdc-desc {
+  font-size: 12px;
+  color: var(--text-cream);
+  line-height: 1.48;
+}
+
+.fdc-detail {
+  font-size: 11px;
+  color: var(--brass-bright);
+  background: rgba(6, 13, 15, 0.56);
+  border: 1px solid rgba(201, 164, 92, 0.24);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.fdc-status-row {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.fdc-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.fdc-stamp.is-discard {
+  background: rgba(185, 28, 28, 0.72);
+  border: 1px solid #fca5a5;
+  color: #fee2e2;
+}
+
+.fdc-stamp.is-keep {
+  background: rgba(21, 128, 61, 0.65);
+  border: 1px solid #86efac;
+  color: #dcfce7;
+}
+
+.fdc-stamp.is-idle {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(201, 164, 92, 0.34);
+  color: var(--text-muted);
+}
+
+@media (max-width: 720px) {
+  .final-discard-grid {
+    grid-template-columns: 1fr;
+  }
+  .mult-chain-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -9,14 +9,14 @@ import {
   getCrossoverAppeal,
   getReputationReach
 } from './data.js';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.8';
-import { ArkNovaEngine } from './engine.js?v=3.3.8';
-import { ArkNovaAI } from './ai.js?v=3.3.8';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.8';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.3.8';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.9';
+import { ArkNovaEngine } from './engine.js?v=3.3.9';
+import { ArkNovaAI } from './ai.js?v=3.3.9';
+import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.9';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.3.9';
 import { SoundManager } from './audio.js';
-import { svgIcon, tagIcon } from './icons.js';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.8';
+import { svgIcon, tagIcon } from './icons.js?v=3.3.9';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.9';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -2066,6 +2066,12 @@ class ArkNovaApp {
     const player = this.engine.getActivePlayer();
     if (player.isAI || state.pendingQueue.length > 0 || this._summaryBlockingTurn) return;
 
+    // 双重行动 (×2) 连发锁定期间仅允许操作被锁定的行动卡
+    const chain = state.multiplierChain;
+    if (chain && chain.playerId === player.id && chain.actionId !== actionId) {
+      return;
+    }
+
     if (this.activeAction && this.activeAction.id === actionId) {
       this.cancelActiveAction();
       return;
@@ -2413,12 +2419,24 @@ class ArkNovaApp {
     const upgraded = this.engine.isActionUpgraded(player, act.id);
     const baseStr = this.engine.getActionStrength(player, act.id, 0);
     const totalStr = baseStr + act.xBoost;
+    const tok = (player.actionTokens && player.actionTokens[act.id]) || {};
+    const chain = state.multiplierChain;
+    const inChain = Boolean(chain && chain.playerId === player.id && chain.actionId === act.id);
+    const lowStrBlocked = totalStr < 1;
+
+    const statusTagsHTML = [
+      inChain ? `<span class="drawer-token-chip is-mult">${svgIcon('multiplier', '', 11)} 双重第 2 次 (锁强 ${chain.lockedStrength})</span>` : '',
+      !inChain && tok.multiplier ? `<span class="drawer-token-chip is-mult">${svgIcon('multiplier', '', 11)} 双重 ×2</span>` : '',
+      tok.constriction ? `<span class="drawer-token-chip is-constrict">${svgIcon('constriction', '', 11)} 缠绕 -2</span>` : '',
+      tok.venom ? `<span class="drawer-token-chip is-venom">${svgIcon('venom', '', 11)} 毒液</span>` : ''
+    ].filter(Boolean).join('');
 
     const topBar = `
       <div class="drawer-top">
         <div class="drawer-title">
           <span class="title-with-ico">${svgIcon(act.id, 'ico-gold', 16)} 【${def.name} ${upgraded ? 'II 级' : 'I 级'}】</span>
-          <span class="brass-pill">强度 ${totalStr} ${act.xBoost > 0 ? `(槽位 ${baseStr} + X ${act.xBoost})` : `(槽位 ${baseStr})`}</span>
+          <span class="brass-pill ${lowStrBlocked ? 'is-low-str' : ''}">有效强度 ${totalStr} ${act.xBoost > 0 ? `(基础 ${baseStr} + X ${act.xBoost})` : `(基础 ${baseStr})`}</span>
+          ${statusTagsHTML}
           <div class="xboost-ctrl">
             ${svgIcon('xtoken', 'ico-violet', 12)}
             <span>增强：</span>
@@ -2428,11 +2446,15 @@ class ArkNovaApp {
           </div>
         </div>
         <div style="display:flex;gap:6px;">
-          ${act.builtCountThisTurn === 0 ? `
-            <button id="btn-take-xtoken" class="brass-btn" title="不执行卡牌效果，直接将此卡移至 1 号槽位并获得 +1 X 增强标记">
+          ${inChain ? `
+            <button id="btn-drawer-skip-chain" class="brass-btn" title="放弃双重行动第 2 次执行，立即滑回 1 号位并结束回合">
+              ${svgIcon('multiplier', 'ico-gold', 13)} 跳过第 2 次并结束回合
+            </button>
+          ` : (act.builtCountThisTurn === 0 ? `
+            <button id="btn-take-xtoken" class="brass-btn" title="不执行卡牌效果，直接将此卡移至 1 号槽位并获得 +1 X 增强标记（同时解除缠绕/毒液）">
               ${svgIcon('xtoken', 'ico-violet', 13)} 移回 1 号位换取 +1 X
             </button>
-          ` : ''}
+          ` : '')}
           <button id="btn-cancel-act" class="brass-btn ${act.builtCountThisTurn > 0 ? 'active touch-btn' : 'crimson'}">
             ${act.builtCountThisTurn > 0
               ? `${svgIcon('check', 'ico-emerald', 13)} 结束建造回合`
@@ -2442,28 +2464,36 @@ class ArkNovaApp {
       </div>
     `;
 
+    const lowStrWarnHTML = lowStrBlocked
+      ? `<div class="drawer-constrict-warn">
+           ${svgIcon('constriction', 'ico-gold', 13)}
+           <span>该行动受【缠绕 (-2 强度)】影响，当前有效强度不足 1：请点击上方 <strong>+</strong> 使用 X 标记补足至 ≥ 1，或点击「移回 1 号位换取 +1 X」解除缠绕！</span>
+         </div>`
+      : '';
+
     let bodyHTML = '';
 
     // 1. CARDS 抽屉
     if (act.id === 'cards') {
-      const clamped = Math.min(5, totalStr);
+      const clamped = Math.max(1, Math.min(5, totalStr));
       const tbl = upgraded ? CARDS_TABLE_L2[clamped] : CARDS_TABLE_L1[clamped];
       const desc = tbl.discardExisting > 0
         ? `从牌库抽 1 张牌，随后从手牌弃置 1 张`
         : `从牌库抽 ${tbl.draw} 张牌，保留其中 ${tbl.keep} 张`;
 
       bodyHTML = `
+        ${lowStrWarnHTML}
         <div class="drawer-options">
-          <button id="btn-exec-draw" class="brass-btn gold-cta">
+          <button id="btn-exec-draw" class="brass-btn gold-cta" ${lowStrBlocked ? 'disabled' : ''}>
             ${svgIcon('cards', 'ico-ivory', 14)}
             <span>从牌库抓牌（${desc} · 推进休息 2 格）</span>
           </button>
-          ${tbl.canSnap ? `
+          ${!lowStrBlocked && tbl.canSnap ? `
             <button id="btn-toggle-snap" class="brass-btn ${act.mode === 'snap' ? 'active' : ''}">
               ${svgIcon('river', 'ico-gold', 14)}
               <span>直接拿取(Snap)展示区声望范围内 1 张牌${act.mode === 'snap' ? '（点击顶部绿框展示卡）' : ''}</span>
             </button>
-          ` : `<span style="font-size:11.5px;color:var(--text-muted)">（强度达到 ${upgraded ? 3 : 5} 时解锁直接拿取展示区卡牌）</span>`}
+          ` : (!lowStrBlocked ? `<span style="font-size:11.5px;color:var(--text-muted)">（强度达到 ${upgraded ? 3 : 5} 时解锁直接拿取展示区卡牌）</span>` : '')}
         </div>
       `;
     }
@@ -2501,6 +2531,7 @@ class ArkNovaApp {
       }).join('');
 
       bodyHTML = `
+        ${lowStrWarnHTML}
         <div class="bld-cards-grid">${cardsHTML}</div>
         <div class="bld-menu-hint">
           ${svgIcon('build', 'ico-gold', 12)}
@@ -2579,15 +2610,17 @@ class ArkNovaApp {
 
     // 5. SPONSORS 抽屉
     else if (act.id === 'sponsors') {
-      const breakCoins = upgraded ? totalStr * 2 : totalStr;
+      const safeStr = Math.max(0, totalStr);
+      const breakCoins = upgraded ? safeStr * 2 : safeStr;
       bodyHTML = `
+        ${lowStrWarnHTML}
         <div class="drawer-options">
-          <button id="btn-sponsor-break" class="brass-btn gold-cta">
+          <button id="btn-sponsor-break" class="brass-btn gold-cta" ${lowStrBlocked ? 'disabled' : ''}>
             ${svgIcon('coffee', 'ico-ivory', 14)}
-            <span>筹资推进休息：推进咖啡杯 ${totalStr} 格，立即获得 +${breakCoins} 金币</span>
+            <span>筹资推进休息：推进咖啡杯 ${safeStr} 格，立即获得 +${breakCoins} 金币</span>
           </button>
           <span style="font-size:11.5px;color:var(--text-cream);">
-            或者：直接点击右下手牌${upgraded ? '（或顶部展示区）' : ''}中等级 ≤ <strong>${upgraded ? totalStr + 1 : totalStr}</strong> 的<strong>蓝色赞助商卡</strong>立即打出！
+            或者：直接点击右下手牌${upgraded ? '（或顶部展示区）' : ''}中等级 ≤ <strong>${Math.max(0, upgraded ? totalStr + 1 : totalStr)}</strong> 的<strong>蓝色赞助商卡</strong>立即打出！
           </span>
         </div>
       `;
@@ -2613,6 +2646,18 @@ class ArkNovaApp {
           act.xBoost += 1;
           this._updateMapBuildPreview();
           this.onStateUpdated(this.engine.state);
+        }
+      });
+    }
+
+    const btnDrawerSkipChain = document.getElementById('btn-drawer-skip-chain');
+    if (btnDrawerSkipChain) {
+      btnDrawerSkipChain.addEventListener('click', () => {
+        if (this.engine.skipMultiplierChain) {
+          this.activeAction = null;
+          this.mapRenderer.setBuildPreview(null);
+          this.mapRenderer.setSelectableEnclosures([]);
+          this.engine.skipMultiplierChain();
         }
       });
     }
@@ -3395,20 +3440,55 @@ class ArkNovaApp {
       ? chips.join('')
       : `<span style="font-size:11px;color:var(--text-muted)">暂无物种与科研标识，建造围栏或签约合作园来积累生态标识。</span>`;
 
-    // 终局计分卡实时预测
-    const fc = viewed.finalCard;
-    if (fc) {
-      const evalRes = fc.evaluate(viewed, {
-        countTag: (pl, t) => this.engine.countTag(pl, t),
-        pack: this.engine.getPack()
-      });
-      document.getElementById('final-card-box').innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;color:var(--brass-bright);margin-bottom:2px;">
-          <span class="title-with-ico">${svgIcon('trophy', 'ico-gold', 12)} 终局卡：${fc.name}</span>
-          <span class="title-with-ico" style="color:var(--emerald-bright)">预计 +${evalRes.conservation} ${svgIcon('conservation', 'ico-emerald', 12)}</span>
-        </div>
-        <div style="color:var(--text-cream);font-size:10.5px;">${formatGameText(fc.desc, 'dark', 11)}</div>
-      `;
+    // 终局计分卡实时预测（支持开局 2 张待舍弃双卡预览与锁定后单卡展示）
+    const fCards = (viewed.finalCards && viewed.finalCards.length)
+      ? viewed.finalCards
+      : (viewed.finalCard ? [viewed.finalCard] : []);
+    const finalBox = document.getElementById('final-card-box');
+    if (finalBox) {
+      if (fCards.length > 1) {
+        const dualPack = this.engine.getPack();
+        const cardsRows = fCards.map(fc => {
+          const evalRes = fc.evaluate(viewed, {
+            countTag: (a, b) => (typeof a === 'string' ? this.engine.countTag(viewed, a) : this.engine.countTag(a, b)),
+            engine: this.engine,
+            pack: dualPack
+          });
+          return `
+            <div class="final-dual-item">
+              <div class="final-dual-head">
+                <span class="title-with-ico">${svgIcon('trophy', 'ico-gold', 11)} <strong>${fc.name}</strong></span>
+                <span class="title-with-ico final-dual-pts">预计 +${evalRes.conservation} ${svgIcon('conservation', 'ico-emerald', 11)}</span>
+              </div>
+              <div class="final-dual-desc">${formatGameText(fc.desc, 'dark', 10)}</div>
+              ${evalRes.detail ? `<div class="final-dual-detail">${formatGameText(evalRes.detail, 'dark', 10)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+        finalBox.innerHTML = `
+          <div class="final-dual-banner">
+            ${svgIcon('trophy', 'ico-gold', 12)}
+            <span>终局计分卡（2 选 1 · 任一玩家达 10 保护点时舍弃 1 张）</span>
+          </div>
+          <div class="final-dual-list">${cardsRows}</div>
+        `;
+      } else if (fCards.length === 1) {
+        const fc = fCards[0];
+        const evalRes = fc.evaluate(viewed, {
+          countTag: (a, b) => (typeof a === 'string' ? this.engine.countTag(viewed, a) : this.engine.countTag(a, b)),
+          engine: this.engine,
+          pack: this.engine.getPack()
+        });
+        finalBox.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;color:var(--brass-bright);margin-bottom:2px;">
+            <span class="title-with-ico">${svgIcon('trophy', 'ico-gold', 12)} 终局卡：${fc.name}</span>
+            <span class="title-with-ico" style="color:var(--emerald-bright)">预计 +${evalRes.conservation} ${svgIcon('conservation', 'ico-emerald', 12)}</span>
+          </div>
+          <div style="color:var(--text-cream);font-size:10.5px;">${formatGameText(fc.desc, 'dark', 11)}</div>
+        `;
+      } else {
+        finalBox.innerHTML = '';
+      }
     }
 
     // 编年日志
@@ -3432,29 +3512,104 @@ class ArkNovaApp {
       `<span class="title-with-ico">${this._renderAvatar(dockPlayer.avatar, dockPlayer.color, 'pill', dockPlayer.name)} ${svgIcon('cards', 'ico-gold', 13)} ${this._shortPlayerName(dockPlayer.name)}手牌 <strong>${dockPlayer.hand.length}</strong> 张 <small style="color:var(--text-muted);font-weight:500;">(上限 ${dockPlayer.handLimit})</small></span>`;
 
     const pack = this.engine.getPack();
+    const chain = state.multiplierChain;
+    const isMyChain = Boolean(chain && chain.playerId === dockPlayer.id && !activePlayer.isAI);
+
+    // 双重行动 (×2) 连发顶部引导条
+    const chainBanner = document.getElementById('mult-chain-banner');
+    if (chainBanner) {
+      if (isMyChain) {
+        const cDef = pack.actionDefs[chain.actionId] || { name: chain.actionId };
+        chainBanner.innerHTML = `
+          <span class="mult-chain-text">
+            ${svgIcon('multiplier', 'ico-gold', 13)}
+            <span>双重行动 (×2) 进行中：请以锁定强度 <strong>${chain.lockedStrength}</strong> 执行第 2 次【${cDef.name}】</span>
+          </span>
+          <button type="button" id="btn-skip-mult-chain" class="brass-btn mult-skip-btn">跳过第 2 次并结束回合</button>
+        `;
+        chainBanner.classList.remove('hidden');
+        const skipBtn = document.getElementById('btn-skip-mult-chain');
+        if (skipBtn) {
+          skipBtn.addEventListener('click', () => {
+            if (this.engine.skipMultiplierChain) {
+              this.activeAction = null;
+              this.mapRenderer.setBuildPreview(null);
+              this.mapRenderer.setSelectableEnclosures([]);
+              this.engine.skipMultiplierChain();
+            }
+          });
+        }
+      } else {
+        chainBanner.classList.add('hidden');
+        chainBanner.innerHTML = '';
+      }
+    }
+
     const rail = document.getElementById('action-rail');
     rail.innerHTML = dockPlayer.actionOrder.map((actId, idx) => {
       const slot = idx + 1;
       const def = pack.actionDefs[actId] || { name: actId, lvl1Desc: '', lvl2Desc: '' };
       const upg = this.engine.isActionUpgraded(dockPlayer, actId);
+      const tok = (dockPlayer.actionTokens && dockPlayer.actionTokens[actId]) || {};
+      const effStr = this.engine.getActionStrength(dockPlayer, actId, 0);
+      const isChainLockedThis = isMyChain && chain.actionId === actId;
+      const isChainDisabled = isMyChain && chain.actionId !== actId;
       const isSelected = this.activeAction && this.activeAction.id === actId && !activePlayer.isAI;
-      const shortHint = this._getShortActionSlotPreview(actId, slot, upg);
+      const shortHint = this._getShortActionSlotPreview(actId, effStr, upg);
 
+      const litPips = Math.max(0, Math.min(5, effStr));
       const pipsHTML = [1, 2, 3, 4, 5].map(n =>
-        `<span class="pwr-pip ${n <= slot ? 'lit' : ''}"></span>`
+        `<span class="pwr-pip ${n <= litPips ? 'lit' : ''}"></span>`
       ).join('');
+
+      // 立体桌游 Buff / Debuff 标记徽章 (双重 ×2 / 缠绕 -2 / 毒液)
+      const tokenBadges = [];
+      if (tok.multiplier || isChainLockedThis) {
+        tokenBadges.push(`<span class="act-token-badge is-mult" title="双重行动 (×2)：下次执行该行动时以相同强度连续执行 2 次后再滑回 1 号位">${svgIcon('multiplier', '', 11)} ×2</span>`);
+      }
+      if (tok.constriction) {
+        tokenBadges.push(`<span class="act-token-badge is-constrict" title="缠绕 (-2 强度)：下次执行该行动强度 -2；移回 1 号位换 X 或休息时清空">${svgIcon('constriction', '', 11)} -2</span>`);
+      }
+      if (tok.venom) {
+        tokenBadges.push(`<span class="act-token-badge is-venom" title="本回合若未使用带毒液的行动卡将在回合末损失 2 金币；休息时清空">${svgIcon('venom', '', 11)} 毒</span>`);
+      }
+
+      const cornerText = tok.constriction
+        ? (effStr <= 0 ? `≤0` : `${effStr}<small class="corner-sub">(-2)</small>`)
+        : `${effStr}`;
+      const cornerCls = tok.constriction
+        ? (effStr <= 0 ? 'is-constricted-zero' : 'is-constricted')
+        : (isChainLockedThis ? 'is-chain-locked' : '');
+
+      const tileClasses = [
+        'action-card-tile',
+        `slot-tier-${slot}`,
+        upg ? 'upgraded' : '',
+        isSelected ? 'selected' : '',
+        (tok.multiplier || isChainLockedThis) ? 'has-mult-token' : '',
+        tok.constriction ? 'has-constrict-token' : '',
+        tok.venom ? 'has-venom-token' : '',
+        isChainLockedThis ? 'is-chain-active' : '',
+        isChainDisabled ? 'is-chain-disabled' : ''
+      ].filter(Boolean).join(' ');
+
+      const tipParts = [stripEmojisPlain(upg ? def.lvl2Desc : def.lvl1Desc)];
+      if (tok.multiplier) tipParts.push('【双重 ×2】下次执行连续发动 2 次');
+      if (tok.constriction) tipParts.push(`【缠绕】有效强度 -2（当前 ${effStr}）`);
+      if (tok.venom) tipParts.push('【毒液】本回合若未使用带毒液的行动卡将在回合末损失 2 金币；休息时清空');
 
       return `
         <div class="action-slot">
-          <div class="action-card-tile slot-tier-${slot} ${upg ? 'upgraded' : ''} ${isSelected ? 'selected' : ''}" data-act="${actId}" data-action-id="${actId}" data-slot="${slot}" title="${stripEmojisPlain(upg ? def.lvl2Desc : def.lvl1Desc)}">
+          <div class="${tileClasses}" data-act="${actId}" data-action-id="${actId}" data-slot="${slot}" title="${tipParts.join(' · ')}">
             <div class="act-head">
-              <span class="slot-corner-badge">${slot}</span>
+              <span class="slot-corner-badge ${cornerCls}">${cornerText}</span>
               <span class="act-lvl">${upg ? 'II' : 'I'}</span>
             </div>
+            ${tokenBadges.length ? `<div class="act-token-bar">${tokenBadges.join('')}</div>` : ''}
             <span class="act-icon">${svgIcon(actId, '', 31)}</span>
             <div class="act-name">${def.name}</div>
             <div class="act-summary">${shortHint}</div>
-            <div class="slot-power-pips" aria-label="强度 ${slot}/5">${pipsHTML}</div>
+            <div class="slot-power-pips" aria-label="强度 ${effStr}/5">${pipsHTML}</div>
           </div>
         </div>
       `;
@@ -3463,6 +3618,7 @@ class ArkNovaApp {
     rail.querySelectorAll('.action-card-tile').forEach(tile => {
       tile.addEventListener('click', () => {
         if (activePlayer.isAI) return;
+        if (tile.classList.contains('is-chain-disabled')) return;
         this.selectActionCard(tile.dataset.act);
       });
     });
@@ -3529,8 +3685,10 @@ class ArkNovaApp {
 
   _getShortActionSlotPreview(actId, slot, upg) {
     const terms = this.engine.getPack().preset.terms;
+    if (slot <= 0) return '缠绕：需+X/换X';
     if (actId === 'cards') {
-      const t = upg ? CARDS_TABLE_L2[slot] : CARDS_TABLE_L1[slot];
+      const clamped = Math.max(1, Math.min(5, slot));
+      const t = upg ? CARDS_TABLE_L2[clamped] : CARDS_TABLE_L1[clamped];
       if (t.discardExisting) return '抽1弃1 · 休2';
       return `抽${t.draw}留${t.keep}${t.canSnap ? '/拿展' : ''}`;
     }
@@ -4269,6 +4427,113 @@ class ArkNovaApp {
       });
       document.getElementById('btn-clv-skip').addEventListener('click', () => {
         this.engine.resolvePendingDecision(item.id, { actionId: null });
+      });
+    // 类型F：终局计分卡 2 选 1 自主舍弃（首次 10 保护点里程碑或终局前兜底）
+    else if (item.type === 'discard_final_card') {
+      const opts = Array.isArray(item.options) ? item.options : [];
+      const selectedId = [...this.decisionSelection][0] || null;
+      const validIds = new Set(opts.map(o => o.id));
+      if (selectedId && !validIds.has(selectedId)) {
+        this.decisionSelection.clear();
+      }
+      const curSel = [...this.decisionSelection][0] || null;
+
+      body.innerHTML = `
+        <div class="final-discard-notice">
+          ${svgIcon('warn', 'ico-gold', 14)}
+          <span>点击选中你要<strong>【舍弃】</strong>的那 1 张（未选中的另 1 张将保留至终局计分）</span>
+        </div>
+        <div class="final-discard-grid">
+          ${opts.map(opt => {
+            const isPickedDiscard = curSel === opt.id;
+            const isKeptOther = Boolean(curSel && curSel !== opt.id);
+            const titleText = opt.cardTitle || opt.name || opt.id;
+            return `
+              <button type="button" class="final-discard-card ${isPickedDiscard ? 'is-discard-selected' : ''} ${isKeptOther ? 'is-kept-preview' : ''}" data-opt-id="${opt.id}">
+                <div class="fdc-head">
+                  <span class="title-with-ico fdc-title">${svgIcon('trophy', 'ico-gold', 16)} <strong>${titleText}</strong></span>
+                  <span class="fdc-score-pill">当前预计 +${opt.projectedConservation ?? 0} ${svgIcon('conservation', 'inline-ico ico-emerald', 11)}</span>
+                </div>
+                <p class="fdc-desc">${formatGameText(opt.desc || '', 'dark', 11)}</p>
+                ${opt.projectedDetail ? `<div class="fdc-detail">${formatGameText(opt.projectedDetail, 'dark', 11)}</div>` : ''}
+                <div class="fdc-status-row">
+                  ${isPickedDiscard
+                    ? `<span class="fdc-stamp is-discard">${svgIcon('close', '', 11)} 将舍弃此卡</span>`
+                    : isKeptOther
+                      ? `<span class="fdc-stamp is-keep">${svgIcon('check', '', 11)} 将保留至终局</span>`
+                      : `<span class="fdc-stamp is-idle">点击选中以舍弃</span>`}
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      body.querySelectorAll('.final-discard-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.decisionSelection.clear();
+          this.decisionSelection.add(btn.dataset.optId);
+          this._renderDecisionModal(this.engine.state);
+        });
+      });
+
+      footer.innerHTML = `
+        <button id="btn-dec-discard-final" class="brass-btn gold-cta" ${curSel ? '' : 'disabled'}>
+          ${svgIcon('check', 'ico-ivory', 14)} <span>确认舍弃所选终局卡</span>
+        </button>
+      `;
+      document.getElementById('btn-dec-discard-final').addEventListener('click', () => {
+        const picked = [...this.decisionSelection][0];
+        if (picked) {
+          this.engine.resolvePendingDecision(item.id, { optionId: picked });
+        }
+      });
+    }
+
+    // 类型G：动物技能任选行动卡放置【双重 (×2)】标记
+    else if (item.type === 'place_multiplier_token') {
+      const opts = Array.isArray(item.options) ? item.options : [];
+      const curSel = [...this.decisionSelection][0] || null;
+      body.innerHTML = `
+        <p style="font-size:12.5px;color:var(--text-cream);margin-bottom:8px;">
+          选择 1 张无标记的行动卡放置 <strong>${svgIcon('multiplier', 'inline-ico ico-gold', 12)} 双重 (×2)</strong> 标记：下次执行该行动时将以相同强度连续发动 2 次！
+        </p>
+        <div class="decision-choice-list">
+          ${opts.map(opt => {
+            const isSel = curSel === opt.id;
+            return `
+              <button type="button" class="assoc-token-btn btn-mult-pick ${isSel ? 'is-selected' : ''}" data-opt-id="${opt.id}" style="flex:1;min-width:155px;">
+                <div class="title-with-ico" style="font-size:13.5px;color:var(--brass-bright);margin-bottom:3px;">
+                  ${svgIcon(opt.id, 'ico-gold', 15)} <strong>${opt.name}</strong>
+                </div>
+                <small style="color:var(--text-muted)">${opt.desc || '放置 ×2 双重标记'}</small>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+      body.querySelectorAll('.btn-mult-pick').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const oid = btn.dataset.optId;
+          if (curSel === oid) {
+            this.engine.resolvePendingDecision(item.id, { optionId: oid });
+            return;
+          }
+          this.decisionSelection.clear();
+          this.decisionSelection.add(oid);
+          this._renderDecisionModal(this.engine.state);
+        });
+      });
+      footer.innerHTML = `
+        <button id="btn-dec-mult-ok" class="brass-btn gold-cta" ${curSel ? '' : 'disabled'}>
+          ${svgIcon('multiplier', 'ico-ivory', 14)} <span>确认放置 ×2 标记</span>
+        </button>
+      `;
+      document.getElementById('btn-dec-mult-ok').addEventListener('click', () => {
+        const picked = [...this.decisionSelection][0];
+        if (picked) {
+          this.engine.resolvePendingDecision(item.id, { optionId: picked });
+        }
       });
     } else {
       body.innerHTML = `<p style="font-size:12.5px;color:var(--text-cream);">点击下方按钮确认并继续当前对局。</p>`;

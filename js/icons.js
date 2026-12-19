@@ -455,6 +455,32 @@ export const ICONS = {
   // 箭头 (用于保护项目层级 5 -> 5🛡️ 等)
   arrow_right: `
     <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12h14.5M14 7l5 5-5 5"/>
+  `,
+
+  // ==========================================================================
+  // 7. 行动卡正/负面标记图标 (v3.3.9 双重 ×2 / 缠绕 -2 / 毒液 -2金)
+  // ==========================================================================
+
+  // 双重行动 (Multiplier ×2)：双层魔纹双V徽章
+  multiplier: `
+    <polygon points="12,2.2 21,12 12,21.8 3,12" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+    <path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M7.2 10.6L12 5.8l4.8 4.8M7.2 16.4L12 11.6l4.8 4.8"/>
+    <circle cx="12" cy="18.2" r="1.15" fill="currentColor"/>
+  `,
+
+  // 缠绕 (Constriction -2)：盘绕巨蟒/荆棘束缚环
+  constriction: `
+    <circle cx="12" cy="12" r="8.6" fill="currentColor" fill-opacity="0.16"/>
+    <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 3.6a8.4 8.4 0 1 1-7.4 4.5"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M6.4 13.8a5.8 5.8 0 1 0 5.6-7.4c-2.6 0-4.4 1.8-4.4 4 0 1.8 1.4 3.2 3.2 3.2 1.4 0 2.4-.9 2.4-2.1"/>
+    <path fill="currentColor" d="M4.2 5.4l3.5.6-1.9 3-1.6-3.6zM18.8 6.4l2.1-1.3-.6 2.4-1.5-1.1zm-1.4 12.6l2.3.7-1.9 1.5-.4-2.2z"/>
+  `,
+
+  // 毒液 (Venom -2金)：双毒牙与炼金毒液滴
+  venom: `
+    <path fill="currentColor" d="M5.2 3.2h4.2L7.3 10.4 5.2 3.2zm9.4 0h4.2l-2.1 7.2-2.1-7.2z"/>
+    <path fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" d="M12 9.4s-4.8 5-4.8 8a4.8 4.8 0 0 0 9.6 0c0-3-4.8-8-4.8-8z"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" d="M9.9 17.6a2.1 2.1 0 0 0 2.1 2.1"/>
   `
 };
 
@@ -481,7 +507,10 @@ export const ICON_ALIASES = {
   marine: 'sea',
   coral: 'reef',
   magic: 'wand',
-  wizarding: 'wand'
+  wizarding: 'wand',
+  mult: 'multiplier',
+  constrict: 'constriction',
+  poison: 'venom'
 };
 
 /**

@@ -19,6 +19,16 @@ export class ArkNovaAI {
     const player = this.engine.getActivePlayer();
     if (!player || !player.isAI) return;
 
+    // 0. 若正处于【双重行动 (×2)】连发状态，仅执行锁定行动；若无合法动作立即跳过防死循环
+    const chain = state.multiplierChain;
+    if (chain && chain.playerId === player.id) {
+      const done = this._executeMultiplierChainAction(player, chain.actionId);
+      if (!done && this.engine.skipMultiplierChain) {
+        this.engine.skipMultiplierChain();
+      }
+      return;
+    }
+
     // 1. 尝试协会支持保护项目 (最高战略优先级)
     if (this._tryAssociationProject(player)) return;
 
@@ -34,32 +44,107 @@ export class ArkNovaAI {
     // 5. 尝试打出强力赞助商卡
     if (this._tryPlaySponsor(player)) return;
 
-    // 6. 若缺钱 (< 10💰) 且赞助商在 3+ 槽位 -> 筹资推进休息
+    // 5.5 若行动卡带有【毒液】标记且手头有钱，适度优先使用该带毒液的行动卡解毒避免回合末 -2 金币
+    if (this._tryClearVenomAction(player)) return;
+
+    // 6. 若缺钱 (< 12💰) 且赞助商有效强度 >= 3 -> 筹资推进休息
     const spSlot = this.engine.getActionStrength(player, 'sponsors', 0);
     if (player.coins < 12 && spSlot >= 3) {
-      this.engine.executeSponsorsAction({ xBoost: 0, mode: 'break' });
-      return;
+      const res = this.engine.executeSponsorsAction({ xBoost: 0, mode: 'break' });
+      if (res && res.ok) return;
     }
 
-    // 7. 若手牌少 (< 3) 或卡牌在 3+ 槽位 -> 抽牌 / Snap
+    // 7. 若手牌少 (<= 2) 或卡牌有效强度 >= 3 -> 抽牌 / Snap
     const cardsSlot = this.engine.getActionStrength(player, 'cards', 0);
     if (player.hand.length <= 2 || cardsSlot >= 3) {
-      if (this._tryCardsAction(player)) return;
+      if (this._tryCardsAction(player, false)) return;
     }
 
-    // 8. 兜底建造凉亭/售货亭 或 赞助商筹资 或 拿X标记
-    if (player.coins >= 4 && this._tryBuildGeneric(player)) return;
+    // 8. 若仍带【毒液】且未被上述行动解除 -> 将带毒液的低槽位行动卡换取 X 标记顺带解毒
+    const tokens = this.engine.ensureActionTokens ? this.engine.ensureActionTokens(player) : (player.actionTokens || {});
+    const venomCard = player.actionOrder.find(aid => tokens[aid] && tokens[aid].venom);
+    if (venomCard && player.coins >= 2) {
+      const res = this.engine.executeGainXToken(venomCard);
+      if (res && res.ok) return;
+    }
+
+    // 9. 兜底建造凉亭/售货亭 或 赞助商筹资 或 抽牌 或 拿X标记
+    if (player.coins >= 4 && this._tryBuildGeneric(player, false)) return;
 
     if (spSlot >= 2) {
-      this.engine.executeSponsorsAction({ xBoost: 0, mode: 'break' });
-      return;
+      const res = this.engine.executeSponsorsAction({ xBoost: 0, mode: 'break' });
+      if (res && res.ok) return;
     }
 
-    if (this._tryCardsAction(player)) return;
+    if (this._tryCardsAction(player, false)) return;
 
-    // 最终安全兜底：将最高槽位卡移至1号位换取 X 标记
-    const fallbackAction = player.actionOrder[player.actionOrder.length - 1];
+    // 最终安全兜底：优先将带毒液/缠绕的卡移至1号位换取 X 标记，否则选最高槽位卡
+    const debuffedAction = player.actionOrder.find(aid => tokens[aid] && (tokens[aid].venom || tokens[aid].constriction));
+    const fallbackAction = debuffedAction || player.actionOrder[player.actionOrder.length - 1];
     this.engine.executeGainXToken(fallbackAction);
+  }
+
+  _executeMultiplierChainAction(player, actionId) {
+    if (actionId === 'association') {
+      if (this._tryAssociationProject(player)) return true;
+      if (this._tryAssociationGrowth(player)) return true;
+      if (this._tryAssociationRep2(player)) return true;
+      return false;
+    }
+    if (actionId === 'animals') {
+      return this._tryPlayAnimals(player);
+    }
+    if (actionId === 'build') {
+      if (this._tryBuildForHand(player)) return true;
+      return this._tryBuildGeneric(player, true);
+    }
+    if (actionId === 'sponsors') {
+      if (this._tryPlaySponsor(player)) return true;
+      if (this.engine.getActionStrength(player, 'sponsors', 0) >= 1) {
+        const res = this.engine.executeSponsorsAction({ xBoost: 0, mode: 'break' });
+        return Boolean(res && res.ok);
+      }
+      return false;
+    }
+    if (actionId === 'cards') {
+      return this._tryCardsAction(player, true);
+    }
+    return false;
+  }
+
+  _tryClearVenomAction(player) {
+    if (player.coins < 2) return false;
+    const tokens = this.engine.ensureActionTokens ? this.engine.ensureActionTokens(player) : (player.actionTokens || {});
+    const venomIds = player.actionOrder.filter(aid => tokens[aid] && tokens[aid].venom);
+    if (venomIds.length === 0) return false;
+
+    for (const aid of venomIds) {
+      const str = this.engine.getActionStrength(player, aid, 0);
+      if (str < 1) continue;
+      if (aid === 'sponsors') {
+        if (this._tryPlaySponsor(player)) return true;
+        const res = this.engine.executeSponsorsAction({ xBoost: 0, mode: 'break' });
+        if (res && res.ok) return true;
+      } else if (aid === 'cards') {
+        if (this._tryCardsAction(player, true)) return true;
+      } else if (aid === 'build') {
+        if (this._tryBuildGeneric(player, true)) return true;
+      } else if (aid === 'association') {
+        if (this._tryAssociationRep2(player)) return true;
+      }
+    }
+    return false;
+  }
+
+  _tryAssociationRep2(player) {
+    if (player.availableWorkers < 1) return false;
+    const needWorkers = player.assocTasksUsedThisBreak.includes('rep2') ? 2 : 1;
+    if (player.availableWorkers < needWorkers) return false;
+    const baseStr = this.engine.getActionStrength(player, 'association', 0);
+    if (baseStr < 2) return false;
+    if (!this.engine.isActionUpgraded(player, 'cards') && player.reputation >= 9) return false;
+    const res = this.engine.executeAssociationAction({ xBoost: 0, taskType: 'rep2' });
+    return Boolean(res && res.ok);
   }
 
   _tryAssociationProject(player) {
@@ -185,7 +270,8 @@ export class ArkNovaAI {
       }
     }
 
-    const boost = baseStr >= 2 ? 0 : 1;
+    const boost = Math.max(0, 2 - baseStr);
+    if (boost > player.xTokens) return false;
     const pick = candidates[0];
     const res = this.engine.executeAnimalsAction({
       xBoost: boost,
@@ -202,6 +288,7 @@ export class ArkNovaAI {
     const pack = this.engine.getPack();
     const baseStr = this.engine.getActionStrength(player, 'build', 0);
     const maxStr = Math.min(5, baseStr + player.xTokens);
+    if (maxStr < 1) return false;
     const hasExtension = this.engine.hasSponsorPassive(player, 'extension_charm');
 
     // 检查手牌中满足前置但唯独缺围栏的动物
@@ -259,9 +346,9 @@ export class ArkNovaAI {
     return false;
   }
 
-  _tryBuildGeneric(player) {
+  _tryBuildGeneric(player, allowStr1 = false) {
     const baseStr = this.engine.getActionStrength(player, 'build', 0);
-    if (baseStr < 2) return false;
+    if (baseStr < (allowStr1 ? 1 : 2)) return false;
 
     const kiosks = player.buildings.filter(b => b.type === 'kiosk').length;
     const targetType = kiosks < 2 && player.buildings.length >= 2 ? 'kiosk' : 'pavilion';
@@ -367,6 +454,7 @@ export class ArkNovaAI {
 
   _tryPlaySponsor(player) {
     const baseStr = this.engine.getActionStrength(player, 'sponsors', 0);
+    if (baseStr < 1) return false;
     const sponsors = player.hand.filter(c => c.type === 'sponsor');
     for (const sp of sponsors) {
       const check = this.engine.canPlaySponsor(player, sp, baseStr, null);
@@ -382,11 +470,13 @@ export class ArkNovaAI {
     return false;
   }
 
-  _tryCardsAction(player) {
+  _tryCardsAction(player, allowStr1 = false) {
     const baseStr = this.engine.getActionStrength(player, 'cards', 0);
-    if (baseStr < 2) return false;
+    if (baseStr < (allowStr1 ? 1 : 2)) return false;
+    const clampedStr = Math.min(5, baseStr);
     const upgraded = this.engine.isActionUpgraded(player, 'cards');
-    const table = upgraded ? CARDS_TABLE_L2[baseStr] : CARDS_TABLE_L1[baseStr];
+    const table = upgraded ? CARDS_TABLE_L2[clampedStr] : CARDS_TABLE_L1[clampedStr];
+    if (!table) return false;
 
     if (table.canSnap) {
       const reach = getReputationReach(player.reputation);

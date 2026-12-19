@@ -442,7 +442,7 @@ export const ANIMAL_CARDS = [
     continent: 'asia', category: 'primate', extraTags: [],
     prereqTags: ['science'], reqPartner: null, reqAnimLvl2: false,
     appeal: 7, conservation: 1, rep: 1,
-    ability: { id: 'clever', val: 1, title: '森林智者', desc: '选择你的任意 1 张行动卡滑移至 1 号槽位！' },
+    ability: { id: 'multiplier', action: 'build', title: '林冠筑巢 ×2', desc: '在你的【建造】行动卡上放置 1 枚【双重 ×2】标记：下次执行时以相同强度连续执行 2 次后再滑回 1 号位。' },
     photoUrl: './assets/cards/ani_432.jpg',
     palette: ['#b45309', '#7c2d12', '#fde68a']
   },
@@ -453,7 +453,7 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'primate', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 0, rep: 1,
-    ability: { id: 'clever', val: 1, title: '工具大师', desc: '选择你的任意 1 张行动卡滑移至 1 号槽位！' },
+    ability: { id: 'multiplier', action: 'cards', title: '灵智工具 ×2', desc: '在你的【卡牌】行动卡上放置 1 枚【双重 ×2】标记：下次执行时以相同强度连续执行 2 次后再滑回 1 号位。' },
     photoUrl: './assets/cards/ani_433.jpg',
     palette: ['#292524', '#78350f', '#f5f5f4']
   },
@@ -475,7 +475,7 @@ export const ANIMAL_CARDS = [
     continent: 'asia', category: 'primate', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 1, rep: 0,
-    ability: { id: 'perception', val: 3, title: '灵眸洞察 3', desc: '检视牌库顶 3 张牌，任选 1 张加入手牌！' },
+    ability: { id: 'multiplier', action: 'animals', title: '猴群协力 ×2', desc: '在你的【动物】行动卡上放置 1 枚【双重 ×2】标记：下次执行时以相同强度连续执行 2 次后再滑回 1 号位。' },
     photoUrl: './assets/cards/ani_435.jpg',
     palette: ['#ea580c', '#38bdf8', '#fef3c7']
   },
@@ -486,7 +486,7 @@ export const ANIMAL_CARDS = [
     continent: 'americas', category: 'primate', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 3, conservation: 0, rep: 0,
-    ability: { id: 'clever', val: 1, title: '机灵窜跃', desc: '选择你的任意 1 张行动卡滑移至 1 号槽位！' },
+    ability: { id: 'multiplier', action: 'sponsors', title: '机灵引荐 ×2', desc: '在你的【赞助商】行动卡上放置 1 枚【双重 ×2】标记：下次执行时以相同强度连续执行 2 次后再滑回 1 号位。' },
     photoUrl: './assets/cards/ani_436.jpg',
     palette: ['#ca8a04', '#3f6212', '#fef9c3']
   },
@@ -543,7 +543,7 @@ export const ANIMAL_CARDS = [
     continent: 'americas', category: 'bird', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 0,
-    ability: { id: 'clever', val: 1, title: '巧舌学语', desc: '选择你的任意 1 张行动卡滑移至 1 号槽位！' },
+    ability: { id: 'multiplier', action: 'association', title: '巧舌外交 ×2', desc: '在你的【协会】行动卡上放置 1 枚【双重 ×2】标记：下次执行时以相同强度连续执行 2 次后再滑回 1 号位。' },
     photoUrl: './assets/cards/ani_445.jpg',
     palette: ['#0284c7', '#eab308', '#16a34a']
   },
@@ -567,7 +567,7 @@ export const ANIMAL_CARDS = [
     continent: 'asia', category: 'reptile', extraTags: ['predator'],
     prereqTags: ['reptile'], reqPartner: null, reqAnimLvl2: false,
     appeal: 7, conservation: 1, rep: 0,
-    ability: { id: 'venom', val: 2, title: '远古毒液', desc: '获得 +5 💰，并在对手之间引发轰动额外获得 +1 📖 声望！' },
+    ability: { id: 'venom', val: 2, title: '远古毒液 2', desc: '对所有魅力 ≥ 5 且魅力领先于你的对手，在其最左侧 2 张行动卡上放置【毒液】标记（回合末未使用则损失 2 💰，使用或休息时清空；单人局补偿 +2 💰）。' },
     photoUrl: './assets/cards/ani_451.jpg',
     palette: ['#4d7c0f', '#44403c', '#d6d3d1']
   },
@@ -578,7 +578,7 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'reptile', extraTags: ['predator'],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 8, conservation: 0, rep: 0,
-    ability: { id: 'sunbathing', val: 3, title: '河滩日光浴 3', desc: '可卖出最多 3 张手牌，每张换取 +4 💰 金币！' },
+    ability: { id: 'constriction', title: '死亡翻滚', desc: '对所有魅力 ≥ 5 且在魅力轨或保护轨领先于你的对手，按其领先轨数（1~2）在最右侧高槽位行动卡上放置【缠绕】标记（强度 -2，休息清空；单人局补偿 +2 💰）。' },
     photoUrl: './assets/cards/ani_452.jpg',
     palette: ['#365314', '#0369a1', '#d9f99d']
   },
@@ -600,7 +600,7 @@ export const ANIMAL_CARDS = [
     continent: 'americas', category: 'reptile', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 0, rep: 0,
-    ability: { id: 'constriction', val: 1, title: '巨蟒缠绕', desc: '获得 +1 ✖️ 标记并推进咖啡杯 2 格！' },
+    ability: { id: 'constriction', title: '巨蟒缠绕', desc: '对所有魅力 ≥ 5 且在魅力轨或保护轨领先于你的对手，按其领先轨数（1~2）在最右侧高槽位行动卡上放置【缠绕】标记（强度 -2，休息清空；单人局补偿 +2 💰）。' },
     photoUrl: './assets/cards/ani_454.jpg',
     palette: ['#15803d', '#1c1917', '#bbf7d0']
   },
@@ -611,7 +611,7 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'reptile', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 3, conservation: 0, rep: 1,
-    ability: { id: 'sunbathing', val: 2, title: '幻彩日光浴 2', desc: '可卖出最多 2 张手牌，每张换取 +4 💰 金币！' },
+    ability: { id: 'constriction', title: '缠尾锁舌', desc: '对所有魅力 ≥ 5 且在魅力轨或保护轨领先于你的对手，按其领先轨数（1~2）在最右侧高槽位行动卡上放置【缠绕】标记（强度 -2，休息清空；单人局补偿 +2 💰）。' },
     photoUrl: './assets/cards/ani_455.jpg',
     palette: ['#10b981', '#ef4444', '#38bdf8']
   },
@@ -622,7 +622,7 @@ export const ANIMAL_CARDS = [
     continent: 'australia', category: 'reptile', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 0,
-    ability: { id: 'sprint', val: 2, title: '双足疾奔 2', desc: '从牌库抽 2 张牌，保留 1 张加入手牌。' },
+    ability: { id: 'venom', val: 1, title: '毒腺威慑 1', desc: '对所有魅力 ≥ 5 且魅力领先于你的对手，在其最左侧 1 张行动卡上放置【毒液】标记（回合末未使用则损失 2 💰，使用或休息时清空；单人局补偿 +2 💰）。' },
     photoUrl: './assets/cards/ani_456.jpg',
     palette: ['#b45309', '#57534e', '#fed7aa']
   },
@@ -703,7 +703,7 @@ export const ANIMAL_CARDS = [
     continent: 'europe', category: 'reptile', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 3, conservation: 0, rep: 0,
-    ability: { id: 'sunbathing', val: 2, title: '苔藓日光浴 2', desc: '可卖出最多 2 张手牌，每张换取 +4 💰 金币！' },
+    ability: { id: 'venom', val: 2, title: '腺体神经毒 2', desc: '对所有魅力 ≥ 5 且魅力领先于你的对手，在其最左侧 2 张行动卡上放置【毒液】标记（回合末未使用则损失 2 💰，使用或休息时清空；单人局补偿 +2 💰）。' },
     photoUrl: './assets/cards/ani_473.jpg',
     palette: ['#18181b', '#eab308', '#3f6212']
   },
@@ -736,7 +736,7 @@ export const ANIMAL_CARDS = [
     continent: 'australia', category: 'reptile', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 0,
-    ability: { id: 'sunbathing', val: 2, title: '砂岩晒背 2', desc: '可卖出最多 2 张手牌，每张换取 +4 💰 金币！' },
+    ability: { id: 'venom', val: 1, title: '蓝舌毒液 1', desc: '对所有魅力 ≥ 5 且魅力领先于你的对手，在其最左侧 1 张行动卡上放置【毒液】标记（回合末未使用则损失 2 💰，使用或休息时清空；单人局补偿 +2 💰）。' },
     photoUrl: './assets/cards/ani_476.jpg',
     palette: ['#b45309', '#2563eb', '#fef3c7']
   },
@@ -791,7 +791,7 @@ export const ANIMAL_CARDS = [
     continent: 'asia', category: 'primate', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 1, rep: 0,
-    ability: { id: 'sprint', val: 2, title: '红树滑跃 2', desc: '从牌库抽 2 张牌，保留 1 张加入手牌。' },
+    ability: { id: 'multiplier', action: 'choose', title: '红树奇谋 ×2', desc: '任选你的 1 张无标记行动卡放置 1 枚【双重 ×2】标记：下次执行时以相同强度连续执行 2 次后再滑回 1 号位。' },
     photoUrl: './assets/cards/ani_481.jpg',
     palette: ['#c2410c', '#0284c7', '#fef3c7']
   }
