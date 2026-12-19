@@ -2,8 +2,8 @@
 // 《方舟动物园》Ark Nova — 《万智牌》风格加粗分色双框写实卡牌渲染器 & 零 Emoji 转换器
 // ============================================================================
 
-import { CONTINENTS, CATEGORIES } from './data.js';
-import { svgIcon, tagIcon } from './icons.js';
+import { CONTINENTS, CATEGORIES } from './data.js?v=3.4.0';
+import { svgIcon, tagIcon } from './icons.js?v=3.4.0';
 
 const loadedPhotoCache = new Map();
 const photoListeners = new Set();
@@ -145,6 +145,9 @@ export function stripEmojisPlain(raw) {
 
 function resolveProjectIconKey(card, continentsMap = CONTINENTS, categoriesMap = CATEGORIES) {
   if (!card) return 'conservation';
+  if (card.checkMode === 'breeding_program' && card.tiers?.[0]?.tagReq) {
+    return card.tiers[0].tagReq;
+  }
   if (card.targetTag && (continentsMap[card.targetTag] || categoriesMap[card.targetTag])) {
     return card.targetTag;
   }
@@ -160,7 +163,7 @@ function resolveProjectIconKey(card, continentsMap = CONTINENTS, categoriesMap =
   return 'conservation';
 }
 
-const WIZ_ART_REV = 'v337';
+const WIZ_ART_REV = 'v340';
 const KEEP_4_FRAME_IDS = new Set(['wiz_601', 'wiz_607', 'wiz_608', 'wiz_615']);
 
 function appendWizArtRev(url) {
@@ -246,6 +249,7 @@ export function renderCardHTML(card, options = {}) {
       : `<span class="art-micro-pill size" title="所需空间 ${card.size} 格">${svgIcon('hex', '', isCompact ? 9 : 10)}${card.size}</span>`;
 
     const envMicro = [];
+    if (card.flock === true) envMicro.push(`<span class="art-micro-pill flock" title="群居动物：若园内已有食草动物入驻在尺寸≥本卡的标准围栏中，可0占地免费合住">${svgIcon('flock', '', isCompact ? 8 : 9)}群</span>`);
     if (card.seaSlots) envMicro.push(`<span class="art-micro-pill sea" title="可入驻水族馆（占 ${card.seaSlots} 海水舱）">${svgIcon('sea', '', isCompact ? 8 : 9)}${card.seaSlots}</span>`);
     if (card.reef) envMicro.push(`<span class="art-micro-pill reef" title="珊瑚礁共振生物">${svgIcon('reef', '', isCompact ? 8 : 9)}</span>`);
     if (card.wave) envMicro.push(`<span class="art-micro-pill wave" title="海浪标记：进入展示区自动冲刷淘汰1号位">${svgIcon('wave', '', isCompact ? 8 : 9)}</span>`);
@@ -390,15 +394,35 @@ export function renderCardHTML(card, options = {}) {
   // 3. 保护/保育项目卡 (翡翠森绿加粗双层边框；缩略模式下严格单行横排 3 档确保 100% 等高)
   // --------------------------------------------------------------------------
   const prjIconKey = resolveProjectIconKey(card, continentsMap, categoriesMap);
+  const isRelease = card.checkMode === 'release_animal';
+  const isBreeding = card.checkMode === 'breeding_program';
   const tiersHTML = isCompact
     ? `<span class="compact-tiers-strip">${svgIcon('conservation', 'ico-parch-emerald', 9)}${(card.tiers || []).map(t => {
         const taken = ((card.tierClaims && card.tierClaims[t.id]) || []).length > 0;
-        return `<span class="mini-tier-chip ${taken ? 'taken' : ''}">${t.need}▸${t.conservation}</span>`;
+        const reqLabel = isBreeding
+          ? `${(continentsMap[t.partnerReq] && continentsMap[t.partnerReq].short) || ''}${t.tagNeed || 2}`
+          : (t.need !== undefined ? t.need : (t.tagNeed || ''));
+        return `<span class="mini-tier-chip ${taken ? 'taken' : ''}">${reqLabel}▸${t.conservation}</span>`;
       }).join('')}</span>`
     : (card.tiers || []).map(t => {
         const taken = ((card.tierClaims && card.tierClaims[t.id]) || []).length > 0;
-        return `<span class="mini-tier-pill ${taken ? 'taken' : ''}">${t.need}${svgIcon('arrow_right', '', 7)}${svgIcon('conservation', 'ico-parch-emerald', 9)}${t.conservation}</span>`;
+        const reqLabel = isBreeding
+          ? `${(continentsMap[t.partnerReq] && continentsMap[t.partnerReq].short) || '合'}+${t.tagNeed || 2}`
+          : (t.need !== undefined ? t.need : (t.tagNeed || ''));
+        return `<span class="mini-tier-pill ${taken ? 'taken' : ''}">${reqLabel}${svgIcon('arrow_right', '', 7)}${svgIcon('conservation', 'ico-parch-emerald', 9)}${t.conservation}</span>`;
       }).join('');
+
+  const prjMicroCls = isRelease ? 'is-release' : (isBreeding ? 'is-breeding' : '');
+  const prjMicroTxt = isRelease
+    ? (isCompact ? '放归' : '野化放归')
+    : isBreeding
+      ? (isCompact ? '繁育' : '合作繁育')
+      : '计划';
+  const prjTypeTxt = isRelease
+    ? (isCompact ? '野化放归' : (isWizarding ? '奇兽放归计划' : '野化放归计划'))
+    : isBreeding
+      ? (isCompact ? '合作繁育' : (isWizarding ? '跨院合作繁育协定' : '跨洲合作繁育计划'))
+      : (isWizarding ? (isCompact ? '保育计划' : '魔法保育计划') : (isCompact ? '保护计划' : '国际保护计划'));
 
   return `
     <div class="ark-card ark-card-project ${selClass} ${playClass} ${compactClass}" data-card-id="${card.id}">
@@ -413,13 +437,13 @@ export function renderCardHTML(card, options = {}) {
         <div class="mtg-art-frame">
           <img src="${imgSrc}" alt="${card.name}" class="card-hero-img" loading="eager" onerror="${imgOnError}" />
           <div class="art-micro-bar">
-            <span class="art-micro-pill project-tag ${card.checkMode === 'release_animal' ? 'is-release' : ''}">${svgIcon('conservation', '', isCompact ? 8 : 9)}${card.checkMode === 'release_animal' ? (isCompact ? '放归' : '野化放归') : '计划'}</span>
+            <span class="art-micro-pill project-tag ${prjMicroCls}">${svgIcon('conservation', '', isCompact ? 8 : 9)}${prjMicroTxt}</span>
           </div>
           ${slotBadgeHTML}
         </div>
 
         <div class="mtg-type-bar project-type">
-          <span class="mtg-type-text">${card.checkMode === 'release_animal' ? (isCompact ? '野化放归' : (isWizarding ? '奇兽放归计划' : '野化放归计划')) : (isWizarding ? (isCompact ? '保育计划' : '魔法保育计划') : (isCompact ? '保护计划' : '国际保护计划'))}</span>
+          <span class="mtg-type-text">${prjTypeTxt}</span>
           <span class="mtg-tags-group">
             <span class="mtg-tag-pip" style="background:#0d5c3b">${svgIcon(prjIconKey, '', tagIcoSize)}</span>
           </span>

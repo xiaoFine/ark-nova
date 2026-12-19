@@ -8,15 +8,15 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.3.9';
-import { ArkNovaEngine } from './engine.js?v=3.3.9';
-import { ArkNovaAI } from './ai.js?v=3.3.9';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.3.9';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.3.9';
+} from './data.js?v=3.4.0';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.0';
+import { ArkNovaEngine } from './engine.js?v=3.4.0';
+import { ArkNovaAI } from './ai.js?v=3.4.0';
+import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.4.0';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.0';
 import { SoundManager } from './audio.js';
-import { svgIcon, tagIcon } from './icons.js?v=3.3.9';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.3.9';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.0';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.0';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -1954,7 +1954,7 @@ class ArkNovaApp {
 
       if (this.activeAction && !activePlayer.isAI) {
         if (this.activeAction.id === 'cards' && this.activeAction.mode === 'snap') {
-          playable = inReach;
+          playable = true;
           selected = this.activeAction.snapIndex === idx;
         } else if (this.activeAction.id === 'animals' && this.engine.isActionUpgraded(activePlayer, 'animals')) {
           const chk = this.engine.canPlayAnimal(activePlayer, card, idx);
@@ -1968,13 +1968,20 @@ class ArkNovaApp {
         }
       }
 
+      const markOwnerId = state.markedDisplayCards && state.markedDisplayCards[card.id];
+      const markOwner = markOwnerId ? this.engine.getPlayer(markOwnerId) : null;
+      const markBadgeHTML = markOwnerId
+        ? `<span class="river-mark-badge" title="已被 ${markOwner ? markOwner.name : '园长'} 标记追踪：淘汰入其手牌 / 被拿走获 +2 金币"><span class="mark-owner-dot" style="background:${(markOwner && markOwner.color) || '#38bdf8'}"></span>${svgIcon('mark', '', 10)} 追踪</span>`
+        : '';
+
       return `
-        <div class="river-slot folder-pocket ${inReach ? 'in-reach' : 'out-of-reach'}" data-slot-idx="${idx}">
+        <div class="river-slot folder-pocket ${inReach ? 'in-reach' : 'out-of-reach'} ${markOwnerId ? 'is-marked' : ''}" data-slot-idx="${idx}">
           <div class="pocket-tab">
             <span class="pocket-num">#${slotNum}</span>
             ${inReach ? '' : `<span class="pocket-lock">${svgIcon('lock', '', 8)}</span>`}
           </div>
           <div class="pocket-sleeve">
+            ${markBadgeHTML}
             ${renderCardHTML(card, {
               pack,
               compact: !this.riverFullMode,
@@ -2066,10 +2073,17 @@ class ArkNovaApp {
     const player = this.engine.getActivePlayer();
     if (player.isAI || state.pendingQueue.length > 0 || this._summaryBlockingTurn) return;
 
-    // 双重行动 (×2) 连发锁定期间仅允许操作被锁定的行动卡
+    // 双重行动 (×2) / 催眠 / 果敢额外行动连动锁定期间仅允许操作被允许的行动卡
     const chain = state.multiplierChain;
     if (chain && chain.playerId === player.id && chain.actionId !== actionId) {
       return;
+    }
+    const bChain = state.bonusActionChain;
+    if (bChain && bChain.playerId === player.id) {
+      if (bChain.kind === 'hypnosis' && bChain.actionId !== actionId) return;
+      if (bChain.kind === 'extra_action' && Array.isArray(bChain.allowedActions) && bChain.allowedActions.length && !bChain.allowedActions.includes(actionId)) {
+        return;
+      }
     }
 
     if (this.activeAction && this.activeAction.id === actionId) {
@@ -2422,10 +2436,15 @@ class ArkNovaApp {
     const tok = (player.actionTokens && player.actionTokens[act.id]) || {};
     const chain = state.multiplierChain;
     const inChain = Boolean(chain && chain.playerId === player.id && chain.actionId === act.id);
+    const bChain = state.bonusActionChain;
+    const inHypnosis = Boolean(bChain && bChain.playerId === player.id && bChain.kind === 'hypnosis' && bChain.actionId === act.id);
+    const inExtra = Boolean(bChain && bChain.playerId === player.id && bChain.kind === 'extra_action');
     const lowStrBlocked = totalStr < 1;
 
     const statusTagsHTML = [
       inChain ? `<span class="drawer-token-chip is-mult">${svgIcon('multiplier', '', 11)} 双重第 2 次 (锁强 ${chain.lockedStrength})</span>` : '',
+      inHypnosis ? `<span class="drawer-token-chip is-hypnosis">${svgIcon('hypnosis', '', 11)} 催眠借用 (基础 ${bChain.lockedStrength})</span>` : '',
+      inExtra ? `<span class="drawer-token-chip is-extra">${svgIcon('bolt', '', 11)} 果敢额外行动</span>` : '',
       !inChain && tok.multiplier ? `<span class="drawer-token-chip is-mult">${svgIcon('multiplier', '', 11)} 双重 ×2</span>` : '',
       tok.constriction ? `<span class="drawer-token-chip is-constrict">${svgIcon('constriction', '', 11)} 缠绕 -2</span>` : '',
       tok.venom ? `<span class="drawer-token-chip is-venom">${svgIcon('venom', '', 11)} 毒液</span>` : ''
@@ -2449,6 +2468,10 @@ class ArkNovaApp {
           ${inChain ? `
             <button id="btn-drawer-skip-chain" class="brass-btn" title="放弃双重行动第 2 次执行，立即滑回 1 号位并结束回合">
               ${svgIcon('multiplier', 'ico-gold', 13)} 跳过第 2 次并结束回合
+            </button>
+          ` : (inHypnosis || inExtra) ? `
+            <button id="btn-drawer-skip-bonus" class="brass-btn" title="${inHypnosis ? '放弃本次催眠借用行动' : '放弃本次果敢额外行动'}">
+              ${svgIcon(inHypnosis ? 'hypnosis' : 'bolt', inHypnosis ? 'ico-violet' : 'ico-emerald', 13)} ${inHypnosis ? '跳过催眠行动' : '跳过额外行动'}
             </button>
           ` : (act.builtCountThisTurn === 0 ? `
             <button id="btn-take-xtoken" class="brass-btn" title="不执行卡牌效果，直接将此卡移至 1 号槽位并获得 +1 X 增强标记（同时解除缠绕/毒液）">
@@ -2491,7 +2514,7 @@ class ArkNovaApp {
           ${!lowStrBlocked && tbl.canSnap ? `
             <button id="btn-toggle-snap" class="brass-btn ${act.mode === 'snap' ? 'active' : ''}">
               ${svgIcon('river', 'ico-gold', 14)}
-              <span>直接拿取(Snap)展示区声望范围内 1 张牌${act.mode === 'snap' ? '（点击顶部绿框展示卡）' : ''}</span>
+              <span>直接拿取(Snap)展示区任意 1 张牌（无视声望）${act.mode === 'snap' ? '（点击顶部绿框展示卡）' : ''}</span>
             </button>
           ` : (!lowStrBlocked ? `<span style="font-size:11.5px;color:var(--text-muted)">（强度达到 ${upgraded ? 3 : 5} 时解锁直接拿取展示区卡牌）</span>` : '')}
         </div>
@@ -2658,6 +2681,18 @@ class ArkNovaApp {
           this.mapRenderer.setBuildPreview(null);
           this.mapRenderer.setSelectableEnclosures([]);
           this.engine.skipMultiplierChain();
+        }
+      });
+    }
+
+    const btnDrawerSkipBonus = document.getElementById('btn-drawer-skip-bonus');
+    if (btnDrawerSkipBonus) {
+      btnDrawerSkipBonus.addEventListener('click', () => {
+        if (this.engine.skipBonusActionChain) {
+          this.activeAction = null;
+          this.mapRenderer.setBuildPreview(null);
+          this.mapRenderer.setSelectableEnclosures([]);
+          this.engine.skipBonusActionChain();
         }
       });
     }
@@ -2991,12 +3026,14 @@ class ArkNovaApp {
       const myMetric = this.engine.evaluateProjectMetric(player, prj);
       const availTiers = this.engine.getAvailableProjectTiers(player, prj);
       const availIds = new Set(availTiers.map(t => t.id));
-      const primaryTag = prj.targetTag || (Array.isArray(prj.targetTags) ? prj.targetTags[0] : null);
+      const isReleasePrj = prj.checkMode === 'release_animal';
+      const isBreedingPrj = prj.checkMode === 'breeding_program';
+      const primaryTag = (isBreedingPrj && prj.tiers?.[0]?.tagReq)
+        || prj.targetTag
+        || (Array.isArray(prj.targetTags) ? prj.targetTags[0] : null);
       const prjKey = (primaryTag && (pack.continents[primaryTag] || pack.categories[primaryTag]))
         ? primaryTag
         : 'conservation';
-
-      const isReleasePrj = prj.checkMode === 'release_animal';
       let stagedReleasePickerHTML = '';
       if (
         isReleasePrj &&
@@ -3066,13 +3103,14 @@ class ArkNovaApp {
       }).join('');
 
       return `
-        <div class="project-board-card ${prj._fromHand ? 'is-hand-proj' : ''} ${isReleasePrj ? 'is-release-proj' : ''}">
+        <div class="project-board-card ${prj._fromHand ? 'is-hand-proj' : ''} ${isReleasePrj ? 'is-release-proj' : ''} ${isBreedingPrj ? 'is-breeding-proj' : ''}">
           <div class="project-plaque-head">
             <strong class="title-with-ico project-plaque-title">${svgIcon(prjKey, 'ico-emerald', 14)} ${prj.name}</strong>
             <div class="project-plaque-badges">
               ${isReleasePrj ? `<span class="proj-release-badge">野化放归</span>` : ''}
+              ${isBreedingPrj ? `<span class="proj-breeding-badge">合作繁育</span>` : ''}
               <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}" title="${prj._fromHand ? `从手牌打出后置入公共区 1 号槽（满 ${maxPubSlots} 槽时最右侧旧项目移回游戏盒）` : `公共保护项目区第 ${prj._slotIdx}/${maxPubSlots} 槽`}">${prj._fromHand ? '手牌 · 打出入1号槽' : `公共 #${prj._slotIdx}/${maxPubSlots}`}</span>
-              <span class="proj-metric-tag ${availIds.size > 0 ? 'is-ready' : ''}">${isReleasePrj ? `可放归 ${myMetric} 只` : `当前 ${myMetric}`}</span>
+              <span class="proj-metric-tag ${availIds.size > 0 ? 'is-ready' : ''}">${isReleasePrj ? `可放归 ${myMetric} 只` : isBreedingPrj ? `已结盟 ${player.partners.length} 园` : `当前 ${myMetric}`}</span>
             </div>
           </div>
           <p class="project-plaque-desc">${formatGameText(prj.desc, 'dark', 11)}</p>
@@ -3465,10 +3503,13 @@ class ArkNovaApp {
             </div>
           `;
         }).join('');
+        const multiFinalLabel = state.finalCardDiscardTriggered
+          ? '终局计分卡（坚韧双目标 · 终局全部结算）'
+          : '终局计分卡（2 选 1 · 任一玩家达 10 保护点时舍弃 1 张）';
         finalBox.innerHTML = `
-          <div class="final-dual-banner">
+          <div class="final-dual-banner ${state.finalCardDiscardTriggered ? 'is-resistance-dual' : ''}">
             ${svgIcon('trophy', 'ico-gold', 12)}
-            <span>终局计分卡（2 选 1 · 任一玩家达 10 保护点时舍弃 1 张）</span>
+            <span>${multiFinalLabel}</span>
           </div>
           <div class="final-dual-list">${cardsRows}</div>
         `;
@@ -3514,10 +3555,13 @@ class ArkNovaApp {
     const pack = this.engine.getPack();
     const chain = state.multiplierChain;
     const isMyChain = Boolean(chain && chain.playerId === dockPlayer.id && !activePlayer.isAI);
+    const bChain = state.bonusActionChain;
+    const isMyBonusChain = Boolean(!isMyChain && bChain && bChain.playerId === dockPlayer.id && !activePlayer.isAI);
 
-    // 双重行动 (×2) 连发顶部引导条
+    // 双重行动 (×2) / 催眠借用 / 果敢额外行动顶部引导条
     const chainBanner = document.getElementById('mult-chain-banner');
     if (chainBanner) {
+      chainBanner.classList.remove('is-hypnosis-chain', 'is-extra-chain');
       if (isMyChain) {
         const cDef = pack.actionDefs[chain.actionId] || { name: chain.actionId };
         chainBanner.innerHTML = `
@@ -3539,6 +3583,49 @@ class ArkNovaApp {
             }
           });
         }
+      } else if (isMyBonusChain && bChain.kind === 'hypnosis') {
+        const cDef = pack.actionDefs[bChain.actionId] || { name: bChain.actionId };
+        chainBanner.classList.add('is-hypnosis-chain');
+        chainBanner.innerHTML = `
+          <span class="mult-chain-text">
+            ${svgIcon('hypnosis', 'ico-violet', 14)}
+            <span>催眠生效中：请以基础强度 <strong>${bChain.lockedStrength}</strong> 免费借用执行【${cDef.name}】（完成后将该对手行动卡滑回 1 号位）</span>
+          </span>
+          <button type="button" id="btn-skip-bonus-chain" class="brass-btn mult-skip-btn">跳过催眠行动</button>
+        `;
+        chainBanner.classList.remove('hidden');
+        const skipBonusBtn = document.getElementById('btn-skip-bonus-chain');
+        if (skipBonusBtn) {
+          skipBonusBtn.addEventListener('click', () => {
+            if (this.engine.skipBonusActionChain) {
+              this.activeAction = null;
+              this.mapRenderer.setBuildPreview(null);
+              this.mapRenderer.setSelectableEnclosures([]);
+              this.engine.skipBonusActionChain();
+            }
+          });
+        }
+      } else if (isMyBonusChain && bChain.kind === 'extra_action') {
+        chainBanner.classList.add('is-extra-chain');
+        chainBanner.innerHTML = `
+          <span class="mult-chain-text">
+            ${svgIcon('bolt', 'ico-emerald', 14)}
+            <span>果敢额外行动：请选择执行 <strong>1 次</strong>免费额外行动</span>
+          </span>
+          <button type="button" id="btn-skip-bonus-chain" class="brass-btn mult-skip-btn">跳过额外行动</button>
+        `;
+        chainBanner.classList.remove('hidden');
+        const skipBonusBtn = document.getElementById('btn-skip-bonus-chain');
+        if (skipBonusBtn) {
+          skipBonusBtn.addEventListener('click', () => {
+            if (this.engine.skipBonusActionChain) {
+              this.activeAction = null;
+              this.mapRenderer.setBuildPreview(null);
+              this.mapRenderer.setSelectableEnclosures([]);
+              this.engine.skipBonusActionChain();
+            }
+          });
+        }
       } else {
         chainBanner.classList.add('hidden');
         chainBanner.innerHTML = '';
@@ -3553,7 +3640,13 @@ class ArkNovaApp {
       const tok = (dockPlayer.actionTokens && dockPlayer.actionTokens[actId]) || {};
       const effStr = this.engine.getActionStrength(dockPlayer, actId, 0);
       const isChainLockedThis = isMyChain && chain.actionId === actId;
-      const isChainDisabled = isMyChain && chain.actionId !== actId;
+      const isHypnosisThis = isMyBonusChain && bChain.kind === 'hypnosis' && bChain.actionId === actId;
+      const extraAllowed = isMyBonusChain && bChain.kind === 'extra_action'
+        ? (!Array.isArray(bChain.allowedActions) || bChain.allowedActions.length === 0 || bChain.allowedActions.includes(actId))
+        : false;
+      const isChainDisabled = (isMyChain && chain.actionId !== actId)
+        || (isMyBonusChain && bChain.kind === 'hypnosis' && bChain.actionId !== actId)
+        || (isMyBonusChain && bChain.kind === 'extra_action' && !extraAllowed);
       const isSelected = this.activeAction && this.activeAction.id === actId && !activePlayer.isAI;
       const shortHint = this._getShortActionSlotPreview(actId, effStr, upg);
 
@@ -3562,8 +3655,11 @@ class ArkNovaApp {
         `<span class="pwr-pip ${n <= litPips ? 'lit' : ''}"></span>`
       ).join('');
 
-      // 立体桌游 Buff / Debuff 标记徽章 (双重 ×2 / 缠绕 -2 / 毒液)
+      // 立体桌游 Buff / Debuff 标记徽章 (双重 ×2 / 缠绕 -2 / 毒液 / 催眠借用)
       const tokenBadges = [];
+      if (isHypnosisThis) {
+        tokenBadges.push(`<span class="act-token-badge is-hypnosis" title="催眠借用：以基础强度 ${bChain.lockedStrength} 免费借用执行该行动">${svgIcon('hypnosis', '', 11)} 催眠</span>`);
+      }
       if (tok.multiplier || isChainLockedThis) {
         tokenBadges.push(`<span class="act-token-badge is-mult" title="双重行动 (×2)：下次执行该行动时以相同强度连续执行 2 次后再滑回 1 号位">${svgIcon('multiplier', '', 11)} ×2</span>`);
       }
@@ -3574,12 +3670,12 @@ class ArkNovaApp {
         tokenBadges.push(`<span class="act-token-badge is-venom" title="本回合若未使用带毒液的行动卡将在回合末损失 2 金币；休息时清空">${svgIcon('venom', '', 11)} 毒</span>`);
       }
 
-      const cornerText = tok.constriction
+      const cornerText = (!isHypnosisThis && tok.constriction)
         ? (effStr <= 0 ? `≤0` : `${effStr}<small class="corner-sub">(-2)</small>`)
         : `${effStr}`;
-      const cornerCls = tok.constriction
+      const cornerCls = (!isHypnosisThis && tok.constriction)
         ? (effStr <= 0 ? 'is-constricted-zero' : 'is-constricted')
-        : (isChainLockedThis ? 'is-chain-locked' : '');
+        : ((isChainLockedThis || isHypnosisThis) ? 'is-chain-locked' : '');
 
       const tileClasses = [
         'action-card-tile',
@@ -3590,6 +3686,8 @@ class ArkNovaApp {
         tok.constriction ? 'has-constrict-token' : '',
         tok.venom ? 'has-venom-token' : '',
         isChainLockedThis ? 'is-chain-active' : '',
+        isHypnosisThis ? 'is-chain-active is-hypnosis-active' : '',
+        extraAllowed ? 'is-extra-active' : '',
         isChainDisabled ? 'is-chain-disabled' : ''
       ].filter(Boolean).join(' ');
 
@@ -3891,13 +3989,10 @@ class ArkNovaApp {
 
     if (!player.isAI && this.activeAction) {
       if (this.activeAction.id === 'cards' && this.activeAction.mode === 'snap') {
-        const reach = getReputationReach(player.reputation);
-        if (slotIndex + 1 <= reach) {
-          const boost = this.activeAction.xBoost;
-          this.activeAction = null;
-          this.engine.executeCardsAction({ xBoost: boost, mode: 'snap', snapIndex: slotIndex });
-          return;
-        }
+        const boost = this.activeAction.xBoost;
+        this.activeAction = null;
+        this.engine.executeCardsAction({ xBoost: boost, mode: 'snap', snapIndex: slotIndex });
+        return;
       }
       if (this.activeAction.id === 'animals' && card.type === 'animal' && this.engine.isActionUpgraded(player, 'animals')) {
         this._toggleAnimalForPlay(player, card, slotIndex);
@@ -3933,7 +4028,15 @@ class ArkNovaApp {
         : player.hand.find(c => c.id === p.cardId);
       if (!pCard) continue;
       if (bld.type.startsWith('enc_')) {
-        simUsedSingleIds.add(bld.id);
+        const isFlockCohab = Boolean(
+          pCard.flock &&
+          pCard.category === 'herbivore' &&
+          bld.occupants.length > 0 &&
+          bld.occupants.some(o => o.category === 'herbivore')
+        );
+        if (!isFlockCohab) {
+          simUsedSingleIds.add(bld.id);
+        }
       } else if (bld.type === 'petting_zoo') {
         simMultiUsed.set(bld.id, (simMultiUsed.get(bld.id) || 0) + 1);
       } else if (bld.type === 'aviary') {
@@ -3947,6 +4050,9 @@ class ArkNovaApp {
 
     return chk.enclosures.filter(e => {
       if (e.type.startsWith('enc_')) {
+        if (card.flock && card.category === 'herbivore' && e.occupants.length > 0 && e.occupants.some(o => o.category === 'herbivore')) {
+          return true;
+        }
         return e.occupants.length === 0 && !simUsedSingleIds.has(e.id);
       }
       if (e.type === 'petting_zoo') {
@@ -4428,6 +4534,8 @@ class ArkNovaApp {
       document.getElementById('btn-clv-skip').addEventListener('click', () => {
         this.engine.resolvePendingDecision(item.id, { actionId: null });
       });
+    }
+
     // 类型F：终局计分卡 2 选 1 自主舍弃（首次 10 保护点里程碑或终局前兜底）
     else if (item.type === 'discard_final_card') {
       const opts = Array.isArray(item.options) ? item.options : [];
@@ -4533,6 +4641,161 @@ class ArkNovaApp {
         const picked = [...this.decisionSelection][0];
         if (picked) {
           this.engine.resolvePendingDecision(item.id, { optionId: picked });
+        }
+      });
+    }
+
+    // 类型H：通用选牌池弹窗 (snapping / scavenging / assertion / shark_attack / mark / digging 弃手牌等)
+    else if (item.type === 'pick_pool_cards') {
+      const cards = Array.isArray(item.candidates) ? item.candidates : [];
+      const exactNeed = Math.min(Math.max(1, item.pickCount || 1), cards.length);
+      const validIds = new Set(cards.map(c => c.id));
+      for (const id of [...this.decisionSelection]) {
+        if (!validIds.has(id)) this.decisionSelection.delete(id);
+      }
+
+      const activeTurnPlayer = this.engine.getActivePlayer();
+      const isOffTurnActor = Boolean(activeTurnPlayer && activeTurnPlayer.id !== player.id);
+      const actorBannerHTML = isOffTurnActor
+        ? `<div class="decision-actor-banner">${this._renderAvatar(player.avatar, player.color, 'pill', player.name)}<span>【${player.name} 请抉择】</span></div>`
+        : '';
+      const subHTML = item.subtitle
+        ? `<p class="decision-subtitle">${formatGameText(item.subtitle, 'dark', 12)}</p>`
+        : '';
+
+      if (cards.length === 0) {
+        body.innerHTML = `${actorBannerHTML}${subHTML}<p style="font-size:12.5px;color:var(--text-cream);">当前没有可选卡牌，点击下方按钮即可继续。</p>`;
+      } else {
+        const pack = this.engine.getPack();
+        body.innerHTML = `
+          ${actorBannerHTML}
+          ${subHTML}
+          <div class="decision-cards-grid">
+            ${cards.map(c => renderCardHTML(c, {
+              pack,
+              selected: this.decisionSelection.has(c.id),
+              discountedCost: c.type === 'animal' ? this.engine.getAnimalCost(player, c, null) : c.cost
+            })).join('')}
+          </div>
+        `;
+
+        body.querySelectorAll('.ark-card').forEach(el => {
+          el.addEventListener('click', () => {
+            const cid = el.dataset.cardId;
+            if (this.decisionSelection.has(cid)) {
+              this.decisionSelection.delete(cid);
+            } else {
+              if (exactNeed === 1) this.decisionSelection.clear();
+              if (this.decisionSelection.size < exactNeed) {
+                this.decisionSelection.add(cid);
+              }
+            }
+            this._renderDecisionModal(this.engine.state);
+          });
+          if (exactNeed === 1) {
+            el.addEventListener('dblclick', () => {
+              const cid = el.dataset.cardId;
+              this.engine.resolvePendingDecision(item.id, { selectedCardIds: [cid], skipped: false });
+            });
+          }
+        });
+      }
+
+      const canSubmit = cards.length === 0 || this.decisionSelection.size === exactNeed;
+      const ctaText = item.ctaLabel || '确认选择';
+      const skipText = item.skipLabel || '跳过';
+      footer.innerHTML = `
+        ${item.allowSkip ? `<button id="btn-dec-pool-skip" type="button" class="brass-btn">${skipText}</button>` : ''}
+        <button id="btn-dec-pool-ok" type="button" class="brass-btn gold-cta" ${canSubmit ? '' : 'disabled'}>
+          ${svgIcon('check', 'ico-ivory', 14)} <span>${cards.length === 0 ? '确认并继续' : `${ctaText} (${this.decisionSelection.size}/${exactNeed})`}</span>
+        </button>
+      `;
+
+      const skipBtn = document.getElementById('btn-dec-pool-skip');
+      if (skipBtn) {
+        skipBtn.addEventListener('click', () => {
+          this.engine.resolvePendingDecision(item.id, { selectedCardIds: [], skipped: true });
+        });
+      }
+      document.getElementById('btn-dec-pool-ok').addEventListener('click', () => {
+        this.engine.resolvePendingDecision(item.id, { selectedCardIds: [...this.decisionSelection], skipped: false });
+      });
+    }
+
+    // 类型I：通用选项弹窗 (pilfer_target / pilfer_victim_choice / hypnosis_pick / resistance_pick / digging_step / posturing_pick / boost_pick / symbiosis_pick 等)
+    else if (item.type === 'generic_option_pick') {
+      const opts = Array.isArray(item.options) ? item.options : [];
+      const validIds = new Set(opts.map(o => o.id));
+      for (const id of [...this.decisionSelection]) {
+        if (!validIds.has(id)) this.decisionSelection.delete(id);
+      }
+      const curSel = [...this.decisionSelection][0] || null;
+
+      const activeTurnPlayer = this.engine.getActivePlayer();
+      const isOffTurnActor = Boolean(activeTurnPlayer && activeTurnPlayer.id !== player.id);
+      const actorBannerHTML = isOffTurnActor
+        ? `<div class="decision-actor-banner">${this._renderAvatar(player.avatar, player.color, 'pill', player.name)}<span>【${player.name} 请抉择】</span></div>`
+        : '';
+      const subHTML = item.subtitle
+        ? `<p class="decision-subtitle">${formatGameText(item.subtitle, 'dark', 12)}</p>`
+        : '';
+
+      if (opts.length === 0) {
+        body.innerHTML = `${actorBannerHTML}${subHTML}<p style="font-size:12.5px;color:var(--text-cream);">当前无可选项目，点击下方按钮继续。</p>`;
+      } else {
+        body.innerHTML = `
+          ${actorBannerHTML}
+          ${subHTML}
+          <div class="decision-choice-list">
+            ${opts.map(opt => {
+              const isSel = curSel === opt.id;
+              const icoKey = (opt.icon && (ICONS[opt.icon] || ICON_ALIASES[opt.icon])) ? opt.icon : 'bolt';
+              return `
+                <button type="button" class="assoc-token-btn btn-generic-opt ${isSel ? 'is-selected' : ''}" data-opt-id="${opt.id}">
+                  <div class="title-with-ico generic-opt-head">
+                    ${svgIcon(icoKey, 'ico-gold', 15)} <strong>${formatGameText(opt.name || opt.id, 'dark', 12)}</strong>
+                  </div>
+                  ${opt.desc ? `<small class="generic-opt-desc">${formatGameText(opt.desc, 'dark', 11)}</small>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+
+        body.querySelectorAll('.btn-generic-opt').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const oid = btn.dataset.optId;
+            if (curSel === oid) {
+              this.engine.resolvePendingDecision(item.id, { optionId: oid, skipped: false });
+              return;
+            }
+            this.decisionSelection.clear();
+            this.decisionSelection.add(oid);
+            this._renderDecisionModal(this.engine.state);
+          });
+        });
+      }
+
+      const canSubmit = opts.length === 0 || Boolean(curSel);
+      const ctaText = item.ctaLabel || '确认选择';
+      const skipText = item.skipLabel || '跳过';
+      footer.innerHTML = `
+        ${item.allowSkip ? `<button id="btn-dec-gen-skip" type="button" class="brass-btn">${skipText}</button>` : ''}
+        <button id="btn-dec-gen-ok" type="button" class="brass-btn gold-cta" ${canSubmit ? '' : 'disabled'}>
+          ${svgIcon('check', 'ico-ivory', 14)} <span>${opts.length === 0 ? '确认并继续' : ctaText}</span>
+        </button>
+      `;
+
+      const skipBtn = document.getElementById('btn-dec-gen-skip');
+      if (skipBtn) {
+        skipBtn.addEventListener('click', () => {
+          this.engine.resolvePendingDecision(item.id, { optionId: null, skipped: true });
+        });
+      }
+      document.getElementById('btn-dec-gen-ok').addEventListener('click', () => {
+        const picked = [...this.decisionSelection][0] || null;
+        if (picked || opts.length === 0) {
+          this.engine.resolvePendingDecision(item.id, { optionId: picked, skipped: false });
         }
       });
     } else {

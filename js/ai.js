@@ -29,6 +29,29 @@ export class ArkNovaAI {
       return;
     }
 
+    // 0.5 若正处于【催眠借用行动 / 果敢额外行动】(bonusActionChain)，优先执行，无法执行立即跳过绝不死锁
+    const bChain = state.bonusActionChain;
+    if (bChain && bChain.playerId === player.id) {
+      let done = false;
+      if (bChain.kind === 'hypnosis' && bChain.actionId) {
+        done = this._executeMultiplierChainAction(player, bChain.actionId);
+      } else if (bChain.kind === 'extra_action') {
+        const allowed = Array.isArray(bChain.allowedActions) && bChain.allowedActions.length
+          ? bChain.allowedActions
+          : ['association', 'animals', 'build', 'sponsors', 'cards'];
+        for (const aid of ['association', 'animals', 'build', 'sponsors', 'cards']) {
+          if (allowed.includes(aid) && this._executeMultiplierChainAction(player, aid)) {
+            done = true;
+            break;
+          }
+        }
+      }
+      if (!done && this.engine.skipBonusActionChain) {
+        this.engine.skipBonusActionChain();
+      }
+      return;
+    }
+
     // 1. 尝试协会支持保护项目 (最高战略优先级)
     if (this._tryAssociationProject(player)) return;
 
@@ -173,7 +196,8 @@ export class ArkNovaAI {
             bestPick = { fromHand, project: prj, card: cardRef, tier, releaseAnimalId: ani.id, score: netVal };
           }
         } else {
-          const netVal = tier.conservation * 3 + (tier.rep || 0);
+          const breedingBonus = prj.checkMode === 'breeding_program' ? 1.0 : 0;
+          const netVal = tier.conservation * 3 + (tier.rep || 0) + breedingBonus;
           if (!bestPick || netVal > bestPick.score) {
             bestPick = { fromHand, project: prj, card: cardRef, tier, releaseAnimalId: null, score: netVal };
           }
@@ -223,7 +247,8 @@ export class ArkNovaAI {
       if (c.type !== 'animal') continue;
       const check = this.engine.canPlayAnimal(player, c, null);
       if (check.ok) {
-        const value = (c.appeal || 0) + (c.conservation || 0) * 3.5 + (c.rep || 0) * 1.5;
+        const flockFree = c.flock && check.enclosures.some(e => e.type.startsWith('enc_') && e.occupants.length > 0) ? 2.5 : 0;
+        const value = (c.appeal || 0) + (c.conservation || 0) * 3.5 + (c.rep || 0) * 1.5 + flockFree;
         candidates.push({ card: c, cost: check.cost, enclosures: check.enclosures, value });
       }
     }
@@ -479,13 +504,17 @@ export class ArkNovaAI {
     if (!table) return false;
 
     if (table.canSnap) {
-      const reach = getReputationReach(player.reputation);
+      // 原版规则：Snap 截胡无视声望范围限制，扫描全部 1~6 号槽位
       let snapIdx = null;
-      for (let i = 0; i < Math.min(reach, this.engine.state.display.length); i++) {
+      let bestVal = -1;
+      for (let i = 0; i < this.engine.state.display.length; i++) {
         const c = this.engine.state.display[i];
         if (c && (c.type === 'animal' || c.type === 'sponsor')) {
-          snapIdx = i;
-          break;
+          const v = (c.appeal || 0) + (c.conservation || 0) * 3 + (c.type === 'animal' ? 2 : 1);
+          if (v > bestVal) {
+            bestVal = v;
+            snapIdx = i;
+          }
         }
       }
       if (snapIdx !== null) {

@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.3.9';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.0';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
@@ -140,9 +140,14 @@ export class ArkNovaEngine {
 
     const finalCardsDeck = shuffle(pack.finalCards.map(c => ({ ...c })));
     const maxPublic = this.getMaxPublicProjects(playerCount);
-    const baseProjects = shuffle([...pack.baseProjects]).slice(0, maxPublic).map(p => ({
+    const shuffledBase = shuffle([...pack.baseProjects]);
+    const baseProjects = shuffledBase.slice(0, maxPublic).map(p => ({
       ...p,
       tierClaims: { t3: [], t2: [], t1: [] } // playerIds
+    }));
+    const unselectedBaseProjects = shuffledBase.slice(maxPublic).map(p => ({
+      ...p,
+      tierClaims: { t3: [], t2: [], t1: [] }
     }));
 
     // 中央6张展示区
@@ -207,6 +212,7 @@ export class ArkNovaEngine {
         actionUpgrades,
         actionTokens: this._createDefaultActionTokens(),
         _clearedVenomThisTurn: false,
+        _pendingBonusChains: [],
         upgradeCount: 0,
         hand: seat.type === 'ai' ? this._aiPickStartingHand(dealt) : dealt,
         needsInitialMulligan: seat.type !== 'ai',
@@ -288,7 +294,10 @@ export class ArkNovaEngine {
       display, // length 6 (Slot 1 .. Slot 6)
       baseProjects,
       activeProjects: [...baseProjects],
+      unselectedBaseProjects,
       removedProjects: [],
+      finalCardsDeck,
+      markedDisplayCards: {},
       partnerPool,
       uniPool,
       donationIndex: 0,
@@ -299,6 +308,7 @@ export class ArkNovaEngine {
       finalCardDiscardTriggered: false,
       awaitingFinalDiscardBeforeGameOver: false,
       multiplierChain: null, // null 或 { playerId, actionId, lockedStrength }
+      bonusActionChain: null, // null 或 { kind: 'hypnosis'|'extra_action', playerId, targetOpponentId, allowedActions, actionId, lockedStrength }
       finalRoundTriggered: false,
       triggeringPlayerIndex: null,
       finalTurnsRemaining: 0,
@@ -454,6 +464,13 @@ export class ArkNovaEngine {
   }
 
   getActionStrength(player, actionId, xBoost = 0) {
+    const bChain = this.state && this.state.bonusActionChain;
+    if (bChain && bChain.playerId === player.id && bChain.kind === 'hypnosis' && bChain.actionId === actionId) {
+      const opp = this.getPlayer(bChain.targetOpponentId);
+      const oppTok = opp ? this.ensureActionTokens(opp)[actionId] : null;
+      const penalty = oppTok && oppTok.constriction ? 2 : 0;
+      return bChain.lockedStrength - penalty + xBoost;
+    }
     const chain = this.state && this.state.multiplierChain;
     if (chain && chain.playerId === player.id && chain.actionId === actionId) {
       return chain.lockedStrength + xBoost;
@@ -537,6 +554,38 @@ export class ArkNovaEngine {
     return res;
   }
 
+  _onDisplayCardFlushed(card, reason = '淘汰') {
+    if (!card || !this.state) return false;
+    const marks = this.state.markedDisplayCards || {};
+    const ownerId = marks[card.id];
+    if (ownerId) {
+      delete marks[card.id];
+      const owner = this.getPlayer(ownerId);
+      if (owner) {
+        owner.hand.push(card);
+        this.log(`🎯 洄游信标触发！被${reason}的【${card.name}】直接飞入 ${owner.name} 手牌！`, 'highlight');
+        return true;
+      }
+    }
+    this.state.discardPile.push(card);
+    return false;
+  }
+
+  _onDisplayCardTaken(card, takerPlayer = null) {
+    if (!card || !this.state) return;
+    const marks = this.state.markedDisplayCards || {};
+    const ownerId = marks[card.id];
+    if (ownerId) {
+      delete marks[card.id];
+      const owner = this.getPlayer(ownerId);
+      if (owner) {
+        owner.coins += 2;
+        const coinUnit = this.getPack().preset.terms.coin;
+        this.log(`🎯 洄游信标触发！【${card.name}】被 ${takerPlayer ? takerPlayer.name : '园长'} 拿走/打出，${owner.name} 立即获得 +2 ${coinUnit}！`, 'highlight');
+      }
+    }
+  }
+
   _pushToDisplay(card, allowWave = true) {
     if (!card || !this.state) return;
     this.state.display.push(card);
@@ -544,8 +593,10 @@ export class ArkNovaEngine {
     if (allowWave && card.wave && this.state.display.length > 1) {
       const flushed = this.state.display.shift();
       if (flushed) {
-        this.state.discardPile.push(flushed);
-        this.log(`🌊 海浪潮汐触发！补入【${card.name}】冲刷淘汰了 1 号位【${flushed.name}】，展示区加速流动！`, 'info');
+        const rescued = this._onDisplayCardFlushed(flushed, '海浪冲刷');
+        if (!rescued) {
+          this.log(`🌊 海浪潮汐触发！补入【${card.name}】冲刷淘汰了 1 号位【${flushed.name}】，展示区加速流动！`, 'info');
+        }
       }
       const replacement = this.drawFromDeck(1)[0];
       if (replacement) {
@@ -650,6 +701,9 @@ export class ArkNovaEngine {
     if (!this.state) return null;
     const raw = {
       ...this.state,
+      finalCardsDeck: (this.state.finalCardsDeck || []).map(fc => ({ id: fc.id, name: fc.name, desc: fc.desc, icon: fc.icon })),
+      markedDisplayCards: { ...(this.state.markedDisplayCards || {}) },
+      bonusActionChain: this.state.bonusActionChain ? { ...this.state.bonusActionChain } : null,
       players: this.state.players.map(p => {
         this._syncPlayerFinalCard(p);
         const fCards = (p.finalCards || []).map(fc => ({ id: fc.id, name: fc.name, desc: fc.desc, icon: fc.icon }));
@@ -657,6 +711,7 @@ export class ArkNovaEngine {
           ...p,
           occupiedHexKeys: Array.from(p.occupiedHexKeys || []),
           actionTokens: this._normalizeActionTokens(p.actionTokens),
+          _pendingBonusChains: Array.isArray(p._pendingBonusChains) ? p._pendingBonusChains.map(x => ({ ...x })) : [],
           finalCards: fCards,
           finalCardIds: fCards.map(fc => fc.id),
           finalCardId: p.finalCard ? p.finalCard.id : (p.finalCardId || null),
@@ -719,6 +774,7 @@ export class ArkNovaEngine {
         else delete next.targetTags;
       }
       if (fresh.ability !== undefined) next.ability = { ...fresh.ability };
+      if (fresh.flock !== undefined) next.flock = Boolean(fresh.flock);
       if (fresh.animSpriteUrl !== undefined) next.animSpriteUrl = fresh.animSpriteUrl;
       else delete next.animSpriteUrl;
       if (fresh.animFrames !== undefined) next.animFrames = fresh.animFrames;
@@ -755,6 +811,7 @@ export class ArkNovaEngine {
         occupiedHexKeys: new Set(Array.isArray(p.occupiedHexKeys) ? p.occupiedHexKeys : []),
         actionTokens: this._normalizeActionTokens(p.actionTokens),
         _clearedVenomThisTurn: Boolean(p._clearedVenomThisTurn),
+        _pendingBonusChains: Array.isArray(p._pendingBonusChains) ? p._pendingBonusChains.map(x => ({ ...x })) : [],
         hand: hydrateList(p.hand) || [],
         zooAnimals: hydrateList(p.zooAnimals) || [],
         sponsors: hydrateList(p.sponsors) || [],
@@ -766,10 +823,41 @@ export class ArkNovaEngine {
       };
     });
 
+    const heldFinalIds = new Set();
+    players.forEach(p => (p.finalCards || []).forEach(fc => { if (fc && fc.id) heldFinalIds.add(fc.id); }));
+    const restoredFinalDeck = Array.isArray(raw.finalCardsDeck)
+      ? raw.finalCardsDeck
+          .map(fc => pack.finalCards.find(x => x.id === (fc && fc.id ? fc.id : fc)))
+          .filter(Boolean)
+          .map(fc => ({ ...fc }))
+      : shuffle(pack.finalCards.filter(fc => !heldFinalIds.has(fc.id)).map(fc => ({ ...fc })));
+
+    const restoredActiveProjects = hydrateList(raw.activeProjects, { isTableProject: true }) || [];
+    const restoredRemoved = Array.isArray(raw.removedProjects) ? [...raw.removedProjects] : [];
+    const usedBaseIds = new Set([
+      ...restoredActiveProjects.map(p => p && p.id).filter(Boolean),
+      ...restoredRemoved,
+      ...players.flatMap(p => (p.hand || []).filter(c => c && c.type === 'project').map(c => c.id))
+    ]);
+    const restoredUnselectedBase = Array.isArray(raw.unselectedBaseProjects)
+      ? hydrateList(raw.unselectedBaseProjects)
+      : (pack.baseProjects || [])
+          .filter(bp => !usedBaseIds.has(bp.id))
+          .map(bp => ({ ...bp, tierClaims: { t3: [], t2: [], t1: [] } }));
+
     const pendingQueue = Array.isArray(raw.pendingQueue)
-      ? raw.pendingQueue.map(item => (item && Array.isArray(item.candidates)
-        ? { ...item, candidates: hydrateList(item.candidates) }
-        : item))
+      ? raw.pendingQueue.map(item => {
+          if (!item) return item;
+          const copy = { ...item };
+          if (Array.isArray(copy.candidates)) copy.candidates = hydrateList(copy.candidates);
+          if (Array.isArray(copy.drawnFinalCards)) {
+            copy.drawnFinalCards = copy.drawnFinalCards
+              .map(fc => pack.finalCards.find(x => x.id === (fc && fc.id ? fc.id : fc)))
+              .filter(Boolean)
+              .map(fc => ({ ...fc }));
+          }
+          return copy;
+        })
       : [];
 
     const restored = {
@@ -780,11 +868,15 @@ export class ArkNovaEngine {
       finalCardDiscardTriggered: Boolean(raw.finalCardDiscardTriggered),
       awaitingFinalDiscardBeforeGameOver: Boolean(raw.awaitingFinalDiscardBeforeGameOver),
       multiplierChain: raw.multiplierChain && raw.multiplierChain.actionId ? { ...raw.multiplierChain } : null,
+      bonusActionChain: raw.bonusActionChain && raw.bonusActionChain.kind ? { ...raw.bonusActionChain } : null,
+      finalCardsDeck: restoredFinalDeck,
+      unselectedBaseProjects: restoredUnselectedBase,
+      markedDisplayCards: (raw.markedDisplayCards && typeof raw.markedDisplayCards === 'object') ? { ...raw.markedDisplayCards } : {},
       deck: hydrateList(raw.deck) || [],
       display: hydrateList(raw.display) || [],
       discardPile: hydrateList(raw.discardPile) || [],
-      activeProjects: hydrateList(raw.activeProjects, { isTableProject: true }) || [],
-      removedProjects: Array.isArray(raw.removedProjects) ? [...raw.removedProjects] : [],
+      activeProjects: restoredActiveProjects,
+      removedProjects: restoredRemoved,
       players,
       pendingQueue,
       logs: Array.isArray(raw.logs) ? raw.logs : []
@@ -923,6 +1015,16 @@ export class ArkNovaEngine {
         if (cleanOpts.length === 0) {
           player.xTokens += 1;
           this.log(`✖️ ${player.name} 所有行动卡均已携带标记，【双重 (×2)】改为获得 +1 ✖️ 标记补偿！`, 'highlight');
+          this.state.pendingQueue.shift();
+          continue;
+        }
+      } else if (item.type === 'pick_pool_cards') {
+        if (!Array.isArray(item.candidates) || item.candidates.length === 0) {
+          this.state.pendingQueue.shift();
+          continue;
+        }
+      } else if (item.type === 'generic_option_pick') {
+        if (!Array.isArray(item.options) || item.options.length === 0) {
           this.state.pendingQueue.shift();
           continue;
         }
@@ -1191,6 +1293,14 @@ export class ArkNovaEngine {
     player.actionOrder.unshift(actionId);
   }
 
+  // 推升行动卡至 5 号满蓄槽位（内部纯推升）
+  _moveActionToSlot5Raw(player, actionId) {
+    const idx = player.actionOrder.indexOf(actionId);
+    if (idx < 0 || idx === player.actionOrder.length - 1) return;
+    player.actionOrder.splice(idx, 1);
+    player.actionOrder.push(actionId);
+  }
+
   // 滑移行动卡至 1 号槽位（同时兼容 UI 建造 II 直接多建收尾流程）
   slideActionToSlot1(player, actionId) {
     if (
@@ -1201,6 +1311,22 @@ export class ArkNovaEngine {
       const ctxInfo = this._pendingDirectBuild;
       this._pendingDirectBuild = null;
       const preTok = this._beginActionTokenUse(player, 'build', ctxInfo.effectiveStrength);
+      if (preTok.bonusChainKind === 'hypnosis') {
+        const opp = this.getPlayer(preTok.hypnosisOpponentId);
+        this.state.bonusActionChain = null;
+        if (opp) this._slideActionToSlot1Raw(opp, 'build');
+        if (this.state.pendingQueue.length === 0 && this._activateNextBonusChain(player)) {
+          this._suppressNextFinishTurn = true;
+          return;
+        }
+        if (this.state.breakCounter <= 0 && !this._hasPendingOrActiveBonusChain(player)) {
+          this.triggerBreak();
+        }
+        return;
+      }
+      if (preTok.bonusChainKind === 'extra_action') {
+        this.state.bonusActionChain = null;
+      }
       if (preTok.triggersMultiplier) {
         this._suppressNextFinishTurn = true;
         return;
@@ -1209,7 +1335,11 @@ export class ArkNovaEngine {
         this.state.multiplierChain = null;
       }
       this._slideActionToSlot1Raw(player, 'build');
-      if (preTok.wasInChain && this.state.breakCounter <= 0) {
+      if (this.state.pendingQueue.length === 0 && this._activateNextBonusChain(player)) {
+        this._suppressNextFinishTurn = true;
+        return;
+      }
+      if (this.state.breakCounter <= 0 && !this._hasPendingOrActiveBonusChain(player)) {
         this.triggerBreak();
       }
       return;
@@ -1220,16 +1350,29 @@ export class ArkNovaEngine {
   // --------------------------------------------------------------------------
   // 咖啡休息轨道与完整休息结算 (Coffee Break)
   // --------------------------------------------------------------------------
-  advanceBreak(steps, actorName = '') {
+  advanceBreak(steps, actorOrName = '', opts = {}) {
     if (steps <= 0) return false;
+    const prevCounter = this.state.breakCounter;
     this.state.breakCounter = Math.max(0, this.state.breakCounter - steps);
+    const actorObj = (actorOrName && typeof actorOrName === 'object') ? actorOrName : null;
+    const actorName = actorObj ? actorObj.name : (typeof actorOrName === 'string' ? actorOrName : '');
     if (actorName) {
       this.log(`☕ ${actorName} 推进咖啡休息进度 +${steps} 格（当前 ${this.state.breakMax - this.state.breakCounter}/${this.state.breakMax}，距休息还剩 ${this.state.breakCounter} 格）`);
     }
     if (this.state.breakCounter === 0) {
-      // 若正处于双重行动 (×2) 连发期间，暂缓休息结算至第 2 次行动完成或跳过时统一触发
-      if (this.state.multiplierChain) {
-        this.log('☕ 咖啡杯已抵达终点，将在【双重行动 (×2)】第 2 次结束后统一结算休息阶段！', 'break');
+      if (prevCounter > 0 && opts.grantXOnBreak && actorObj) {
+        actorObj.xTokens += 1;
+        this.log(`✖️ ${actorObj.name} 推满咖啡休息条，按原版规则额外获得 +1 ✖️ 标记！`, 'highlight');
+      }
+      const active = this.getActivePlayer();
+      const shouldDefer = Boolean(
+        opts.deferToTurnEnd ||
+        this.state.multiplierChain ||
+        this.state.bonusActionChain ||
+        (active && Array.isArray(active._pendingBonusChains) && active._pendingBonusChains.length > 0)
+      );
+      if (shouldDefer) {
+        this.log('☕ 咖啡杯已抵达终点，将在本回合连动结束后统一结算休息阶段！', 'break');
         return false;
       }
       this.triggerBreak();
@@ -1261,9 +1404,11 @@ export class ArkNovaEngine {
       this.log('🧹 休息阶段清空了全场行动卡上的所有【双重 (×2) / 缠绕 / 毒液】标记。', 'info');
     }
 
-    // 1. 中央展示区淘汰 1、2 号位，左移并补满 6 张
+    // 1. 中央展示区淘汰 1、2 号位，左移并补满 6 张（若带洄游信标 Mark 则直接飞入标记拥有者手牌！）
     const removed = this.state.display.splice(0, 2).filter(Boolean);
-    this.state.discardPile.push(...removed);
+    for (const rc of removed) {
+      this._onDisplayCardFlushed(rc, '咖啡休息淘汰');
+    }
     while (this.state.display.length < 6) {
       const next = this.drawFromDeck(1)[0];
       if (!next) break;
@@ -1764,13 +1909,19 @@ export class ArkNovaEngine {
         continue;
       }
 
-      // 普通标准围栏 (支持无痕伸展咒 +1 容量、Map 2 户外区邻接 +2 容量、鸟蛇自由伸缩 >=2 格)
+      // 普通标准围栏 (支持无痕伸展咒 +1 容量、Map 2 户外区邻接 +2 容量、鸟蛇自由伸缩 >=2 格、食草群居 flock 0占地合住)
       if (b.type.startsWith('enc_')) {
         const outdoorBonus = (b.touchesOutdoor && this.getMap(player).passiveId === 'outdoor_areas') ? 2 : 0;
         const effectiveSize = b.size + (hasExtensionCharm ? 1 : 0) + outdoorBonus;
         const sizeOk = card.occamyFlex ? (effectiveSize >= 2) : (effectiveSize >= card.size);
+        const canFlockCoexist = Boolean(
+          card.flock === true &&
+          card.category === 'herbivore' &&
+          b.occupants.length > 0 &&
+          b.occupants.some(o => o.category === 'herbivore')
+        );
         if (
-          b.occupants.length === 0 &&
+          (b.occupants.length === 0 || canFlockCoexist) &&
           sizeOk &&
           b.waterAdj >= (card.water || 0) &&
           b.rockAdj >= (card.rock || 0)
@@ -1808,9 +1959,12 @@ export class ArkNovaEngine {
       }
     }
 
-    // 优先使用特殊场馆（水族馆/鸟舍/爬行馆）或最小刚好够用的围栏
+    // 优先使用群居合住围栏 (0占地) -> 特殊场馆（水族馆/鸟舍/爬行馆）-> 最小刚好够用的空围栏
     const specialTypes = new Set(['aquarium_small', 'aquarium_dome', 'aviary', 'reptile_house']);
     out.sort((a, b) => {
+      const aFlock = (card.flock && a.type.startsWith('enc_') && a.occupants.length > 0) ? 0 : 1;
+      const bFlock = (card.flock && b.type.startsWith('enc_') && b.occupants.length > 0) ? 0 : 1;
+      if (aFlock !== bFlock) return aFlock - bFlock;
       const aSpec = specialTypes.has(a.type) ? 0 : 1;
       const bSpec = specialTypes.has(b.type) ? 0 : 1;
       if (aSpec !== bSpec) return aSpec - bSpec;
@@ -1899,6 +2053,14 @@ export class ArkNovaEngine {
   // 计算单只动物在指定建筑中消耗的舱位数与该建筑在批次模拟中的剩余容量
   _getBuildingSlotUsage(bld, card, simUsedSingleIds, simMultiUsed) {
     if (bld.type.startsWith('enc_')) {
+      if (
+        card.flock === true &&
+        card.category === 'herbivore' &&
+        bld.occupants.length > 0 &&
+        bld.occupants.some(o => o.category === 'herbivore')
+      ) {
+        return { need: 0, free: 1, isSingle: false };
+      }
       const free = (bld.occupants.length === 0 && !simUsedSingleIds.has(bld.id)) ? 1 : 0;
       return { need: 1, free, isSingle: true };
     }
@@ -2033,6 +2195,7 @@ export class ArkNovaEngine {
       if (liveDisplayIdx >= 0 && liveDisplayIdx < this.state.display.length) {
         this.state.display.splice(liveDisplayIdx, 1);
       }
+      this._onDisplayCardTaken(card, player);
       const refill = this.drawFromDeck(1)[0];
       if (refill) this._pushToDisplay(refill, true);
     } else {
@@ -2279,31 +2442,435 @@ export class ArkNovaEngine {
         }
         break;
       }
-      case 'jumping':
-        player.coins += 3;
-        this.log(`🏔️ ${player.name} 触发【${ab.title}】获得 +3 💰！`);
+      case 'jumping': {
+        const steps = ab.val || 2;
+        player.coins += steps;
+        const coinUnit = this.getPack().preset.terms.coin;
+        this.log(`🏔️ ${player.name} 的【${card.name}】触发【${ab.title || '跳跃'}】：获得 +${steps} ${coinUnit} 并推进休息条 ${steps} 格！`, 'highlight');
+        this.advanceBreak(steps, player, { grantXOnBreak: true, deferToTurnEnd: true });
         break;
+      }
       case 'iconic':
         player.xTokens += 1;
         player.coins += 4;
         this.log(`🌟 ${player.name} 触发【${ab.title}】获得 +4 💰 与 +1 ✖️ 标记！`);
         break;
       case 'full_throated':
-        this.gainReputation(player, 1, `${card.name}【${ab.title}】`);
-        player.xTokens += 1;
+        this._grantWorker(player, `${card.name}【${ab.title || '引颈高歌'}】`);
         break;
       case 'digging':
-        player.coins += 3;
-        player.hand.push(...this.drawFromDeck(1));
-        this.log(`🐾 ${player.name} 触发【${ab.title}】抽 1 张牌并获得 +3 💰！`);
+        this._enqueueDiggingStep(player, ab.val || 1, card.name);
         break;
-      case 'resistance':
-        player.hand.push(...this.drawFromDeck(2));
-        this.log(`🐘 ${player.name} 触发【${ab.title}】直接抽 2 张牌加入手牌！`);
+      case 'resistance': {
+        if (!Array.isArray(this.state.finalCardsDeck)) this.state.finalCardsDeck = [];
+        const drawn = [];
+        for (let i = 0; i < 2 && this.state.finalCardsDeck.length > 0; i++) {
+          drawn.push(this.state.finalCardsDeck.pop());
+        }
+        if (drawn.length === 0) {
+          player.coins += 4;
+          this.log(`🐘 ${player.name} 触发【${ab.title || '坚韧'}】，终局计分卡牌堆已空，改为获得 +4 💰 补偿！`);
+        } else if (player.isAI || drawn.length === 1) {
+          const scored = drawn.map(fc => ({ fc, ev: this._evalFinalCard(player, fc) }));
+          scored.sort((a, b) => (b.ev.conservation || 0) - (a.ev.conservation || 0));
+          const picked = scored[0].fc;
+          const rest = scored.slice(1).map(s => s.fc);
+          this._syncPlayerFinalCard(player);
+          player.finalCards.push(picked);
+          this._syncPlayerFinalCard(player);
+          rest.forEach(fc => this.state.finalCardsDeck.unshift(fc));
+          this.log(`🐘 ${player.name} 的【${card.name}】触发【${ab.title || '坚韧'}】：额外获得终局计分卡【${picked.name}】！`, 'highlight');
+        } else {
+          this.state.pendingQueue.push({
+            id: `ab_res_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            playerId: player.id,
+            type: 'generic_option_pick',
+            subKind: 'resistance_pick',
+            title: `${card.name}【${ab.title || '坚韧'}】：从抽出的 ${drawn.length} 张终局计分卡中选择 1 张追加为你的终局目标`,
+            subtitle: '终局结算时将同时结算你保留的全部终局计分卡',
+            drawnFinalCards: drawn,
+            options: drawn.map(fc => {
+              const ev = this._evalFinalCard(player, fc);
+              return {
+                id: fc.id,
+                name: `${fc.name}（当前预测 +${ev.conservation}）`,
+                desc: `${fc.desc} · ${ev.detail}`,
+                icon: 'trophy'
+              };
+            }),
+            allowSkip: false,
+            ctaLabel: '追加该终局计分卡'
+          });
+        }
         break;
-      case 'assertion':
-        player.coins += 5;
-        this.log(`🦏 ${player.name} 触发【${ab.title}】获得 +5 💰！`);
+      }
+      case 'assertion': {
+        if (!Array.isArray(this.state.unselectedBaseProjects)) this.state.unselectedBaseProjects = [];
+        const pool = this.state.unselectedBaseProjects;
+        if (pool.length === 0) {
+          player.coins += 5;
+          this.log(`🦏 ${player.name} 触发【${ab.title || '威慑'}】，退盒基础项目已空，改为获得 +5 💰 补偿！`);
+        } else if (player.isAI) {
+          const scored = pool.map(prj => ({ prj, val: this.evaluateProjectMetric(player, prj) }));
+          scored.sort((a, b) => b.val - a.val);
+          const pick = scored[0].prj;
+          const pIdx = pool.findIndex(x => x.id === pick.id);
+          if (pIdx >= 0) pool.splice(pIdx, 1);
+          player.hand.push(pick);
+          this.log(`🦏 ${player.name} 的【${card.name}】触发【${ab.title || '威慑'}】：从游戏盒索取基础保护项目【${pick.name}】加入手牌！`, 'highlight');
+        } else {
+          this.state.pendingQueue.push({
+            id: `ab_assert_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            playerId: player.id,
+            type: 'pick_pool_cards',
+            subKind: 'assertion',
+            title: `${card.name}【${ab.title || '威慑'}】：检视未翻出的基础保护项目`,
+            subtitle: '任选 1 张加入手牌，后续可通过协会行动打出支持',
+            candidates: pool.map(p => ({ ...p })),
+            pickCount: 1,
+            allowSkip: true,
+            ctaLabel: '加入手牌'
+          });
+        }
+        break;
+      }
+      case 'pilfering': {
+        const pack = this.getPack();
+        const terms = pack.preset.terms;
+        if (this.state.players.length <= 1) {
+          player.coins += 5;
+          this.log(`🦝 ${player.name} 的【${card.name}】触发【${ab.title || '顺手牵羊'}】（单人模式直接获得 +5 ${terms.coin}）！`, 'highlight');
+          break;
+        }
+        const targets = this.state.players.filter(opp =>
+          opp.id !== player.id &&
+          opp.appeal >= 5 &&
+          (opp.appeal > player.appeal || opp.conservation > player.conservation) &&
+          (opp.coins > 0 || opp.hand.length > 0)
+        );
+        if (targets.length === 0) {
+          this.log(`🦝 ${player.name} 的【${card.name}】发动【${ab.title || '顺手牵羊'}】，当前无满足条件（${terms.appeal}≥5且领先）的对手。`);
+        } else if (targets.length === 1) {
+          this._executePilferAgainst(player, targets[0], card.name);
+        } else if (player.isAI) {
+          const sorted = [...targets].sort((a, b) => (b.coins + b.hand.length * 4) - (a.coins + a.hand.length * 4));
+          this._executePilferAgainst(player, sorted[0], card.name);
+        } else {
+          this.state.pendingQueue.push({
+            id: `ab_pilfer_t_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            playerId: player.id,
+            type: 'generic_option_pick',
+            subKind: 'pilfer_target',
+            cardName: card.name,
+            title: `${card.name}【${ab.title || '顺手牵羊'}】：选择 1 名领先对手发动窃取`,
+            subtitle: '被窃取者需支付 5 金币，或让你随机抽取其 1 张手牌',
+            options: targets.map(opp => ({
+              id: opp.id,
+              name: opp.name,
+              desc: `${terms.coin} ${opp.coins} · 手牌 ${opp.hand.length} 张 · ${terms.appeal} ${opp.appeal} / ${terms.conservation} ${opp.conservation}`,
+              icon: 'pilfering'
+            })),
+            allowSkip: true,
+            skipLabel: '放弃窃取',
+            ctaLabel: '指定目标对手'
+          });
+        }
+        break;
+      }
+      case 'hypnosis': {
+        const pack = this.getPack();
+        const terms = pack.preset.terms;
+        const maxSlot = Math.min(5, Math.max(1, ab.val || 3));
+        if (this.state.players.length <= 1) {
+          player.xTokens += 2;
+          this.log(`🌀 ${player.name} 的【${card.name}】触发【${ab.title || '催眠'}】（单人模式补偿 +2 ✖️ 标记）！`, 'highlight');
+          break;
+        }
+        const targets = this.state.players.filter(opp =>
+          opp.id !== player.id && opp.appeal >= 5 && opp.appeal > player.appeal
+        );
+        const options = [];
+        for (const opp of targets) {
+          const oppTok = this.ensureActionTokens(opp);
+          const slice = opp.actionOrder.slice(0, maxSlot);
+          slice.forEach((actId, sIdx) => {
+            const slot = sIdx + 1;
+            const actName = (pack.actionDefs[actId] || { name: actId }).name;
+            const effStr = slot - (oppTok[actId] && oppTok[actId].constriction ? 2 : 0);
+            options.push({
+              id: `${opp.id}:${actId}`,
+              oppId: opp.id,
+              actId,
+              slot,
+              effStr,
+              name: `${opp.name} 的【${actName}】(槽位 ${slot})`,
+              desc: `以基础强度 ${effStr} 借用执行，并将其滑回该对手 1 号位`,
+              icon: actId
+            });
+          });
+        }
+        if (options.length === 0) {
+          this.log(`🌀 ${player.name} 的【${card.name}】发动【${ab.title || '催眠'}】，当前无满足条件（${terms.appeal}≥5且领先）的对手。`);
+        } else if (player.isAI) {
+          const playable = options.filter(o => o.effStr >= 1);
+          const prio = { cards: 4, sponsors: 3, association: 2, build: 2, animals: 1 };
+          playable.sort((a, b) => ((b.effStr * 2 + (prio[b.actId] || 0)) - (a.effStr * 2 + (prio[a.actId] || 0))));
+          if (playable.length > 0) {
+            const pick = playable[0];
+            if (!Array.isArray(player._pendingBonusChains)) player._pendingBonusChains = [];
+            player._pendingBonusChains.push({
+              kind: 'hypnosis',
+              playerId: player.id,
+              targetOpponentId: pick.oppId,
+              actionId: pick.actId,
+              lockedStrength: pick.slot
+            });
+            this.log(`🌀 ${player.name} 催眠借用了 ${pick.name}，将在本次动物行动完成后执行！`, 'highlight');
+          }
+        } else {
+          this.state.pendingQueue.push({
+            id: `ab_hypno_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            playerId: player.id,
+            type: 'generic_option_pick',
+            subKind: 'hypnosis_pick',
+            title: `${card.name}【${ab.title || '催眠'}】：选择借用对手 1~${maxSlot} 号槽位的 1 张行动卡`,
+            subtitle: '本次动物行动结束后将立即免费执行所选行动，并将对手该卡滑回 1 号位',
+            options: options.map(({ id, name, desc, icon }) => ({ id, name, desc, icon })),
+            allowSkip: true,
+            skipLabel: '跳过催眠',
+            ctaLabel: '借用该行动卡'
+          });
+        }
+        break;
+      }
+      case 'snapping': {
+        const want = Math.min(ab.val || 1, this.state.display.length);
+        if (want <= 0) {
+          this.log(`🦅 ${player.name} 触发【${ab.title || '精准截胡'}】，但收藏夹当前为空。`);
+        } else if (player.isAI) {
+          const pickedNames = [];
+          for (let i = 0; i < want && this.state.display.length > 0; i++) {
+            let bestIdx = 0;
+            let bestVal = -1;
+            this.state.display.forEach((c, idx) => {
+              const v = (c.appeal || 0) + (c.conservation || 0) * 3 + (c.type === 'animal' ? 3 : 1);
+              if (v > bestVal) { bestVal = v; bestIdx = idx; }
+            });
+            const [picked] = this.state.display.splice(bestIdx, 1);
+            if (picked) {
+              this._onDisplayCardTaken(picked, player);
+              player.hand.push(picked);
+              pickedNames.push(picked.name);
+              const next = this.drawFromDeck(1)[0];
+              if (next) this._pushToDisplay(next, true);
+            }
+          }
+          if (pickedNames.length) {
+            this.log(`🦅 ${player.name} 的【${card.name}】触发【${ab.title || '精准截胡'}】，无视声望免费拿取【${pickedNames.join('、')}】！`, 'highlight');
+          }
+        } else {
+          this.state.pendingQueue.push({
+            id: `ab_snap_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            playerId: player.id,
+            type: 'pick_pool_cards',
+            subKind: 'snapping',
+            title: `${card.name}【${ab.title || '精准截胡'}】：从中央收藏夹任意槽位免费拿取 ${want} 张牌`,
+            subtitle: '无视声望范围限制，直接加入你的手牌',
+            candidates: this.state.display.map(c => ({ ...c })),
+            pickCount: want,
+            allowSkip: false,
+            ctaLabel: '免费拿取所选卡牌'
+          });
+        }
+        break;
+      }
+      case 'scavenging': {
+        const poolCount = Math.min(ab.val || 4, this.state.discardPile.length);
+        if (poolCount <= 0) {
+          this.log(`🦴 ${player.name} 的【${card.name}】触发【${ab.title || '食腐寻回'}】，但弃牌堆为空。`);
+        } else {
+          const sampled = shuffle(this.state.discardPile).slice(0, poolCount);
+          if (player.isAI) {
+            sampled.sort((a, b) => ((b.appeal || 0) + (b.conservation || 0) * 3) - ((a.appeal || 0) + (a.conservation || 0) * 3));
+            const pick = sampled[0];
+            const dIdx = this.state.discardPile.findIndex(c => c.id === pick.id);
+            if (dIdx >= 0) this.state.discardPile.splice(dIdx, 1);
+            player.hand.push(pick);
+            this.log(`🦴 ${player.name} 的【${card.name}】触发【${ab.title || '食腐寻回'}】，从弃牌堆捞回【${pick.name}】！`, 'highlight');
+          } else {
+            this.state.pendingQueue.push({
+              id: `ab_scav_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+              playerId: player.id,
+              type: 'pick_pool_cards',
+              subKind: 'scavenging',
+              title: `${card.name}【${ab.title || '食腐寻回'}】：从弃牌堆抽检的 ${sampled.length} 张牌中捞回 1 张`,
+              subtitle: '选中的卡牌将直接返回你的手牌',
+              candidates: sampled,
+              pickCount: 1,
+              allowSkip: true,
+              ctaLabel: '捞回手牌'
+            });
+          }
+        }
+        break;
+      }
+      case 'posturing':
+        this._enqueuePosturingStep(player, ab.val || 1, card.name);
+        break;
+      case 'boost': {
+        const pack = this.getPack();
+        const targetAct = ab.action || 'choose';
+        if (player.isAI) {
+          const aid = (targetAct !== 'choose' && ACTION_IDS.includes(targetAct))
+            ? targetAct
+            : (player.actionOrder[0] || 'animals');
+          this._moveActionToSlot5Raw(player, aid);
+          const actName = (pack.actionDefs[aid] || { name: aid }).name;
+          this.log(`🚀 ${player.name} 的【${card.name}】触发【${ab.title || '振奋'}】：将【${actName}】直接推升至 5 号满蓄位！`, 'highlight');
+        } else {
+          const opts = [];
+          if (targetAct !== 'choose' && ACTION_IDS.includes(targetAct)) {
+            const actName = (pack.actionDefs[targetAct] || { name: targetAct }).name;
+            const curSlot = player.actionOrder.indexOf(targetAct) + 1;
+            opts.push({ id: `top:${targetAct}`, name: `推升【${actName}】至 5 号满蓄位`, desc: `当前位于 ${curSlot} 号槽位`, icon: targetAct });
+            opts.push({ id: `bottom:${targetAct}`, name: `将【${actName}】移回 1 号槽位`, desc: `推动其他行动卡向右顺移（当前 ${curSlot} 号位）`, icon: targetAct });
+          } else {
+            for (const aid of ACTION_IDS) {
+              const actName = (pack.actionDefs[aid] || { name: aid }).name;
+              const curSlot = player.actionOrder.indexOf(aid) + 1;
+              opts.push({ id: `top:${aid}`, name: `推升【${actName}】至 5 号满蓄位`, desc: `当前位于 ${curSlot} 号槽位`, icon: aid });
+            }
+          }
+          this.state.pendingQueue.push({
+            id: `ab_boost_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            playerId: player.id,
+            type: 'generic_option_pick',
+            subKind: 'boost_pick',
+            title: `${card.name}【${ab.title || '振奋'}】：调整行动卡槽位`,
+            subtitle: '将选定行动卡直接推升至 5 号满蓄位（或移回 1 号位）',
+            options: opts,
+            allowSkip: true,
+            skipLabel: '保持不变',
+            ctaLabel: '确认调整槽位'
+          });
+        }
+        break;
+      }
+      case 'extra_action': {
+        if (!Array.isArray(player._pendingBonusChains)) player._pendingBonusChains = [];
+        const allowed = (ab.action && ab.action !== 'choose' && ACTION_IDS.includes(ab.action))
+          ? [ab.action]
+          : [...ACTION_IDS];
+        player._pendingBonusChains.push({
+          kind: 'extra_action',
+          playerId: player.id,
+          allowedActions: allowed
+        });
+        this.log(`⚡ ${player.name} 的【${card.name}】触发【${ab.title || '果敢'}】：本次动物行动结束后可免费额外执行 1 次行动！`, 'highlight');
+        break;
+      }
+      case 'shark_attack': {
+        const reach = getReputationReach(player.reputation);
+        const targets = this.state.display.slice(0, reach).filter(c => c && c.type === 'animal');
+        if (targets.length === 0) {
+          player.coins += 2;
+          this.log(`🦈 ${player.name} 的【${card.name}】触发【${ab.title || '深海掠食'}】，声望范围内无动物可捕食，改为获得 +2 💰！`);
+        } else if (player.isAI) {
+          const sorted = [...targets].sort((a, b) => (b.appeal || 0) - (a.appeal || 0));
+          const victimCard = sorted[0];
+          const dIdx = this.state.display.findIndex(c => c.id === victimCard.id);
+          if (dIdx >= 0) {
+            this.state.display.splice(dIdx, 1);
+            this._onDisplayCardFlushed(victimCard, '深海掠食');
+            const next = this.drawFromDeck(1)[0];
+            if (next) this._pushToDisplay(next, true);
+          }
+          const gainedAppeal = Math.max(1, Math.floor((victimCard.appeal || 0) / 2));
+          player.coins += 2;
+          this.gainAppeal(player, gainedAppeal, `${card.name}捕食【${victimCard.name}】`);
+        } else {
+          this.state.pendingQueue.push({
+            id: `ab_shark_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            playerId: player.id,
+            type: 'pick_pool_cards',
+            subKind: 'shark_attack',
+            cardName: card.name,
+            title: `${card.name}【${ab.title || '深海掠食'}】：选择声望触及范围内的 1 张动物牌捕食`,
+            subtitle: '捕食弃置后立即获得 +2 金币与该动物一半的基础魅力（至少 +1）',
+            candidates: targets.map(c => ({ ...c })),
+            pickCount: 1,
+            allowSkip: true,
+            ctaLabel: '捕食并获益'
+          });
+        }
+        break;
+      }
+      case 'mark': {
+        if (!this.state.markedDisplayCards || typeof this.state.markedDisplayCards !== 'object') {
+          this.state.markedDisplayCards = {};
+        }
+        const animalDisplays = this.state.display.filter(c => c && c.type === 'animal');
+        if (animalDisplays.length === 0) {
+          this.log(`🎯 ${player.name} 的【${card.name}】触发【${ab.title || '洄游信标'}】，收藏夹当前无动物牌可标记。`);
+        } else if (player.isAI) {
+          const sorted = [...animalDisplays].sort((a, b) => ((b.appeal || 0) + (b.conservation || 0) * 3) - ((a.appeal || 0) + (a.conservation || 0) * 3));
+          const pick = sorted[0];
+          this.state.markedDisplayCards[pick.id] = player.id;
+          this.log(`🎯 ${player.name} 的【${card.name}】在收藏夹【${pick.name}】上放置了洄游追踪信标！`, 'highlight');
+        } else {
+          this.state.pendingQueue.push({
+            id: `ab_mark_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            playerId: player.id,
+            type: 'pick_pool_cards',
+            subKind: 'mark',
+            title: `${card.name}【${ab.title || '洄游信标'}】：在收藏夹 1 张动物牌上放置追踪信标`,
+            subtitle: '被淘汰时直接免费飞入你手牌；被任何玩家拿走或打出时你立即获 +2 金币',
+            candidates: animalDisplays.map(c => ({ ...c })),
+            pickCount: 1,
+            allowSkip: true,
+            ctaLabel: '放置追踪信标'
+          });
+        }
+        break;
+      }
+      case 'symbiosis': {
+        if ((this._symbiosisDepth || 0) >= 2) break;
+        const excluded = new Set(['symbiosis', 'reef_dwellers', 'flock']);
+        const copies = (player.zooAnimals || []).filter(a => a && a.id !== card.id && a.ability && !excluded.has(a.ability.id));
+        if (copies.length === 0) {
+          this.log(`🤝 ${player.name} 的【${card.name}】触发【${ab.title || '生态共生'}】，园内暂无其他可复制的动物入场技能。`);
+        } else if (player.isAI) {
+          const targetAni = copies[copies.length - 1];
+          this.log(`🤝 ${player.name} 的【${card.name}】触发【生态共生】，复制发动【${targetAni.name}】的技能！`, 'highlight');
+          this._symbiosisDepth = (this._symbiosisDepth || 0) + 1;
+          try {
+            this._resolveAnimalAbility(player, targetAni);
+          } finally {
+            this._symbiosisDepth -= 1;
+          }
+        } else {
+          this.state.pendingQueue.push({
+            id: `ab_symb_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            playerId: player.id,
+            type: 'generic_option_pick',
+            subKind: 'symbiosis_pick',
+            title: `${card.name}【${ab.title || '生态共生'}】：选择园内 1 只已有动物复制并再次发动其技能`,
+            subtitle: '立即触发所选动物的入场技能效果',
+            options: copies.map(a => ({
+              id: a.id,
+              name: `${a.name} · 【${a.ability.title}】`,
+              desc: a.ability.desc,
+              icon: a.category || 'bolt'
+            })),
+            allowSkip: true,
+            skipLabel: '不复制',
+            ctaLabel: '复制并发动技能'
+          });
+        }
+        break;
+      }
+      case 'flock':
+        // 群居合住规则已在 getEligibleEnclosures / validateAnimalsBatch 中原生生效
         break;
       case 'glide':
         this.gainReputation(player, 1, `${card.name}【${ab.title}】`);
@@ -2467,6 +3034,239 @@ export class ArkNovaEngine {
     }
   }
 
+  _executePilferAgainst(attacker, victim, cardName = '') {
+    if (!attacker || !victim) return;
+    const terms = this.getPack().preset.terms;
+    if (victim.hand.length === 0) {
+      const taken = Math.min(5, victim.coins);
+      victim.coins -= taken;
+      attacker.coins += taken;
+      this.log(`🦝 ${attacker.name}（${cardName || '顺手牵羊'}）从无手牌的 ${victim.name} 处夺走 ${taken} ${terms.coin}！`, 'highlight');
+      return;
+    }
+    if (victim.coins < 5) {
+      const randIdx = Math.floor(Math.random() * victim.hand.length);
+      const [stolen] = victim.hand.splice(randIdx, 1);
+      if (stolen) {
+        attacker.hand.push(stolen);
+        this.log(`🦝 ${attacker.name}（${cardName || '顺手牵羊'}）从 ${victim.name} 手中随机抽走了 1 张牌！`, 'highlight');
+      }
+      return;
+    }
+    // 双方兼备（金币 >= 5 且手牌 >= 1）：由被窃取者 victim 自主决定！
+    if (victim.isAI) {
+      if (victim.coins >= 12 && victim.hand.length <= 2) {
+        victim.coins -= 5;
+        attacker.coins += 5;
+        this.log(`🦝 ${victim.name} 选择向 ${attacker.name} 支付 5 ${terms.coin} 以保护手牌！`, 'highlight');
+      } else {
+        const randIdx = Math.floor(Math.random() * victim.hand.length);
+        const [stolen] = victim.hand.splice(randIdx, 1);
+        if (stolen) {
+          attacker.hand.push(stolen);
+          this.log(`🦝 ${victim.name} 选择让 ${attacker.name} 随机抽走 1 张手牌（保留资金）！`, 'highlight');
+        }
+      }
+    } else {
+      this.state.pendingQueue.push({
+        id: `ab_pilfer_v_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        playerId: victim.id,
+        attackerId: attacker.id,
+        type: 'generic_option_pick',
+        subKind: 'pilfer_victim_choice',
+        title: `遭到 ${attacker.name}【${cardName || '顺手牵羊'}】窃取！请做出你的抉择`,
+        subtitle: `你可以支付 5 ${terms.coin}保护手牌，或让对方随机抽走你 1 张手牌`,
+        options: [
+          { id: 'pay_5_coins', name: `支付 5 ${terms.coin}保护手牌`, desc: `当前拥有 ${victim.coins} ${terms.coin}`, icon: 'coin' },
+          { id: 'give_random_card', name: '让对方随机抽走你 1 张手牌', desc: `当前手牌 ${victim.hand.length} 张`, icon: 'cards' }
+        ],
+        allowSkip: false,
+        ctaLabel: '确认抉择'
+      });
+    }
+  }
+
+  _enqueueDiggingStep(player, remaining, cardName = '') {
+    if (!remaining || remaining <= 0) return;
+    if (player.isAI) {
+      let flushed = 0;
+      for (let i = 0; i < remaining && this.state.display.length > 0; i++) {
+        const [removed] = this.state.display.splice(0, 1);
+        if (removed) {
+          this._onDisplayCardFlushed(removed, '挖掘刷新');
+          flushed += 1;
+          const next = this.drawFromDeck(1)[0];
+          if (next) this._pushToDisplay(next, true);
+        }
+      }
+      if (flushed > 0) {
+        this.log(`🐾 ${player.name}（${cardName || '挖掘'}）刷新了收藏夹 ${flushed} 次。`);
+      }
+      return;
+    }
+
+    const opts = this.state.display.map((c, idx) => ({
+      id: `flush_slot_${idx}`,
+      name: `弃置收藏夹 #${idx + 1}【${c.name}】并补牌`,
+      desc: `刷新展示区（剩余可挖掘 ${remaining} 次）`,
+      icon: 'cards'
+    }));
+    if (player.hand.length > 0) {
+      opts.push({
+        id: 'cycle_hand',
+        name: '弃置 1 张手牌并从牌库抽 1 张新牌',
+        desc: `当前手牌 ${player.hand.length} 张（剩余可挖掘 ${remaining} 次）`,
+        icon: 'cards'
+      });
+    }
+    if (opts.length === 0) return;
+    this.state.pendingQueue.push({
+      id: `ab_dig_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      playerId: player.id,
+      type: 'generic_option_pick',
+      subKind: 'digging_step',
+      remaining,
+      cardName,
+      title: `${cardName || '挖掘'}（剩余 ${remaining} 次）：刷新收藏夹或换取手牌`,
+      subtitle: '可淘汰任意收藏夹卡牌并补牌，或弃 1 张手牌抽 1 张新牌',
+      options: opts,
+      allowSkip: true,
+      skipLabel: '结束挖掘',
+      ctaLabel: '执行挖掘操作'
+    });
+  }
+
+  _getFreeSingleHexPlacements(player, buildingType) {
+    const map = this.getMap(player);
+    const upgraded = this.isActionUpgraded(player, 'build');
+    const results = [];
+    const existingKiosks = buildingType === 'kiosk'
+      ? player.buildings.filter(b => b.type === 'kiosk').map(b => this.getMapCell(map, b.cells[0])).filter(Boolean)
+      : [];
+
+    for (const c of map.cells) {
+      if (c.terrain !== 'grass') continue;
+      if (player.occupiedHexKeys.has(c.key)) continue;
+      if (c.reqBuild2 && !upgraded) continue;
+
+      if (player.occupiedHexKeys.size === 0) {
+        if (!this.isBorderCell(map, c)) continue;
+      } else {
+        const touchesExisting = this.getNeighbors(map, c).some(nb => player.occupiedHexKeys.has(nb.key));
+        if (!touchesExisting) continue;
+      }
+
+      if (buildingType === 'kiosk') {
+        const tooClose = existingKiosks.some(ek => axialDistance(c, ek) <= 1);
+        if (tooClose) continue;
+      }
+
+      let score = c.bonus ? 8 : 0;
+      let adjProd = 0;
+      if (buildingType === 'kiosk') {
+        const seen = new Set();
+        for (const nb of this.getNeighbors(map, c)) {
+          const bld = player.buildings.find(b => b.cells.includes(nb.key));
+          if (bld && !seen.has(bld.id) && (bld.type === 'pavilion' || (bld.occupants && bld.occupants.length > 0))) {
+            seen.add(bld.id);
+            adjProd += 1;
+          }
+        }
+        score += adjProd * 5 + 2;
+      } else {
+        score += 4;
+      }
+      results.push({ buildingType, cell: c, score, adjProd });
+    }
+    results.sort((a, b) => b.score - a.score);
+    return results;
+  }
+
+  _placeFreeBuilding(player, buildingType, anchorKey) {
+    const pack = this.getPack();
+    const cat = pack.buildingCatalog.find(b => b.type === buildingType);
+    if (!cat) return { ok: false, reason: '未知建筑类型' };
+    const prevCoins = player.coins;
+    const cost = this.getBuildCost(player, cat.size);
+    const savedInExec = this._inExecuteBuild;
+    this._inExecuteBuild = true;
+    // 临时补足金币避免 validateBuild 资金校验拦住免费建造，建完恢复原有金币并额外退还花费
+    player.coins += cost;
+    try {
+      const res = this.placeBuilding(player, buildingType, anchorKey, 0, 0);
+      if (!res.ok) {
+        player.coins = prevCoins;
+        return res;
+      }
+      return res;
+    } finally {
+      this._inExecuteBuild = savedInExec;
+    }
+  }
+
+  _enqueuePosturingStep(player, remaining, cardName = '') {
+    if (!remaining || remaining <= 0) return;
+    const pavSpots = this._getFreeSingleHexPlacements(player, 'pavilion');
+    const kioskSpots = this._getFreeSingleHexPlacements(player, 'kiosk');
+    if (pavSpots.length === 0 && kioskSpots.length === 0) {
+      this.log(`🦚 ${player.name}（${cardName || '炫耀'}）园区暂无可免费落位的空地。`);
+      return;
+    }
+
+    if (player.isAI) {
+      let built = 0;
+      for (let i = 0; i < remaining; i++) {
+        const pList = this._getFreeSingleHexPlacements(player, 'pavilion');
+        const kList = this._getFreeSingleHexPlacements(player, 'kiosk');
+        const best = [...kList.slice(0, 1), ...pList.slice(0, 1)].sort((a, b) => b.score - a.score)[0];
+        if (!best) break;
+        const r = this._placeFreeBuilding(player, best.buildingType, best.cell.key);
+        if (r.ok) built += 1;
+      }
+      if (built > 0) {
+        this.log(`🦚 ${player.name}（${cardName || '炫耀'}）免费落位建造了 ${built} 座亭阁设施！`, 'highlight');
+      }
+      return;
+    }
+
+    const pack = this.getPack();
+    const pavName = (pack.buildingCatalog.find(b => b.type === 'pavilion') || { name: '凉亭' }).name;
+    const kioskName = (pack.buildingCatalog.find(b => b.type === 'kiosk') || { name: '售货亭' }).name;
+    const opts = [];
+    for (const s of pavSpots.slice(0, 3)) {
+      const bonusTxt = s.cell.bonus ? ` · 含版图奖励 [${s.cell.bonus}]` : '';
+      opts.push({
+        id: `pavilion@${s.cell.key}`,
+        name: `免费建【${pavName}】于 (${s.cell.key})`,
+        desc: `立即 +1 魅力${bonusTxt}`,
+        icon: 'appeal'
+      });
+    }
+    for (const s of kioskSpots.slice(0, 3)) {
+      const bonusTxt = s.cell.bonus ? ` · 含版图奖励 [${s.cell.bonus}]` : '';
+      opts.push({
+        id: `kiosk@${s.cell.key}`,
+        name: `免费建【${kioskName}】于 (${s.cell.key})`,
+        desc: `当前邻接 ${s.adjProd} 座收益建筑（休息 +${s.adjProd} 金币）${bonusTxt}`,
+        icon: 'coin'
+      });
+    }
+    this.state.pendingQueue.push({
+      id: `ab_post_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      playerId: player.id,
+      type: 'generic_option_pick',
+      subKind: 'posturing_pick',
+      remaining,
+      cardName,
+      title: `${cardName || '炫耀'}（剩余 ${remaining} 座）：免费建造 ${pavName} 或 ${kioskName}`,
+      subtitle: '零花费落位并立即领取覆盖格版图奖励',
+      options: opts,
+      allowSkip: true,
+      skipLabel: '放弃免费建造',
+      ctaLabel: '免费落位建造'
+    });
+  }
+
   _triggerClever(player, reason = '') {
     if (player.isAI) {
       // AI 把最弱或刚用过的低优先卡滑到1，从而把高优先卡往右推
@@ -2532,6 +3332,7 @@ export class ArkNovaEngine {
       const fee = Math.floor(fromDisplayIndex / 2);
       player.coins -= fee;
       this.state.display.splice(fromDisplayIndex, 1);
+      this._onDisplayCardTaken(card, player);
       const next = this.drawFromDeck(1)[0];
       if (next) this._pushToDisplay(next, true);
     } else {
@@ -2641,6 +3442,13 @@ export class ArkNovaEngine {
     if (project.checkMode === 'release_animal') {
       return this.getEligibleReleaseAnimals(player, project).length;
     }
+    if (project.checkMode === 'breeding_program') {
+      return (project.tiers || []).filter(tier =>
+        tier.partnerReq &&
+        player.partners.includes(tier.partnerReq) &&
+        this.countTag(player, tier.tagReq) >= (tier.tagNeed || 2)
+      ).length;
+    }
     if (project.checkMode === 'distinct_categories') {
       const cats = pack.marineExpansion
         ? ['predator', 'herbivore', 'bird', 'reptile', 'primate', 'bear', 'petting', 'sea']
@@ -2670,6 +3478,17 @@ export class ArkNovaEngine {
         return this.getEligibleReleaseAnimals(player, project, tier.id).length > 0;
       });
     }
+    if (project.checkMode === 'breeding_program') {
+      return (project.tiers || []).filter(tier => {
+        const claimed = (project.tierClaims && project.tierClaims[tier.id]) || [];
+        if (!singlePlayer && claimed.length >= 1) return false;
+        return Boolean(
+          tier.partnerReq &&
+          player.partners.includes(tier.partnerReq) &&
+          this.countTag(player, tier.tagReq) >= (tier.tagNeed || 2)
+        );
+      });
+    }
 
     const val = this.evaluateProjectMetric(player, project);
     return project.tiers.filter(tier => {
@@ -2681,8 +3500,50 @@ export class ArkNovaEngine {
   }
 
   // ==========================================================================
-  // 行动卡正负面标记校验、双重连发 (Multiplier ×2) 与五大核心行动执行入口
+  // 行动卡正负面标记校验、双重连发 (Multiplier ×2)、催眠/额外行动连动 (bonusActionChain) 与五大核心行动入口
   // ==========================================================================
+  _hasPendingOrActiveBonusChain(player) {
+    if (this.state && this.state.bonusActionChain) return true;
+    return Boolean(player && Array.isArray(player._pendingBonusChains) && player._pendingBonusChains.length > 0);
+  }
+
+  _activateNextBonusChain(player) {
+    if (!player || !Array.isArray(player._pendingBonusChains) || player._pendingBonusChains.length === 0) {
+      return false;
+    }
+    const nextChain = player._pendingBonusChains.shift();
+    if (!nextChain) return false;
+    this.state.bonusActionChain = nextChain;
+    const pack = this.getPack();
+    if (nextChain.kind === 'hypnosis') {
+      const opp = this.getPlayer(nextChain.targetOpponentId);
+      const actName = (pack.actionDefs[nextChain.actionId] || { name: nextChain.actionId }).name;
+      this.log(`🌀 ${player.name} 进入【催眠】借用行动：可执行 ${opp ? opp.name : '对手'} 的【${actName}】（锁定基础强度 ${nextChain.lockedStrength}）！`, 'highlight');
+    } else if (nextChain.kind === 'extra_action') {
+      this.log(`⚡ ${player.name} 进入【果敢额外行动】：可立即免费再执行 1 次行动！`, 'highlight');
+    }
+    return true;
+  }
+
+  // 主动跳过【催眠 / 果敢额外行动】连动状态
+  skipBonusActionChain() {
+    const bChain = this.state && this.state.bonusActionChain;
+    if (!bChain) return { ok: false, reason: '当前未处于催眠或额外行动连动状态' };
+    const player = this.getPlayer(bChain.playerId) || this.getActivePlayer();
+    const label = bChain.kind === 'hypnosis' ? '催眠借用行动' : '果敢额外行动';
+    this.state.bonusActionChain = null;
+    this.log(`⏭️ ${player.name} 跳过了本次【${label}】。`);
+    if (this.state.pendingQueue.length === 0 && this._activateNextBonusChain(player)) {
+      this.emitUpdate();
+      return { ok: true };
+    }
+    if (this.state.breakCounter <= 0 && !this._hasPendingOrActiveBonusChain(player)) {
+      this.triggerBreak();
+    }
+    this.finishTurn();
+    return { ok: true };
+  }
+
   _checkActionExecutionAllowed(player, actionId, xBoost = 0) {
     const chain = this.state && this.state.multiplierChain;
     if (chain && chain.playerId === player.id && chain.actionId !== actionId) {
@@ -2691,15 +3552,38 @@ export class ArkNovaEngine {
         reason: '正在执行【双重行动 (×2)】第 2 次行动，请继续执行当前行动或点击跳过第 2 次行动'
       };
     }
+    const bChain = this.state && this.state.bonusActionChain;
+    if (bChain && bChain.playerId === player.id) {
+      if (bChain.kind === 'hypnosis' && bChain.actionId !== actionId) {
+        return {
+          ok: false,
+          reason: '【催眠】借用行动生效中，请执行被催眠的行动卡或点击跳过催眠行动'
+        };
+      }
+      if (bChain.kind === 'extra_action' && Array.isArray(bChain.allowedActions) && !bChain.allowedActions.includes(actionId)) {
+        return {
+          ok: false,
+          reason: '【果敢额外行动】生效中，请选择允许的行动卡或点击跳过额外行动'
+        };
+      }
+    }
     if (xBoost < 0) return { ok: false, reason: 'X标记数量无效' };
     if (xBoost > player.xTokens) return { ok: false, reason: 'X标记不足' };
 
     const effectiveStrength = this.getActionStrength(player, actionId, xBoost);
-    const tok = this.ensureActionTokens(player)[actionId];
+    let isConstricted = false;
+    if (bChain && bChain.playerId === player.id && bChain.kind === 'hypnosis' && bChain.actionId === actionId) {
+      const opp = this.getPlayer(bChain.targetOpponentId);
+      const oppTok = opp ? this.ensureActionTokens(opp)[actionId] : null;
+      isConstricted = Boolean(oppTok && oppTok.constriction);
+    } else {
+      const tok = this.ensureActionTokens(player)[actionId];
+      isConstricted = Boolean(tok && tok.constriction);
+    }
     if (effectiveStrength < 1) {
       return {
         ok: false,
-        reason: (tok && tok.constriction)
+        reason: isConstricted
           ? '该行动受【缠绕 (-2强度)】影响，当前有效强度不足 1，请补充 X 标记或将其移回 1 号位换取 X 标记以解除缠绕'
           : '当前行动有效强度不足 1，无法执行'
       };
@@ -2708,6 +3592,32 @@ export class ArkNovaEngine {
   }
 
   _beginActionTokenUse(player, actionId, effectiveStrength) {
+    const bChain = this.state && this.state.bonusActionChain;
+    if (bChain && bChain.playerId === player.id && bChain.kind === 'hypnosis' && bChain.actionId === actionId) {
+      // 催眠借用对手行动卡：不动玩家自身标记与槽位，清除对手该卡上的负面标记
+      const opp = this.getPlayer(bChain.targetOpponentId);
+      if (opp) {
+        const oppTok = this.ensureActionTokens(opp)[actionId];
+        if (oppTok) {
+          oppTok.venom = false;
+          oppTok.constriction = false;
+        }
+      }
+      return {
+        wasInChain: false,
+        triggersMultiplier: false,
+        hadVenom: false,
+        hadConstriction: false,
+        bonusChainKind: 'hypnosis',
+        hypnosisOpponentId: bChain.targetOpponentId
+      };
+    }
+
+    const bonusChainKind = (bChain && bChain.playerId === player.id) ? bChain.kind : null;
+    if (bonusChainKind === 'extra_action') {
+      this.state.bonusActionChain = null;
+    }
+
     const tok = this.ensureActionTokens(player)[actionId];
     const chain = this.state && this.state.multiplierChain;
     const wasInChain = Boolean(chain && chain.playerId === player.id && chain.actionId === actionId);
@@ -2736,25 +3646,48 @@ export class ArkNovaEngine {
       this.log(`✨ ${player.name} 触发【${actName}】上的【双重行动 (×2)】（锁定强度 ${effectiveStrength}），本行动完成后可连续再执行 1 次！`, 'highlight');
     }
 
-    return { wasInChain, triggersMultiplier, hadVenom, hadConstriction };
+    return { wasInChain, triggersMultiplier, hadVenom, hadConstriction, bonusChainKind };
   }
 
   _completeActionExecution(player, actionId, preTok) {
-    if (preTok && preTok.triggersMultiplier) {
-      // 双重行动第 1 次完成：暂不滑回 1 号槽、暂不切换回合、暂缓休息至第 2 次结束后结算
-      this.emitUpdate();
-      return;
-    }
-    if (preTok && preTok.wasInChain) {
-      this.state.multiplierChain = null;
-      this._slideActionToSlot1Raw(player, actionId);
-      if (this.state.breakCounter <= 0) {
+    if (preTok && preTok.bonusChainKind === 'hypnosis') {
+      const opp = this.getPlayer(preTok.hypnosisOpponentId);
+      this.state.bonusActionChain = null;
+      if (opp) {
+        this._slideActionToSlot1Raw(opp, actionId);
+      }
+      if (this.state.pendingQueue.length === 0 && this._activateNextBonusChain(player)) {
+        this.emitUpdate();
+        return;
+      }
+      if (this.state.pendingQueue.length === 0 && this.state.breakCounter <= 0 && !this._hasPendingOrActiveBonusChain(player)) {
         this.triggerBreak();
       }
       this.finishTurn();
       return;
     }
+
+    if (preTok && preTok.triggersMultiplier) {
+      // 双重行动第 1 次完成：暂不滑回 1 号槽、暂不切换回合、暂缓休息至第 2 次结束后结算
+      this.emitUpdate();
+      return;
+    }
+
+    if (preTok && preTok.wasInChain) {
+      this.state.multiplierChain = null;
+    }
     this._slideActionToSlot1Raw(player, actionId);
+
+    // 若本行动触发了催眠或果敢额外行动（且当前无待决弹窗），立即激活 bonusActionChain，暂不切下一位玩家
+    if (this.state.pendingQueue.length === 0 && this._activateNextBonusChain(player)) {
+      this.emitUpdate();
+      return;
+    }
+
+    // 若待决弹窗结束后可能有 _pendingBonusChains（例如人类正在选 hypnosis_pick），延后在 _checkPostPendingTurnAdvance 处理
+    if (this.state.pendingQueue.length === 0 && this.state.breakCounter <= 0 && !this._hasPendingOrActiveBonusChain(player)) {
+      this.triggerBreak();
+    }
     this.finishTurn();
   }
 
@@ -2768,7 +3701,11 @@ export class ArkNovaEngine {
     this.state.multiplierChain = null;
     this._slideActionToSlot1Raw(player, actId);
     this.log(`⏭️ ${player.name} 跳过【${actName}】的第 2 次双重行动，行动卡已滑回 1 号槽位。`);
-    if (this.state.breakCounter <= 0) {
+    if (this.state.pendingQueue.length === 0 && this._activateNextBonusChain(player)) {
+      this.emitUpdate();
+      return { ok: true };
+    }
+    if (this.state.breakCounter <= 0 && !this._hasPendingOrActiveBonusChain(player)) {
       this.triggerBreak();
     }
     this.finishTurn();
@@ -2784,6 +3721,15 @@ export class ArkNovaEngine {
         ok: false,
         reason: '正在执行【双重行动 (×2)】第 2 次行动，请继续执行当前行动或点击跳过第 2 次行动'
       };
+    }
+    const bChain = this.state && this.state.bonusActionChain;
+    if (bChain && bChain.playerId === player.id) {
+      if (bChain.kind === 'hypnosis') {
+        return { ok: false, reason: '【催眠】借用行动不可换取 X 标记，请执行被催眠行动或点击跳过催眠行动' };
+      }
+      if (bChain.kind === 'extra_action') {
+        this.state.bonusActionChain = null;
+      }
     }
     const pack = this.getPack();
     const actName = (pack.actionDefs[actionId] || { name: actionId }).name;
@@ -2837,9 +3783,9 @@ export class ArkNovaEngine {
 
     if (mode === 'snap') {
       if (!table.canSnap) return { ok: false, reason: '当前强度不可执行直接拿取(Snap)' };
-      const reach = getReputationReach(player.reputation);
-      if (snapIndex === null || snapIndex + 1 > reach || !this.state.display[snapIndex]) {
-        return { ok: false, reason: '所选展示区卡牌超出声望范围' };
+      // 原版规则：Snap（截胡）无视声望范围限制，可免费从收藏夹 1~6 任意槽位直接拿取 1 张牌！
+      if (snapIndex === null || snapIndex < 0 || snapIndex >= this.state.display.length || !this.state.display[snapIndex]) {
+        return { ok: false, reason: '所选展示区槽位为空' };
       }
     }
 
@@ -2851,14 +3797,15 @@ export class ArkNovaEngine {
     let summaryMeta = null;
     if (mode === 'snap') {
       const picked = this.state.display.splice(snapIndex, 1)[0];
+      this._onDisplayCardTaken(picked, player);
       player.hand.push(picked);
       const next = this.drawFromDeck(1)[0];
       if (next) this._pushToDisplay(next, true);
-      this.log(`🃏 ${player.name} 执行【卡牌 ${strength}】直接拿取了展示区的【${picked.name}】！`, 'highlight');
+      this.log(`🃏 ${player.name} 执行【卡牌 ${strength}】截胡拿取了展示区的【${picked.name}】！`, 'highlight');
       summaryMeta = {
         kind: 'cards',
-        title: `拿取展示卡 · ${picked.name}`,
-        subtitle: `强度 ${strength} 直接拿取声望范围内的展示卡`,
+        title: `截胡展示卡 · ${picked.name}`,
+        subtitle: `强度 ${strength} 无视声望范围免费拿取收藏夹卡牌`,
         visualType: 'card',
         visualUrl: picked.photoUrl,
         extraDeltas: [{ icon: 'cards', label: '+1 牌', tone: 'sky' }, { icon: 'coffee', label: '休 +2', tone: 'gold' }]
@@ -3185,7 +4132,9 @@ export class ArkNovaEngine {
             ok: false,
             reason: project.checkMode === 'release_animal'
               ? '园区内尚无符合该放归项目标识与体型要求的已入驻动物'
-              : '尚未满足该保护项目的任何档位标识需求'
+              : project.checkMode === 'breeding_program'
+                ? '尚未拥有对应大洲合作动物园/学院结盟或该类别标识不足 2 个'
+                : '尚未满足该保护项目的任何档位标识需求'
           };
         }
         if (project.checkMode === 'release_animal') {
@@ -3219,7 +4168,9 @@ export class ArkNovaEngine {
             ok: false,
             reason: project.checkMode === 'release_animal'
               ? '园区内没有符合所选放归档位体型的动物，或该档位已被占据'
-              : '尚未满足该保护项目所选档位需求或该档位已被占据'
+              : project.checkMode === 'breeding_program'
+                ? '尚未拥有对应大洲合作动物园/学院结盟、该类别标识不足 2 个或该档位已被占据'
+                : '尚未满足该保护项目所选档位需求或该档位已被占据'
           };
         }
         if (project.checkMode === 'release_animal') {
@@ -3506,6 +4457,239 @@ export class ArkNovaEngine {
         player.xTokens += 1;
         this.log(`✖️ ${player.name} 所有行动卡均已有标记，改为获得 +1 ✖️ 补偿！`, 'highlight');
       }
+    } else if (item.type === 'pick_pool_cards') {
+      const skipped = Boolean(safePayload.skipped);
+      const selectedIds = Array.isArray(safePayload.selectedCardIds)
+        ? safePayload.selectedCardIds
+        : (Array.isArray(safePayload.selectedIds) ? safePayload.selectedIds : []);
+      if (!skipped) {
+        const want = Math.min(item.pickCount || 1, (item.candidates || []).length);
+        if (selectedIds.length === 0 && !item.allowSkip) {
+          return { ok: false, reason: `请选择 ${want} 张卡牌` };
+        }
+        const chosenIds = selectedIds.slice(0, want);
+        if (item.subKind === 'snapping') {
+          const pickedNames = [];
+          for (const cid of chosenIds) {
+            const dIdx = this.state.display.findIndex(c => c.id === cid);
+            if (dIdx >= 0) {
+              const [card] = this.state.display.splice(dIdx, 1);
+              this._onDisplayCardTaken(card, player);
+              player.hand.push(card);
+              pickedNames.push(card.name);
+              const next = this.drawFromDeck(1)[0];
+              if (next) this._pushToDisplay(next, true);
+            }
+          }
+          if (pickedNames.length) {
+            this.log(`🦅 ${player.name} 发动【精准截胡】免费拿取【${pickedNames.join('、')}】加入手牌！`, 'highlight');
+          }
+        } else if (item.subKind === 'scavenging') {
+          for (const cid of chosenIds) {
+            const dIdx = this.state.discardPile.findIndex(c => c.id === cid);
+            if (dIdx >= 0) {
+              const [card] = this.state.discardPile.splice(dIdx, 1);
+              player.hand.push(card);
+              this.log(`🦴 ${player.name} 发动【食腐寻回】，从弃牌堆捞回【${card.name}】！`, 'highlight');
+            }
+          }
+        } else if (item.subKind === 'assertion') {
+          const pool = this.state.unselectedBaseProjects || [];
+          for (const cid of chosenIds) {
+            const pIdx = pool.findIndex(c => c.id === cid);
+            if (pIdx >= 0) {
+              const [prj] = pool.splice(pIdx, 1);
+              player.hand.push(prj);
+              this.log(`🦏 ${player.name} 发动【威慑】，从游戏盒索取基础项目【${prj.name}】加入手牌！`, 'highlight');
+            }
+          }
+        } else if (item.subKind === 'shark_attack') {
+          for (const cid of chosenIds) {
+            const dIdx = this.state.display.findIndex(c => c.id === cid);
+            if (dIdx >= 0) {
+              const [target] = this.state.display.splice(dIdx, 1);
+              this._onDisplayCardFlushed(target, '深海掠食');
+              const next = this.drawFromDeck(1)[0];
+              if (next) this._pushToDisplay(next, true);
+              const gainedAppeal = Math.max(1, Math.floor((target.appeal || 0) / 2));
+              player.coins += 2;
+              this.gainAppeal(player, gainedAppeal, `${item.cardName || '深海掠食'}捕食【${target.name}】`);
+            }
+          }
+        } else if (item.subKind === 'mark') {
+          if (!this.state.markedDisplayCards || typeof this.state.markedDisplayCards !== 'object') {
+            this.state.markedDisplayCards = {};
+          }
+          for (const cid of chosenIds) {
+            const target = this.state.display.find(c => c.id === cid);
+            if (target) {
+              this.state.markedDisplayCards[target.id] = player.id;
+              this.log(`🎯 ${player.name} 在收藏夹【${target.name}】上放置了洄游追踪信标！`, 'highlight');
+            }
+          }
+        } else if (item.subKind === 'digging_discard_hand') {
+          let cycled = false;
+          for (const cid of chosenIds) {
+            const hIdx = player.hand.findIndex(c => c.id === cid);
+            if (hIdx >= 0) {
+              const [dropped] = player.hand.splice(hIdx, 1);
+              this.state.discardPile.push(dropped);
+              const drawn = this.drawFromDeck(1);
+              player.hand.push(...drawn);
+              cycled = true;
+              this.log(`🐾 ${player.name} 挖掘弃置【${dropped.name}】并抽取了 1 张新牌。`);
+            }
+          }
+          this.state.pendingQueue.splice(idx, 1);
+          if (cycled && (item.remainingAfter || 0) > 0) {
+            this._enqueueDiggingStep(player, item.remainingAfter, item.cardName);
+          }
+          this._pruneInvalidPendingDecisions();
+          this._checkPostPendingTurnAdvance();
+          this.emitUpdate();
+          return { ok: true };
+        }
+      }
+    } else if (item.type === 'generic_option_pick') {
+      const skipped = Boolean(safePayload.skipped);
+      const optId = safePayload.optionId;
+      if (!skipped) {
+        if (!optId && !item.allowSkip) {
+          return { ok: false, reason: '请选择 1 个选项' };
+        }
+        if (item.subKind === 'pilfer_target') {
+          const victim = this.getPlayer(optId);
+          this.state.pendingQueue.splice(idx, 1);
+          if (victim) {
+            this._executePilferAgainst(player, victim, item.cardName);
+          }
+          this._pruneInvalidPendingDecisions();
+          this._checkPostPendingTurnAdvance();
+          this.emitUpdate();
+          return { ok: true };
+        } else if (item.subKind === 'pilfer_victim_choice') {
+          const attacker = this.getPlayer(item.attackerId);
+          const terms = this.getPack().preset.terms;
+          if (attacker) {
+            if (optId === 'pay_5_coins' && player.coins >= 5) {
+              player.coins -= 5;
+              attacker.coins += 5;
+              this.log(`🦝 ${player.name} 选择向 ${attacker.name} 支付 5 ${terms.coin} 保护手牌！`, 'highlight');
+            } else if (player.hand.length > 0) {
+              const rIdx = Math.floor(Math.random() * player.hand.length);
+              const [stolen] = player.hand.splice(rIdx, 1);
+              if (stolen) {
+                attacker.hand.push(stolen);
+                this.log(`🦝 ${player.name} 选择让 ${attacker.name} 随机抽走了【${stolen.name}】！`, 'highlight');
+              }
+            }
+          }
+        } else if (item.subKind === 'hypnosis_pick' && optId) {
+          const [oppId, actId] = String(optId).split(':');
+          const opp = this.getPlayer(oppId);
+          if (opp && ACTION_IDS.includes(actId)) {
+            const slot = Math.max(1, opp.actionOrder.indexOf(actId) + 1);
+            if (!Array.isArray(player._pendingBonusChains)) player._pendingBonusChains = [];
+            player._pendingBonusChains.push({
+              kind: 'hypnosis',
+              playerId: player.id,
+              targetOpponentId: opp.id,
+              actionId: actId,
+              lockedStrength: slot
+            });
+            const actName = (this.getPack().actionDefs[actId] || { name: actId }).name;
+            this.log(`🌀 ${player.name} 选择催眠借用 ${opp.name} 的【${actName}】（槽位 ${slot}）！`, 'highlight');
+          }
+        } else if (item.subKind === 'resistance_pick' && optId) {
+          const drawn = Array.isArray(item.drawnFinalCards) ? item.drawnFinalCards : [];
+          const picked = drawn.find(fc => fc.id === optId) || drawn[0];
+          if (picked) {
+            this._syncPlayerFinalCard(player);
+            player.finalCards.push(picked);
+            this._syncPlayerFinalCard(player);
+            if (!Array.isArray(this.state.finalCardsDeck)) this.state.finalCardsDeck = [];
+            drawn.filter(fc => fc.id !== picked.id).forEach(fc => this.state.finalCardsDeck.unshift(fc));
+            this.log(`🐘 ${player.name} 发动【坚韧】追加终局计分卡【${picked.name}】（当前共 ${player.finalCards.length} 张终局目标）！`, 'highlight');
+          }
+        } else if (item.subKind === 'digging_step' && optId) {
+          this.state.pendingQueue.splice(idx, 1);
+          const rem = item.remaining || 1;
+          if (optId === 'cycle_hand' && player.hand.length > 0) {
+            this.state.pendingQueue.unshift({
+              id: `ab_dig_h_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+              playerId: player.id,
+              type: 'pick_pool_cards',
+              subKind: 'digging_discard_hand',
+              remainingAfter: rem - 1,
+              cardName: item.cardName,
+              title: `${item.cardName || '挖掘'}：选择要弃置的 1 张手牌（随后抽 1 张新牌）`,
+              subtitle: '选中的手牌将进入弃牌堆并立即从牌库补 1 张新牌',
+              candidates: player.hand.map(c => ({ ...c })),
+              pickCount: 1,
+              allowSkip: true,
+              ctaLabel: '弃置并抽 1 张新牌'
+            });
+          } else if (optId.startsWith('flush_slot_')) {
+            const slotIdx = Number(optId.slice('flush_slot_'.length));
+            if (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < this.state.display.length) {
+              const [removed] = this.state.display.splice(slotIdx, 1);
+              this._onDisplayCardFlushed(removed, '挖掘刷新');
+              const next = this.drawFromDeck(1)[0];
+              if (next) this._pushToDisplay(next, true);
+              this.log(`🐾 ${player.name} 挖掘弃置了收藏夹 #${slotIdx + 1}【${removed.name}】并补牌刷新！`);
+            }
+            if (rem - 1 > 0) {
+              this._enqueueDiggingStep(player, rem - 1, item.cardName);
+            }
+          }
+          this._pruneInvalidPendingDecisions();
+          this._checkPostPendingTurnAdvance();
+          this.emitUpdate();
+          return { ok: true };
+        } else if (item.subKind === 'posturing_pick' && optId) {
+          this.state.pendingQueue.splice(idx, 1);
+          const rem = item.remaining || 1;
+          const [bType, cellKey] = String(optId).split('@');
+          if ((bType === 'pavilion' || bType === 'kiosk') && cellKey) {
+            this._placeFreeBuilding(player, bType, cellKey);
+          }
+          if (rem - 1 > 0) {
+            this._enqueuePosturingStep(player, rem - 1, item.cardName);
+          }
+          this._pruneInvalidPendingDecisions();
+          this._checkPostPendingTurnAdvance();
+          this.emitUpdate();
+          return { ok: true };
+        } else if (item.subKind === 'boost_pick' && optId) {
+          const [dir, actId] = String(optId).split(':');
+          if (ACTION_IDS.includes(actId)) {
+            const actName = (this.getPack().actionDefs[actId] || { name: actId }).name;
+            if (dir === 'bottom') {
+              this._slideActionToSlot1Raw(player, actId);
+              this.log(`🚀 ${player.name} 发动【振奋】将【${actName}】移回 1 号槽位！`, 'highlight');
+            } else {
+              this._moveActionToSlot5Raw(player, actId);
+              this.log(`🚀 ${player.name} 发动【振奋】将【${actName}】直接推升至 5 号满蓄位！`, 'highlight');
+            }
+          }
+        } else if (item.subKind === 'symbiosis_pick' && optId) {
+          const targetAni = (player.zooAnimals || []).find(a => a.id === optId);
+          this.state.pendingQueue.splice(idx, 1);
+          if (targetAni && targetAni.ability) {
+            this.log(`🤝 ${player.name} 发动【生态共生】，复制触发【${targetAni.name}】的技能！`, 'highlight');
+            this._symbiosisDepth = (this._symbiosisDepth || 0) + 1;
+            try {
+              this._resolveAnimalAbility(player, targetAni);
+            } finally {
+              this._symbiosisDepth -= 1;
+            }
+          }
+          this._pruneInvalidPendingDecisions();
+          this._checkPostPendingTurnAdvance();
+          this.emitUpdate();
+          return { ok: true };
+        }
+      }
     } else if (item.type === 'pick_drawn_cards') {
       const cands = item.candidates || [];
       const clampedKeep = Math.min(item.keepCount || 0, cands.length);
@@ -3557,6 +4741,16 @@ export class ArkNovaEngine {
     }
 
     const active = this.getActivePlayer();
+
+    // 若本回合存在暂缓的咖啡休息（如跳跃推满或连动期间到达终点），且无活跃/待激活连动，则立即结算休息
+    if (
+      this.state.breakCounter <= 0 &&
+      !this.state.multiplierChain &&
+      !this._hasPendingOrActiveBonusChain(active) &&
+      this.state.pendingQueue.length === 0
+    ) {
+      this.triggerBreak();
+    }
 
     // 毒液 (Venom) 回合末结算：非双重连发中途，若本回合未使用带毒液行动卡且仍有毒液标记，则损失最多 2 金币
     const activeTokens = this.ensureActionTokens(active);
@@ -3615,12 +4809,25 @@ export class ArkNovaEngine {
       return;
     }
 
-    // 若正处于双重行动 (×2) 连发第 1 次产生的待决弹窗，绝不提前切到下一位玩家
-    if (this.state.multiplierChain) return;
+    // 若正处于双重行动 (×2) 或催眠/果敢额外行动连动期间产生的待决弹窗，绝不提前切到下一位玩家
+    if (this.state.multiplierChain || this.state.bonusActionChain) return;
 
     if (!this._waitingTurnAdvance) return;
     // 如果还有人类待决弹窗（不含起手），等弹窗选完再切下一位玩家，避免视角突然跳走
     if (this.state.pendingQueue.length > 0) return;
+
+    // 待决弹窗刚处理完（如人类刚选好催眠目标），若存在待激活的 bonusActionChain 则留在当前玩家继续执行！
+    const active = this.getActivePlayer();
+    if (this._activateNextBonusChain(active)) {
+      this._waitingTurnAdvance = false;
+      return;
+    }
+
+    // 若存在因连动/待决暂缓的咖啡休息，在切换玩家前补触休息结算
+    if (this.state.breakCounter <= 0) {
+      this.triggerBreak();
+      if (this.state.pendingQueue.length > 0) return;
+    }
 
     this._waitingTurnAdvance = false;
 
@@ -3639,10 +4846,13 @@ export class ArkNovaEngine {
 
   finalizeGame() {
     // 终局兜底：若整局无人达 10 保护点就结束且仍有玩家持有 2 张终局计分卡，先完成 2 选 1 舍弃
-    const anyMultiFinal = this.state.players.some(p => Array.isArray(p.finalCards) && p.finalCards.length > 1);
-    if (anyMultiFinal) {
-      this.state.finalCardDiscardTriggered = true;
-      this._triggerAllPlayersFinalCardDiscard('终局结算前完成终局计分卡 2 选 1');
+    // 注意：若本局已在 10 点里程碑触发过舍弃，持有 2 张终局卡的玩家系通过【坚韧 Resistance】合法获得，绝不再次强迫舍弃！
+    if (!this.state.finalCardDiscardTriggered) {
+      const anyMultiFinal = this.state.players.some(p => Array.isArray(p.finalCards) && p.finalCards.length > 1);
+      if (anyMultiFinal) {
+        this.state.finalCardDiscardTriggered = true;
+        this._triggerAllPlayersFinalCardDiscard('终局结算前完成终局计分卡 2 选 1');
+      }
     }
     if (this.state.pendingQueue.some(d => d.type === 'discard_final_card')) {
       this.state.awaitingFinalDiscardBeforeGameOver = true;

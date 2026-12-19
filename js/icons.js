@@ -481,6 +481,40 @@ export const ICONS = {
     <path fill="currentColor" d="M5.2 3.2h4.2L7.3 10.4 5.2 3.2zm9.4 0h4.2l-2.1 7.2-2.1-7.2z"/>
     <path fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" d="M12 9.4s-4.8 5-4.8 8a4.8 4.8 0 0 0 9.6 0c0-3-4.8-8-4.8-8z"/>
     <path fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" d="M9.9 17.6a2.1 2.1 0 0 0 2.1 2.1"/>
+  `,
+
+  // ==========================================================================
+  // 8. 原版全机制扩展图标 (v3.4.0 顺手牵羊 / 催眠 / 群居合住 / 洄游追踪)
+  // ==========================================================================
+
+  // 顺手牵羊 (Pilfering)：灵巧窃牌爪与金币
+  pilfering: `
+    <rect x="3.2" y="4.2" width="9.4" height="12.6" rx="1.6" transform="rotate(-10 7.9 10.5)" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6"/>
+    <circle cx="17.2" cy="7.6" r="3.4" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.55"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9.2 18.8l3.6-3.8c.9-.9 2.3-.9 3.2 0l1.6 1.6 3.2-2.2M13 11.4l2.2 2.2"/>
+    <circle cx="17.2" cy="7.6" r="1.05" fill="currentColor"/>
+  `,
+
+  // 催眠 (Hypnosis)：同心螺旋催眠瞳孔
+  hypnosis: `
+    <path fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" d="M2.2 12c2.5-4.2 6-6.4 9.8-6.4s7.3 2.2 9.8 6.4c-2.5 4.2-6 6.4-9.8 6.4s-7.3-2.2-9.8-6.4z"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M12 8.2a3.8 3.8 0 1 1-3.5 5.2 2.5 2.5 0 1 1 3.7-2.8 1.2 1.2 0 1 1-1.3 1.4"/>
+  `,
+
+  // 群居合住 (Flock)：双生兽群合住生境弧
+  flock: `
+    <path fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" d="M4.2 18.4c1.6 2 4.5 3.1 7.8 3.1s6.2-1.1 7.8-3.1"/>
+    <path fill="currentColor" fill-opacity="0.34" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" d="M8.4 4.8c-2 1.2-3.4 3.6-3.4 6.6 0 2.6 1.5 4.2 3.4 4.2V4.8z"/>
+    <path fill="currentColor" fill-opacity="0.6" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" d="M10.4 4.8v10.8c1.9 0 3.4-1.6 3.4-4.2 0-3-1.4-5.4-3.4-6.6z"/>
+    <path fill="currentColor" fill-opacity="0.34" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" d="M15.8 7.8c1.6 1 2.8 3 2.8 5.4 0 2.1-1.2 3.4-2.8 3.4V7.8z"/>
+  `,
+
+  // 洄游信标/追踪标记 (Mark)：声呐追踪准星与水波
+  mark: `
+    <circle cx="12" cy="11.2" r="6.4" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7"/>
+    <circle cx="12" cy="11.2" r="2.2" fill="currentColor"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="M12 2.4v2.6M12 17.4v2.2M3.2 11.2h2.6M18.2 11.2h2.6"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" d="M5.4 20.6c2.2 1.2 4.4 1.2 6.6 0s4.4-1.2 6.6 0"/>
   `
 };
 
@@ -510,7 +544,12 @@ export const ICON_ALIASES = {
   wizarding: 'wand',
   mult: 'multiplier',
   constrict: 'constriction',
-  poison: 'venom'
+  poison: 'venom',
+  pilfer: 'pilfering',
+  hypnotize: 'hypnosis',
+  herd: 'flock',
+  beacon: 'mark',
+  breeding_program: 'flock'
 };
 
 /**

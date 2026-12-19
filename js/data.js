@@ -194,7 +194,7 @@ export const ANIMAL_CARDS = [
     continent: 'asia', category: 'predator', extraTags: [],
     prereqTags: ['predator'], reqPartner: 'asia', reqAnimLvl2: true,
     appeal: 9, conservation: 1, rep: 1,
-    ability: { id: 'predator', val: 4, title: '顶级掠食 4', desc: '翻开牌库顶 4 张牌，可将其中 1 张动物牌加入手牌。' },
+    ability: { id: 'extra_action', action: 'choose', title: '百兽果敢', desc: '本次动物行动结束后，本回合立即免费额外执行 1 次任意行动卡！' },
     photoUrl: './assets/cards/ani_401.jpg',
     palette: ['#d97706', '#1e293b', '#f8fafc']
   },
@@ -205,7 +205,7 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'predator', extraTags: [],
     prereqTags: ['predator'], reqPartner: null, reqAnimLvl2: false,
     appeal: 8, conservation: 0, rep: 0,
-    ability: { id: 'pack', val: 'predator', title: '狮群之王', desc: '你的动物园中每有 1 个食肉动物标识（含本卡），额外获得 +1 🎟️ 魅力（最多+4）。' },
+    ability: { id: 'hypnosis', val: 3, title: '王者凝视 3', desc: '指定 1 名魅力≥5且魅力高于你的对手：借用其 1~3 号槽中的 1 张行动卡立即执行 1 次行动，并将其该行动卡滑回 1 号位（单人模式补偿 +2 ✖️ 标记）。' },
     photoUrl: './assets/cards/ani_402.jpg',
     palette: ['#ca8a04', '#78350f', '#fef08a']
   },
@@ -216,7 +216,7 @@ export const ANIMAL_CARDS = [
     continent: 'asia', category: 'predator', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 1, rep: 0,
-    ability: { id: 'jumping', val: 3, title: '岩壁飞跃 3', desc: '获得 +3 💰，或推进咖啡杯 2 格并获得 +1 ✖️ 标记。' },
+    ability: { id: 'jumping', val: 3, title: '岩壁飞跃 3', desc: '推进咖啡休息条 3 格并立即获得 +3 💰 金币（若推满触发休息额外获 +1 ✖️ 标记）。' },
     photoUrl: './assets/cards/ani_403.jpg',
     palette: ['#94a3b8', '#334155', '#f1f5f9']
   },
@@ -227,7 +227,7 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'predator', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 0, rep: 0,
-    ability: { id: 'sprint', val: 3, title: '疾驰 3', desc: '从牌库顶抽 3 张牌，保留 1 张加入手牌，其余弃置。' },
+    ability: { id: 'boost', action: 'choose', title: '疾驰振奋', desc: '任选你的 1 张行动卡，将其直接推升至 5 号满蓄位（或移回 1 号位）！' },
     photoUrl: './assets/cards/ani_404.jpg',
     palette: ['#eab308', '#422006', '#fef9c3']
   },
@@ -260,7 +260,7 @@ export const ANIMAL_CARDS = [
     continent: 'australia', category: 'predator', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 1,
-    ability: { id: 'pouch', val: 1, title: '育儿袋 1', desc: '可从手牌塞入最多 1 张牌垫于此动物下方，额外获得 +2 🎟️ 魅力！' },
+    ability: { id: 'scavenging', val: 4, title: '荒野食腐 4', desc: '从弃牌堆随机检视最多 4 张牌，任选其中 1 张捞回手牌。' },
     photoUrl: './assets/cards/ani_407.jpg',
     palette: ['#1e293b', '#dc2626', '#f8fafc']
   },
@@ -284,7 +284,7 @@ export const ANIMAL_CARDS = [
     continent: 'asia', category: 'bear', extraTags: ['herbivore'],
     prereqTags: ['science'], reqPartner: 'asia', reqAnimLvl2: false,
     appeal: 8, conservation: 2, rep: 1,
-    ability: { id: 'iconic', val: 2, title: '国宝魅力', desc: '入驻轰动全城：立即获得 +1 ✖️ 标记与 +4 💰 门票热潮！' },
+    ability: { id: 'resistance', val: 2, title: '国宝坚韧', desc: '从终局计分卡牌堆顶抽 2 张终局卡，任选保留 1 张加入你的终局目标（终局可同时结算你保留的全部终局卡）！' },
     photoUrl: './assets/cards/ani_411.jpg',
     palette: ['#18181b', '#f8fafc', '#15803d']
   },
@@ -295,7 +295,7 @@ export const ANIMAL_CARDS = [
     continent: 'americas', category: 'bear', extraTags: ['predator'],
     prereqTags: [], reqPartner: null, reqAnimLvl2: true,
     appeal: 10, conservation: 1, rep: 0,
-    ability: { id: 'full_throated', val: 1, title: '极地霸主', desc: '获得 +1 📖 声望与 +1 ✖️ 标记。' },
+    ability: { id: 'full_throated', val: 1, title: '极地高歌', desc: '立即免费招募 1 名新的协会员工（若员工已满 4 名则改为获得 +4 💰 金币）。' },
     photoUrl: './assets/cards/ani_412.jpg',
     palette: ['#e0f2fe', '#0284c7', '#ffffff']
   },
@@ -306,7 +306,7 @@ export const ANIMAL_CARDS = [
     continent: 'europe', category: 'bear', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 0, rep: 0,
-    ability: { id: 'digging', val: 2, title: '掘地寻宝 2', desc: '可弃置最多 2 张手牌，每弃 1 张便从牌库抽 1 张新牌并获得 +2 💰。' },
+    ability: { id: 'digging', val: 2, title: '林地挖掘 2', desc: '最多执行 2 次：淘汰收藏夹 1 张牌并补牌刷新，或弃 1 张手牌从牌库抽 1 张新牌。' },
     photoUrl: './assets/cards/ani_413.jpg',
     palette: ['#78350f', '#451a03', '#fde68a']
   },
@@ -341,7 +341,7 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'herbivore', extraTags: [],
     prereqTags: [], reqPartner: 'africa', reqAnimLvl2: true,
     appeal: 11, conservation: 1, rep: 1,
-    ability: { id: 'resistance', val: 2, title: '陆地巨兽', desc: '从牌库抽 2 张终局计分或普通行动牌加入手牌（保留全部 2 张）！' },
+    ability: { id: 'resistance', val: 2, title: '巨象坚韧', desc: '从终局计分卡牌堆顶抽 2 张终局卡，任选保留 1 张加入你的终局目标（终局可同时结算你保留的全部终局卡）！' },
     photoUrl: './assets/cards/ani_421.jpg',
     palette: ['#57534e', '#a8a29e', '#fef3c7']
   },
@@ -352,7 +352,7 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'herbivore', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 8, conservation: 1, rep: 0,
-    ability: { id: 'assertion', val: 1, title: '铁甲冲锋', desc: '可直接从中央展示区无视声望拿取 1 张保护项目卡或获得 +5 💰！' },
+    ability: { id: 'assertion', val: 1, title: '铁甲威慑', desc: '检视开局未翻出而退回游戏盒的剩余基础保护项目，任选其中 1 张加入手牌！' },
     photoUrl: './assets/cards/ani_422.jpg',
     palette: ['#78716c', '#44403c', '#e7e5e4']
   },
@@ -370,7 +370,7 @@ export const ANIMAL_CARDS = [
   {
     id: 'ani_424', type: 'animal', number: 424,
     name: '美洲野牛', latin: 'Bison bison',
-    cost: 15, size: 4, water: 0, rock: 0,
+    cost: 15, size: 4, water: 0, rock: 0, flock: true,
     continent: 'americas', category: 'herbivore', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 0, rep: 0,
@@ -381,7 +381,7 @@ export const ANIMAL_CARDS = [
   {
     id: 'ani_425', type: 'animal', number: 425,
     name: '红大袋鼠', latin: 'Osphranter rufus',
-    cost: 13, size: 3, water: 0, rock: 0,
+    cost: 13, size: 3, water: 0, rock: 0, flock: true,
     continent: 'australia', category: 'herbivore', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 0, rep: 0,
@@ -392,11 +392,11 @@ export const ANIMAL_CARDS = [
   {
     id: 'ani_426', type: 'animal', number: 426,
     name: '阿尔卑斯羱羊', latin: 'Capra ibex',
-    cost: 11, size: 2, water: 0, rock: 1,
+    cost: 11, size: 2, water: 0, rock: 1, flock: true,
     continent: 'europe', category: 'herbivore', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 0, rep: 0,
-    ability: { id: 'jumping', val: 2, title: '峭壁跳跃 2', desc: '获得 +3 💰 或 +1 ✖️ 标记。' },
+    ability: { id: 'jumping', val: 2, title: '峭壁跳跃 2', desc: '推进咖啡休息条 2 格并立即获得 +2 💰 金币（若推满触发休息额外获 +1 ✖️ 标记）；群居合住。' },
     photoUrl: './assets/cards/ani_426.jpg',
     palette: ['#78716c', '#334155', '#f1f5f9']
   },
@@ -407,14 +407,14 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'herbivore', extraTags: ['water'],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 8, conservation: 0, rep: 0,
-    ability: { id: 'full_throated', val: 1, title: '水域领主', desc: '立即获得 +1 📖 声望与 +3 💰。' },
+    ability: { id: 'assertion', val: 1, title: '水域威慑', desc: '检视开局未翻出而退回游戏盒的剩余基础保护项目，任选其中 1 张加入手牌！' },
     photoUrl: './assets/cards/ani_427.jpg',
     palette: ['#475569', '#0284c7', '#e0f2fe']
   },
   {
     id: 'ani_428', type: 'animal', number: 428,
     name: '马来貘', latin: 'Tapirus indicus',
-    cost: 12, size: 3, water: 1, rock: 0,
+    cost: 12, size: 3, water: 1, rock: 0, flock: true,
     continent: 'asia', category: 'herbivore', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 0, rep: 1,
@@ -431,7 +431,7 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'primate', extraTags: [],
     prereqTags: ['primate'], reqPartner: null, reqAnimLvl2: false,
     appeal: 8, conservation: 1, rep: 0,
-    ability: { id: 'iconic', val: 1, title: '银背族长', desc: '立即获得 +1 📖 声望与 +1 ✖️ 标记。' },
+    ability: { id: 'hypnosis', val: 3, title: '银背震慑 3', desc: '指定 1 名魅力≥5且魅力高于你的对手：借用其 1~3 号槽中的 1 张行动卡立即执行 1 次行动，并将其该行动卡滑回 1 号位（单人模式补偿 +2 ✖️ 标记）。' },
     photoUrl: './assets/cards/ani_431.jpg',
     palette: ['#27272a', '#52525b', '#d4d4d8']
   },
@@ -464,7 +464,7 @@ export const ANIMAL_CARDS = [
     continent: 'africa', category: 'primate', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 0,
-    ability: { id: 'sunbathing', val: 3, title: '日光浴 3', desc: '可卖出最多 3 张手牌，每张换取 +4 💰 金币！' },
+    ability: { id: 'pilfering', title: '顺手牵羊', desc: '指定 1 名魅力≥5且在魅力或保护轨领先你的对手：由其选择支付给你 5 💰，或让你随机抽取其 1 张手牌（单人模式获得 5 💰）。' },
     photoUrl: './assets/cards/ani_434.jpg',
     palette: ['#71717a', '#18181b', '#fafafa']
   },
@@ -499,7 +499,7 @@ export const ANIMAL_CARDS = [
     continent: 'europe', category: 'bird', extraTags: ['predator'],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 0, rep: 1,
-    ability: { id: 'perception', val: 4, title: '鹰眼俯瞰 4', desc: '检视牌库顶 4 张牌，任选 1 张加入手牌！' },
+    ability: { id: 'snapping', val: 1, title: '鹰爪截胡 1', desc: '无视声望范围限制，立即从中央收藏夹任意 1~6 号槽位免费拿取 1 张牌加入手牌。' },
     photoUrl: './assets/cards/ani_441.jpg',
     palette: ['#78350f', '#d97706', '#fef3c7']
   },
@@ -510,7 +510,7 @@ export const ANIMAL_CARDS = [
     continent: 'americas', category: 'bird', extraTags: [],
     prereqTags: ['bird'], reqPartner: null, reqAnimLvl2: false,
     appeal: 7, conservation: 1, rep: 0,
-    ability: { id: 'glide', val: 2, title: '乘风滑翔 2', desc: '立即获得 +1 📖 声望并从牌库抽 1 张牌！' },
+    ability: { id: 'scavenging', val: 4, title: '高空食腐 4', desc: '从弃牌堆随机检视最多 4 张牌，任选其中 1 张捞回手牌。' },
     photoUrl: './assets/cards/ani_442.jpg',
     palette: ['#1e293b', '#f8fafc', '#64748b']
   },
@@ -521,7 +521,7 @@ export const ANIMAL_CARDS = [
     continent: 'europe', category: 'bird', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 0, rep: 0,
-    ability: { id: 'pack', val: 'bird', title: '红羽群舞', desc: '你的动物园中每有 1 个鸟类标识（含本卡），额外获得 +1 🎟️ 魅力（最多+3）。' },
+    ability: { id: 'posturing', val: 1, title: '红羽炫耀', desc: '立即在园区合法空位免费建造 1 座凉亭（+1 🎟️ 魅力）或报刊亭！' },
     photoUrl: './assets/cards/ani_443.jpg',
     palette: ['#f43f5e', '#fda4af', '#0284c7']
   },
@@ -532,7 +532,7 @@ export const ANIMAL_CARDS = [
     continent: 'australia', category: 'bird', extraTags: ['water'],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 7, conservation: 0, rep: 1,
-    ability: { id: 'iconic', val: 1, title: '南极绅士', desc: '获得 +4 💰 金币与 +1 ✖️ 标记。' },
+    ability: { id: 'boost', action: 'association', title: '极地振奋', desc: '将你的【协会】行动卡直接推升至 5 号满蓄位（或移回 1 号位）！' },
     photoUrl: './assets/cards/ani_444.jpg',
     palette: ['#0f172a', '#eab308', '#f8fafc']
   },
@@ -554,7 +554,7 @@ export const ANIMAL_CARDS = [
     continent: 'australia', category: 'bird', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 3, conservation: 0, rep: 1,
-    ability: { id: 'sprint', val: 2, title: '林间欢鸣 2', desc: '从牌库抽 2 张牌，保留 1 张加入手牌。' },
+    ability: { id: 'pilfering', title: '林间窃宝', desc: '指定 1 名魅力≥5且在魅力或保护轨领先你的对手：由其选择支付给你 5 💰，或让你随机抽取其 1 张手牌（单人模式获得 5 💰）。' },
     photoUrl: './assets/cards/ani_446.jpg',
     palette: ['#78350f', '#38bdf8', '#f8fafc']
   },
@@ -681,7 +681,7 @@ export const ANIMAL_CARDS = [
     continent: 'europe', category: 'predator', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 1,
-    ability: { id: 'predator', val: 2, title: '林影伏击 2', desc: '翻开牌库顶 2 张牌，可将其中 1 张动物牌加入手牌。' },
+    ability: { id: 'pilfering', title: '暗影潜窃', desc: '指定 1 名魅力≥5且在魅力或保护轨领先你的对手：由其选择支付给你 5 💰，或让你随机抽取其 1 张手牌（单人模式获得 5 💰）。' },
     photoUrl: './assets/cards/ani_471.jpg',
     palette: ['#92400e', '#57534e', '#fef3c7']
   },
@@ -692,7 +692,7 @@ export const ANIMAL_CARDS = [
     continent: 'europe', category: 'bird', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 1,
-    ability: { id: 'glide', val: 1, title: '季风迁徙', desc: '立即获得 +1 📖 声望并从牌库抽 1 张牌！' },
+    ability: { id: 'snapping', val: 1, title: '长喙截胡 1', desc: '无视声望范围限制，立即从中央收藏夹任意 1~6 号槽位免费拿取 1 张牌加入手牌。' },
     photoUrl: './assets/cards/ani_472.jpg',
     palette: ['#f8fafc', '#dc2626', '#0284c7']
   },
@@ -710,11 +710,11 @@ export const ANIMAL_CARDS = [
   {
     id: 'ani_474', type: 'animal', number: 474,
     name: '欧洲盘羊', latin: 'Ovis gmelini',
-    cost: 11, size: 2, water: 0, rock: 1,
+    cost: 11, size: 2, water: 0, rock: 1, flock: true,
     continent: 'europe', category: 'herbivore', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 0, rep: 0,
-    ability: { id: 'jumping', val: 2, title: '岩脊跃迁 2', desc: '立即获得 +3 💰 金币！' },
+    ability: { id: 'flock', title: '群居合住', desc: '若园内已有至少 1 只已入驻标准围栏且围栏尺寸 ≥ 本卡所需空间的食草动物，本卡可 0 新占地免费合住进同一围栏！' },
     photoUrl: './assets/cards/ani_474.jpg',
     palette: ['#78350f', '#57534e', '#e7e5e4']
   },
@@ -725,7 +725,7 @@ export const ANIMAL_CARDS = [
     continent: 'australia', category: 'bird', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 1, rep: 0,
-    ability: { id: 'pack', val: 'bird', title: '林冠鸣禽', desc: '你的动物园中每有 1 个鸟类标识（含本卡），额外获得 +1 🎟️ 魅力（最多+4）。' },
+    ability: { id: 'posturing', val: 1, title: '彩冠炫耀', desc: '立即在园区合法空位免费建造 1 座凉亭（+1 🎟️ 魅力）或报刊亭！' },
     photoUrl: './assets/cards/ani_475.jpg',
     palette: ['#1e293b', '#0284c7', '#dc2626']
   },
@@ -743,7 +743,7 @@ export const ANIMAL_CARDS = [
   {
     id: 'ani_477', type: 'animal', number: 477,
     name: '袋熊', latin: 'Vombatus ursinus',
-    cost: 10, size: 2, water: 0, rock: 1,
+    cost: 10, size: 2, water: 0, rock: 1, flock: true,
     continent: 'australia', category: 'herbivore', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 1,
@@ -758,7 +758,7 @@ export const ANIMAL_CARDS = [
     continent: 'americas', category: 'bear', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 1, rep: 0,
-    ability: { id: 'digging', val: 2, title: '安第斯寻宝', desc: '立即从牌库抽 1 张牌并获得 +3 💰 金币！' },
+    ability: { id: 'digging', val: 2, title: '安第斯挖掘 2', desc: '最多执行 2 次：淘汰收藏夹 1 张牌并补牌刷新，或弃 1 张手牌从牌库抽 1 张新牌。' },
     photoUrl: './assets/cards/ani_478.jpg',
     palette: ['#292524', '#d97706', '#fef3c7']
   },
@@ -769,7 +769,7 @@ export const ANIMAL_CARDS = [
     continent: 'americas', category: 'primate', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 1,
-    ability: { id: 'full_throated', val: 1, title: '冠层长啸', desc: '立即获得 +1 📖 声望与 +1 ✖️ 标记。' },
+    ability: { id: 'full_throated', val: 1, title: '冠层高歌', desc: '立即免费招募 1 名新的协会员工（若员工已满 4 名则改为获得 +4 💰 金币）。' },
     photoUrl: './assets/cards/ani_479.jpg',
     palette: ['#18181b', '#15803d', '#d4d4d8']
   },
@@ -780,7 +780,7 @@ export const ANIMAL_CARDS = [
     continent: 'asia', category: 'bear', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 1, rep: 0,
-    ability: { id: 'digging', val: 2, title: '林下掘蜜', desc: '立即从牌库抽 1 张牌并获得 +3 💰 金币！' },
+    ability: { id: 'digging', val: 2, title: '林下挖掘 2', desc: '最多执行 2 次：淘汰收藏夹 1 张牌并补牌刷新，或弃 1 张手牌从牌库抽 1 张新牌。' },
     photoUrl: './assets/cards/ani_480.jpg',
     palette: ['#1e293b', '#78350f', '#fde68a']
   },
@@ -1240,13 +1240,13 @@ export const DECK_CONSERVATION_PROJECTS = [
   },
   {
     id: 'prj_113', type: 'project', number: 113,
-    name: '草原食草兽群繁育',
-    desc: '统计你拥有的食草动物 🌿 标识总数。',
-    checkMode: 'tag_count', targetTag: 'herbivore', icon: '🌿',
+    name: '食草动物跨洲繁育计划',
+    desc: '跨洲合作繁育：拥有对应大洲合作动物园 + 至少 2 个食草动物 🌿 标识即可认领该档位，获得 +2 🛡️ 保护点与 +1 📖 声望。',
+    checkMode: 'breeding_program', targetTag: 'herbivore', icon: '🌿',
     tiers: [
-      { id: 't3', need: 5, label: '5个食草', conservation: 5 },
-      { id: 't2', need: 4, label: '4个食草', conservation: 4 },
-      { id: 't1', need: 2, label: '2个食草', conservation: 2 }
+      { id: 't3', partnerReq: 'africa',   tagReq: 'herbivore', tagNeed: 2, need: '非盟+2草', label: '非洲合作园+2食草', conservation: 2, rep: 1 },
+      { id: 't2', partnerReq: 'asia',     tagReq: 'herbivore', tagNeed: 2, need: '亚盟+2草', label: '亚洲合作园+2食草', conservation: 2, rep: 1 },
+      { id: 't1', partnerReq: 'americas', tagReq: 'herbivore', tagNeed: 2, need: '美盟+2草', label: '美洲合作园+2食草', conservation: 2, rep: 1 }
     ],
     photoUrl: './assets/cards/ani_424.jpg',
     palette: ['#166534', '#dcfce7']
@@ -1266,13 +1266,13 @@ export const DECK_CONSERVATION_PROJECTS = [
   },
   {
     id: 'prj_115', type: 'project', number: 115,
-    name: '灵长类雨林保护区',
-    desc: '统计你拥有的灵长类 🦍 标识总数。',
-    checkMode: 'tag_count', targetTag: 'primate', icon: '🦍',
+    name: '灵长类跨洲繁育计划',
+    desc: '跨洲合作繁育：拥有对应大洲合作动物园 + 至少 2 个灵长类 🦍 标识即可认领该档位，获得 +2 🛡️ 保护点与 +1 📖 声望。',
+    checkMode: 'breeding_program', targetTag: 'primate', icon: '🦍',
     tiers: [
-      { id: 't3', need: 5, label: '5个灵长', conservation: 5 },
-      { id: 't2', need: 4, label: '4个灵长', conservation: 4 },
-      { id: 't1', need: 2, label: '2个灵长', conservation: 2 }
+      { id: 't3', partnerReq: 'africa',   tagReq: 'primate', tagNeed: 2, need: '非盟+2灵', label: '非洲合作园+2灵长', conservation: 2, rep: 1 },
+      { id: 't2', partnerReq: 'asia',     tagReq: 'primate', tagNeed: 2, need: '亚盟+2灵', label: '亚洲合作园+2灵长', conservation: 2, rep: 1 },
+      { id: 't1', partnerReq: 'americas', tagReq: 'primate', tagNeed: 2, need: '美盟+2灵', label: '美洲合作园+2灵长', conservation: 2, rep: 1 }
     ],
     photoUrl: './assets/cards/prj_115.jpg',
     palette: ['#92400e', '#fef3c7']
