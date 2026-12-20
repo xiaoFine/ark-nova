@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.1';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.2';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
@@ -493,6 +493,28 @@ export class ArkNovaEngine {
     const tok = this.ensureActionTokens(player)[actionId];
     const penalty = tok && tok.constriction ? 2 : 0;
     return (idx + 1) - penalty + xBoost;
+  }
+
+  canUseActionCardNow(player, actionId) {
+    if (!player || !actionId) return { ok: false, reason: '无效的玩家或行动卡' };
+    const chain = this.state && this.state.multiplierChain;
+    if (chain && chain.playerId === player.id && chain.actionId !== actionId) {
+      return { ok: false, reason: '正在执行【双重行动 (×2)】第 2 次行动，请先完成或跳过当前双重行动' };
+    }
+    const bChain = this.state && this.state.bonusActionChain;
+    if (bChain && bChain.playerId === player.id) {
+      if (bChain.kind === 'hypnosis' && bChain.actionId !== actionId) {
+        return { ok: false, reason: '正在执行【催眠】借用行动，请先完成或跳过催眠行动' };
+      }
+      if (bChain.kind === 'extra_action' && Array.isArray(bChain.allowedActions) && !bChain.allowedActions.includes(actionId)) {
+        return { ok: false, reason: '当前【果敢额外行动】不允许选择该行动卡' };
+      }
+    }
+    return { ok: true };
+  }
+
+  getMinXBoostForStrength(player, actionId, minStrength = 1) {
+    return Math.max(0, minStrength - this.getActionStrength(player, actionId, 0));
   }
 
   isActionUpgraded(player, actionId) {

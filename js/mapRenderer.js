@@ -1922,6 +1922,43 @@ export class ZooMapRenderer {
     this._scheduleRender();
   }
 
+  focusBuildingInView(bld) {
+    if (!bld || !Array.isArray(bld.cells) || !bld.cells.length || !this.width || !this.height) return;
+    const player = this._getTargetPlayer();
+    const map = player ? this.engine.getMap(player) : null;
+    if (!map) return;
+
+    let sx = 0;
+    let sy = 0;
+    let count = 0;
+    for (const k of bld.cells) {
+      const c = this.engine.getMapCell(map, k);
+      if (!c) continue;
+      const p = this.cellToScreen(c.q, c.r);
+      sx += p.x;
+      sy += p.y;
+      count++;
+    }
+    if (!count) return;
+
+    const cx = sx / count;
+    const cy = sy / count;
+    const safeLeft = Math.min(this.width * 0.24, 155);
+    const safeRight = Math.max(safeLeft + 120, this.width - 215);
+    const safeTop = Math.min(this.height * 0.26, 168);
+    const safeBottom = Math.max(safeTop + 120, this.height - 270);
+
+    if (cx < safeLeft || cx > safeRight || cy < safeTop || cy > safeBottom) {
+      const targetX = (safeLeft + safeRight) * 0.5;
+      const targetY = (safeTop + safeBottom) * 0.5;
+      this.camPanX += (targetX - cx);
+      this.camPanY += (targetY - cy);
+      this._clampCameraPan();
+      this._invalidateStaticCaches();
+      this._scheduleRender();
+    }
+  }
+
   resize() {
     const parent = this.canvas.parentElement;
     if (!parent) return;
@@ -5698,29 +5735,49 @@ export class ZooMapRenderer {
 
       const isSpecial = ['aviary', 'reptile_house', 'petting_zoo', 'aquarium_small', 'aquarium_dome'].includes(bld.type);
       const hasOccupants = bld.occupants && bld.occupants.length > 0;
+      const isSelected = this.selectedEnclosureId === bld.id;
+      const isSelectable = this.selectableEnclosureIds.has(bld.id);
+
+      let label = '';
+      let textColor = '#d6ccb4';
+      let emphasized = false;
+      let trailingIcon = null;
 
       if (hasOccupants) {
         if (isSpecial) {
           const used = bld.usedSlots || bld.occupants.length;
-          const label = `${bld.name} · ${used}/${bld.capacity}`;
-          this._drawObsidianGoldPlaque(ctx, cx, plateY, label, '#f2dfa6', true);
+          label = `${bld.name} · ${used}/${bld.capacity}`;
+          textColor = '#f2dfa6';
+          emphasized = true;
         } else {
           const ani = bld.occupants[0];
           const cleanName = ani.name.replace(/\s*\([^)]*\)/g, '');
           const shortName = cleanName.length > 6 ? cleanName.slice(0, 6) : cleanName;
-          const label = `${shortName} · ${ani.appeal || 0}`;
-          this._drawObsidianGoldPlaque(ctx, cx, plateY, label, '#f4e1a8', true, 'appeal');
+          label = `${shortName} · ${ani.appeal || 0}`;
+          textColor = '#f4e1a8';
+          emphasized = true;
+          trailingIcon = 'appeal';
         }
       } else {
         const tags = [];
         if (bld.waterAdj > 0) tags.push(`水${bld.waterAdj}`);
         if (bld.rockAdj > 0) tags.push(`岩${bld.rockAdj}`);
-        const label = isSpecial
+        label = isSpecial
           ? `${bld.name} · 0/${bld.capacity}`
           : `${bld.size}格围栏${tags.length ? ' · ' + tags.join(' ') : ''}`;
-        const highlight = this.selectableEnclosureIds.has(bld.id) || this.selectedEnclosureId === bld.id;
-        this._drawObsidianGoldPlaque(ctx, cx, plateY, label, highlight ? '#d9f99d' : '#d6ccb4', highlight);
       }
+
+      if (isSelected) {
+        label = `✓ 入驻 · ${label}`;
+        textColor = '#fef08a';
+        emphasized = true;
+      } else if (isSelectable) {
+        label = `可选 · ${label}`;
+        textColor = '#bbf7d0';
+        emphasized = true;
+      }
+
+      this._drawObsidianGoldPlaque(ctx, cx, plateY, label, textColor, emphasized, trailingIcon);
     }
   }
 

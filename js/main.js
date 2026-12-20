@@ -8,15 +8,15 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.1';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.1';
-import { ArkNovaEngine } from './engine.js?v=3.4.1';
-import { ArkNovaAI } from './ai.js?v=3.4.1';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.4.1';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.1';
+} from './data.js?v=3.4.2';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.2';
+import { ArkNovaEngine } from './engine.js?v=3.4.2';
+import { ArkNovaAI } from './ai.js?v=3.4.2';
+import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.4.2';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.2';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.1';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.1';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.2';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.2';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -1958,7 +1958,8 @@ class ArkNovaApp {
           selected = this.activeAction.snapIndex === idx;
         } else if (this.activeAction.id === 'animals' && this.engine.isActionUpgraded(activePlayer, 'animals')) {
           const chk = this.engine.canPlayAnimal(activePlayer, card, idx);
-          playable = chk.ok;
+          const maxAniStr = this.engine.getActionStrength(activePlayer, 'animals', activePlayer.xTokens);
+          playable = chk.ok && maxAniStr >= 2;
           discountedCost = this.engine.getAnimalCost(activePlayer, card, idx);
           selected = (this.activeAction.selectedPlays || []).some(p => p.cardId === card.id);
         } else if (this.activeAction.id === 'sponsors' && this.engine.isActionUpgraded(activePlayer, 'sponsors')) {
@@ -2111,6 +2112,7 @@ class ArkNovaApp {
       stagedAnchorKey: null,
       buildMenuOpen: true,
       selectedPlays: [],
+      focusedPlayIndex: 0,
       selectHint: '',
       stagedTask: null,
       assocError: '',
@@ -2566,10 +2568,13 @@ class ArkNovaApp {
       `;
     }
 
-    // 3. ANIMALS 抽屉
+    // 3. ANIMALS 抽屉 (双动物聚焦切换 + 围栏按钮组与 2.5D 地图双向同步)
     else if (act.id === 'animals') {
       const maxAni = totalStr >= 5 ? 2 : totalStr >= 2 ? 1 : 0;
+      const canAutoReachTwo = (baseStr + player.xTokens) >= 2;
       const selList = act.selectedPlays || [];
+      const fIdx = selList.length > 0 ? Math.max(0, Math.min(act.focusedPlayIndex || 0, selList.length - 1)) : 0;
+      act.focusedPlayIndex = fIdx;
       const totalSelectedCost = selList.reduce((sum, p) => {
         const c = p.fromDisplayIndex !== null && p.fromDisplayIndex !== undefined
           ? state.display[p.fromDisplayIndex]
@@ -2582,28 +2587,63 @@ class ArkNovaApp {
              <span>${formatGameText(act.selectHint, 'dark', 11)}</span>
            </div>`
         : '';
+
+      const stagedRowsHTML = selList.length > 0
+        ? `<div class="staged-ani-list">
+            ${selList.map((p, pIdx) => {
+              const c = (p.fromDisplayIndex !== null && p.fromDisplayIndex !== undefined)
+                ? state.display[p.fromDisplayIndex]
+                : player.hand.find(x => x.id === p.cardId);
+              if (!c) return '';
+              const cost = this.engine.getAnimalCost(player, c, p.fromDisplayIndex ?? null);
+              const otherPlays = selList.filter((_, i) => i !== pIdx);
+              const availEncs = this._getAvailableEnclosuresAfterPlays(player, c, p.fromDisplayIndex ?? null, otherPlays);
+              const encBtnsHTML = availEncs.map(enc => {
+                const lbl = this._describeEnclosureChoiceLabel(player, c, enc);
+                const isAct = enc.id === p.enclosureId;
+                return `
+                  <button type="button" class="btn-enc-choice ${isAct ? 'is-active' : ''}" data-play-idx="${pIdx}" data-enc-id="${enc.id}" title="点击将「${c.name}」安置于 ${lbl.main}">
+                    <strong>${isAct ? `${svgIcon('check', 'inline-ico ico-gold', 10)} ` : ''}${lbl.main}</strong>
+                    ${lbl.meta ? `<small>${lbl.meta}</small>` : ''}
+                  </button>
+                `;
+              }).join('');
+              return `
+                <div class="staged-ani-card-row ${pIdx === fIdx ? 'is-focused' : ''}" data-play-idx="${pIdx}">
+                  <div class="staged-ani-head">
+                    <span class="staged-ani-name">${svgIcon('animals', 'ico-gold', 12)} <strong>${c.name}</strong></span>
+                    <span class="staged-ani-cost">-${cost}${svgIcon('ark_currency', 'inline-ico ico-gold', 10)}</span>
+                    ${p.fromDisplayIndex !== null && p.fromDisplayIndex !== undefined ? `<span class="staged-ani-src">收藏夹#${p.fromDisplayIndex + 1}</span>` : ''}
+                    ${selList.length > 1 ? `<span class="staged-focus-tag">${pIdx === fIdx ? '当前地图聚焦' : '点击切焦点'}</span>` : ''}
+                    <div class="staged-ani-tools">
+                      <button type="button" class="btn-staged-inspect" data-play-idx="${pIdx}" title="查看「${c.name}」完整卡面">详情</button>
+                      <button type="button" class="ani-pill-remove" data-remove-card-id="${p.cardId}" title="取消选择「${c.name}」">×</button>
+                    </div>
+                  </div>
+                  <div class="ani-enc-pill-group">
+                    <span class="enc-group-label">入驻围栏（点击按钮或地图高亮围栏切换）：</span>
+                    ${encBtnsHTML || '<span class="enc-empty-warn">暂无可用围栏</span>'}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>`
+        : '';
+
+      const topGuideHTML = maxAni === 0
+        ? (canAutoReachTwo
+            ? `<span class="title-with-ico" style="color:var(--brass-bright);">${svgIcon('xtoken', 'ico-violet', 13)} 当前基础强度为 <strong>${baseStr}</strong>（需 ≥ 2）：直接点击右下<strong>绿色高亮手牌</strong>${upgraded ? '（或顶部展示区动物）' : ''}将自动补足 +X 增强并进入选围栏！</span>`
+            : `<span class="title-with-ico" style="color:#fca5a5;">${svgIcon('warn', 'ico-rose', 13)} 动物卡当前基础强度不足 2 且 X 标记不足，请点击上方「移回 1 号位换取 +1 X」。</span>`)
+        : `<div class="staged-guide-line">
+             <span class="title-with-ico">${svgIcon('animals', 'ico-gold', 13)} 当前强度最多引进 <strong>${maxAni}</strong> 只动物（已选 <strong>${selList.length}/${maxAni}</strong>${selList.length > 0 ? ` · 共 ${totalSelectedCost}${svgIcon('ark_currency', 'inline-ico ico-gold', 10)}` : ''}）：点击右下<strong>绿色高亮手牌</strong>${upgraded ? '或顶部收藏夹动物' : ''}增删物种，点击下方围栏按钮或地图高亮围栏切换落位。</span>
+           </div>`;
+
       bodyHTML = `
         <div class="drawer-options" style="justify-content:space-between;align-items:flex-start;">
           <div style="font-size:12px;flex:1;min-width:0;">
-            ${maxAni === 0
-              ? `<span class="title-with-ico" style="color:#fca5a5">${svgIcon('warn', 'ico-rose', 13)} 动物卡在 1 号槽位无法出牌，请点击上方 <strong>+</strong> 使用 X 标记增强至强度 2+，或换取 X 标记。</span>`
-              : `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                   <span class="title-with-ico">${svgIcon('animals', 'ico-gold', 13)} 当前强度最多引进 <strong>${maxAni}</strong> 只动物。请点击右下<strong>绿色高亮手牌</strong>${upgraded ? '（或顶部展示区动物）' : ''}选择（已选 <strong>${selList.length}/${maxAni}</strong>${selList.length > 0 ? ` · 共 ${totalSelectedCost}${svgIcon('ark_currency', 'inline-ico ico-gold', 10)}` : ''}）：</span>
-                   ${selList.map(p => {
-                     const c = (p.fromDisplayIndex !== null && p.fromDisplayIndex !== undefined)
-                       ? state.display[p.fromDisplayIndex]
-                       : player.hand.find(x => x.id === p.cardId);
-                     const enc = player.buildings.find(b => b.id === p.enclosureId);
-                     return c
-                       ? `<span class="brass-pill" style="padding-right:4px;gap:5px;">
-                            <span>${c.name} ${svgIcon('arrow_right', 'ico-gold', 10)} ${enc ? enc.name : '围栏'}</span>
-                            <button type="button" class="ani-pill-remove" data-remove-card-id="${p.cardId}" title="取消选择「${c.name}」" style="cursor:pointer;border:none;background:rgba(127,29,29,0.55);color:#fecaca;width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;line-height:1;padding:0;">×</button>
-                          </span>`
-                       : '';
-                   }).join(' ')}
-                 </div>
-                 ${hintBannerHTML}`
-            }
+            ${topGuideHTML}
+            ${stagedRowsHTML}
+            ${hintBannerHTML}
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0;">
             ${selList.length > 0 ? `<button id="btn-clear-ani" class="brass-btn">重选</button>` : ''}
@@ -2661,6 +2701,15 @@ class ArkNovaApp {
       btnMinus.addEventListener('click', () => {
         if (act.xBoost > 0) {
           act.xBoost -= 1;
+          if (act.id === 'animals') {
+            const newStr = this.engine.getActionStrength(player, 'animals', act.xBoost);
+            const newMax = newStr >= 5 ? 2 : newStr >= 2 ? 1 : 0;
+            if ((act.selectedPlays || []).length > newMax) {
+              act.selectedPlays = act.selectedPlays.slice(0, newMax);
+              act.focusedPlayIndex = Math.max(0, Math.min(act.focusedPlayIndex || 0, Math.max(0, act.selectedPlays.length - 1)));
+              this._refreshAnimalSelectionHighlights(player);
+            }
+          }
           this._updateMapBuildPreview();
           this.onStateUpdated(this.engine.state);
         }
@@ -2808,6 +2857,53 @@ class ArkNovaApp {
         }, { passive: false });
       });
     } else if (act.id === 'animals') {
+      drawer.querySelectorAll('.staged-ani-card-row').forEach(row => {
+        row.addEventListener('click', e => {
+          if (e.target.closest('button')) return;
+          const pIdx = Number(row.dataset.playIdx);
+          if (Number.isInteger(pIdx) && act.selectedPlays && act.selectedPlays[pIdx]) {
+            act.focusedPlayIndex = pIdx;
+            this._refreshAnimalSelectionHighlights(player);
+            const enc = player.buildings.find(b => b.id === act.selectedPlays[pIdx].enclosureId);
+            if (enc && this.mapRenderer.focusBuildingInView) {
+              this.mapRenderer.focusBuildingInView(enc);
+            }
+            this.onStateUpdated(this.engine.state);
+          }
+        });
+      });
+      drawer.querySelectorAll('.btn-enc-choice').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          const pIdx = Number(btn.dataset.playIdx);
+          const encId = btn.dataset.encId;
+          const play = act.selectedPlays && act.selectedPlays[pIdx];
+          if (!play) return;
+          act.focusedPlayIndex = pIdx;
+          play.enclosureId = encId;
+          act.selectHint = '';
+          this._refreshAnimalSelectionHighlights(player);
+          const enc = player.buildings.find(b => b.id === encId);
+          if (enc && this.mapRenderer.focusBuildingInView) {
+            this.mapRenderer.focusBuildingInView(enc);
+          }
+          this.onStateUpdated(this.engine.state);
+        });
+      });
+      drawer.querySelectorAll('.btn-staged-inspect').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          const pIdx = Number(btn.dataset.playIdx);
+          const play = act.selectedPlays && act.selectedPlays[pIdx];
+          if (!play) return;
+          const c = (play.fromDisplayIndex !== null && play.fromDisplayIndex !== undefined)
+            ? state.display[play.fromDisplayIndex]
+            : player.hand.find(x => x.id === play.cardId);
+          if (c) {
+            this.openCardInspector(c, play.fromDisplayIndex ?? null);
+          }
+        });
+      });
       drawer.querySelectorAll('.ani-pill-remove').forEach(btn => {
         btn.addEventListener('click', e => {
           e.stopPropagation();
@@ -2815,6 +2911,7 @@ class ArkNovaApp {
           const idx = (act.selectedPlays || []).findIndex(p => p.cardId === cid);
           if (idx >= 0) {
             act.selectedPlays.splice(idx, 1);
+            act.focusedPlayIndex = Math.max(0, Math.min(act.focusedPlayIndex || 0, Math.max(0, act.selectedPlays.length - 1)));
             act.selectHint = '';
             this._refreshAnimalSelectionHighlights(player);
             this.onStateUpdated(this.engine.state);
@@ -2825,6 +2922,7 @@ class ArkNovaApp {
       if (btnClr) {
         btnClr.addEventListener('click', () => {
           act.selectedPlays = [];
+          act.focusedPlayIndex = 0;
           act.selectHint = '';
           this.mapRenderer.setSelectableEnclosures([]);
           this.onStateUpdated(this.engine.state);
@@ -3736,11 +3834,7 @@ class ArkNovaApp {
         if (card.type === 'animal') {
           discountedCost = this.engine.getAnimalCost(dockPlayer, card, null);
           const chk = this.engine.canPlayAnimal(dockPlayer, card, null);
-          const aniStr = this.engine.getActionStrength(
-            dockPlayer,
-            'animals',
-            this.activeAction && this.activeAction.id === 'animals' ? this.activeAction.xBoost : dockPlayer.xTokens
-          );
+          const aniStr = this.engine.getActionStrength(dockPlayer, 'animals', dockPlayer.xTokens);
           playable = chk.ok && aniStr >= 2;
           if (this.activeAction && this.activeAction.id === 'animals') {
             selected = (this.activeAction.selectedPlays || []).some(p => p.cardId === card.id);
@@ -3903,22 +3997,23 @@ class ArkNovaApp {
     const plays = act.selectedPlays || [];
     if (plays.length === 0) return;
     const player = this.engine.getActivePlayer();
-    const lastIdx = plays.length - 1;
-    const last = plays[lastIdx];
-    const priorPlays = plays.slice(0, lastIdx);
-    const lastCard = (last.fromDisplayIndex !== null && last.fromDisplayIndex !== undefined)
-      ? this.engine.state.display[last.fromDisplayIndex]
-      : player.hand.find(c => c.id === last.cardId);
-    if (!lastCard) return;
+    const fIdx = Math.max(0, Math.min(act.focusedPlayIndex || 0, plays.length - 1));
+    act.focusedPlayIndex = fIdx;
+    const focused = plays[fIdx];
+    const otherPlays = plays.filter((_, i) => i !== fIdx);
+    const focusedCard = (focused.fromDisplayIndex !== null && focused.fromDisplayIndex !== undefined)
+      ? this.engine.state.display[focused.fromDisplayIndex]
+      : player.hand.find(c => c.id === focused.cardId);
+    if (!focusedCard) return;
 
-    const available = this._getAvailableEnclosuresAfterPlays(player, lastCard, last.fromDisplayIndex ?? null, priorPlays);
+    const available = this._getAvailableEnclosuresAfterPlays(player, focusedCard, focused.fromDisplayIndex ?? null, otherPlays);
     if (!available.some(e => e.id === bld.id)) {
-      act.selectHint = `【${bld.name}】无法容纳【${lastCard.name}】或已被本回合另一只动物占用`;
+      act.selectHint = `【${bld.name}】无法容纳【${focusedCard.name}】或已被本回合另一只动物占用`;
       this.onStateUpdated(this.engine.state);
       return;
     }
 
-    last.enclosureId = bld.id;
+    focused.enclosureId = bld.id;
     act.selectHint = '';
     this._lastEligibleIds = available.map(e => e.id);
     this.mapRenderer.setSelectableEnclosures(this._lastEligibleIds, bld.id);
@@ -4075,6 +4170,39 @@ class ArkNovaApp {
     });
   }
 
+  _describeEnclosureChoiceLabel(player, card, enc) {
+    if (!enc) return { main: '围栏', meta: '' };
+    const map = this.engine.getMap ? this.engine.getMap(player) : null;
+    const metaParts = [];
+    let main = enc.name || '生态围栏';
+
+    if (enc.type === 'petting_zoo') {
+      main = enc.name || '爱宠动物园';
+      metaParts.push(`${(enc.occupants || []).length}/3`);
+    } else if (['aviary', 'reptile_house', 'aquarium_small', 'aquarium_dome'].includes(enc.type)) {
+      const cap = enc.capacity || (enc.type === 'aquarium_small' ? 2 : 5);
+      const free = Math.max(0, cap - (enc.usedSlots || 0));
+      metaParts.push(`余${free}/${cap}舱`);
+    } else if (enc.type && enc.type.startsWith('enc_')) {
+      main = enc.name || `${enc.size}格围栏`;
+      metaParts.push(`${enc.size}格`);
+      if (card && card.flock && card.category === 'herbivore' && enc.occupants && enc.occupants.length > 0) {
+        metaParts.push('合住·0占地');
+      }
+      if (map && map.passiveId === 'observation_tower' && enc.touchesTower) {
+        metaParts.push('瞭望塔+2魅');
+      }
+      if (map && map.passiveId === 'outdoor_areas' && enc.touchesOutdoor) {
+        metaParts.push('户外扩+2格');
+      }
+    }
+
+    if ((enc.waterAdj || 0) > 0) metaParts.push(`水${enc.waterAdj}`);
+    if ((enc.rockAdj || 0) > 0) metaParts.push(`岩${enc.rockAdj}`);
+
+    return { main, meta: metaParts.join(' · ') };
+  }
+
   _refreshAnimalSelectionHighlights(player) {
     const act = this.activeAction;
     if (!act || act.id !== 'animals' || !act.selectedPlays || act.selectedPlays.length === 0) {
@@ -4082,37 +4210,58 @@ class ArkNovaApp {
       this.mapRenderer.setSelectableEnclosures([]);
       return;
     }
-    const lastIdx = act.selectedPlays.length - 1;
-    const last = act.selectedPlays[lastIdx];
-    const prior = act.selectedPlays.slice(0, lastIdx);
-    const lastCard = (last.fromDisplayIndex !== null && last.fromDisplayIndex !== undefined)
-      ? this.engine.state.display[last.fromDisplayIndex]
-      : player.hand.find(c => c.id === last.cardId);
-    if (!lastCard) {
+    const fIdx = Math.max(0, Math.min(act.focusedPlayIndex || 0, act.selectedPlays.length - 1));
+    act.focusedPlayIndex = fIdx;
+    const focused = act.selectedPlays[fIdx];
+    const otherPlays = act.selectedPlays.filter((_, i) => i !== fIdx);
+    const focusedCard = (focused.fromDisplayIndex !== null && focused.fromDisplayIndex !== undefined)
+      ? this.engine.state.display[focused.fromDisplayIndex]
+      : player.hand.find(c => c.id === focused.cardId);
+    if (!focusedCard) {
       this._lastEligibleIds = [];
       this.mapRenderer.setSelectableEnclosures([]);
       return;
     }
-    const avail = this._getAvailableEnclosuresAfterPlays(player, lastCard, last.fromDisplayIndex ?? null, prior);
+    const avail = this._getAvailableEnclosuresAfterPlays(player, focusedCard, focused.fromDisplayIndex ?? null, otherPlays);
+    if (avail.length > 0 && !avail.some(e => e.id === focused.enclosureId)) {
+      focused.enclosureId = avail[0].id;
+    }
     this._lastEligibleIds = avail.map(e => e.id);
-    this.mapRenderer.setSelectableEnclosures(this._lastEligibleIds, last.enclosureId);
+    this.mapRenderer.setSelectableEnclosures(this._lastEligibleIds, focused.enclosureId);
   }
 
   _toggleAnimalForPlay(player, card, fromDisplayIndex = null) {
     const act = this.activeAction;
     if (!act || act.id !== 'animals') return;
-    const str = this.engine.getActionStrength(player, 'animals', act.xBoost);
-    const maxAni = str >= 5 ? 2 : str >= 2 ? 1 : 0;
-    if (maxAni === 0) return;
 
     const existingIdx = act.selectedPlays.findIndex(p => p.cardId === card.id);
     if (existingIdx >= 0) {
       act.selectedPlays.splice(existingIdx, 1);
+      act.focusedPlayIndex = Math.max(0, Math.min(act.focusedPlayIndex || 0, Math.max(0, act.selectedPlays.length - 1)));
       act.selectHint = '';
       this._refreshAnimalSelectionHighlights(player);
       this.onStateUpdated(this.engine.state);
       return;
     }
+
+    const baseStr = this.engine.getActionStrength(player, 'animals', 0);
+    let str = baseStr + (act.xBoost || 0);
+    if (str < 2) {
+      const needBoost = this.engine.getMinXBoostForStrength
+        ? this.engine.getMinXBoostForStrength(player, 'animals', 2)
+        : Math.max(0, 2 - baseStr);
+      if (player.xTokens >= needBoost) {
+        act.xBoost = needBoost;
+        str = baseStr + act.xBoost;
+      } else {
+        act.selectHint = `动物行动基础强度 ${baseStr}，需至少 ${needBoost} 枚 X 标记增强至强度 2+（当前 ${player.xTokens}）`;
+        this.onStateUpdated(this.engine.state);
+        return;
+      }
+    }
+
+    const maxAni = str >= 5 ? 2 : str >= 2 ? 1 : 0;
+    if (maxAni === 0) return;
 
     const chk = this.engine.canPlayAnimal(player, card, fromDisplayIndex);
     if (!chk.ok) {
@@ -4160,11 +4309,62 @@ class ArkNovaApp {
         fromDisplayIndex
       }
     ];
+    act.focusedPlayIndex = act.selectedPlays.length - 1;
     act.selectHint = '';
 
     this._lastEligibleIds = availableEnclosures.map(e => e.id);
     this.mapRenderer.setSelectableEnclosures(this._lastEligibleIds, chosenEnc.id);
+    if (this.mapRenderer.focusBuildingInView) {
+      this.mapRenderer.focusBuildingInView(chosenEnc);
+    }
     this.onStateUpdated(this.engine.state);
+  }
+
+  stageAnimalForIntroduction(card, fromDisplayIndex = null) {
+    const state = this.engine.state;
+    if (!state || state.gameOver || !card) return false;
+    const player = this.engine.getActivePlayer();
+    if (!player || player.isAI || state.pendingQueue.length > 0 || this._summaryBlockingTurn) return false;
+
+    const useChk = this.engine.canUseActionCardNow
+      ? this.engine.canUseActionCardNow(player, 'animals')
+      : { ok: true };
+    if (!useChk.ok) return false;
+
+    const baseStr = this.engine.getActionStrength(player, 'animals', 0);
+    const needBoost = this.engine.getMinXBoostForStrength
+      ? this.engine.getMinXBoostForStrength(player, 'animals', 2)
+      : Math.max(0, 2 - baseStr);
+
+    if (!this.activeAction || this.activeAction.id !== 'animals') {
+      this.selectActionCard('animals');
+    }
+    if (!this.activeAction || this.activeAction.id !== 'animals') return false;
+
+    this.stageMode = 'zoo';
+    this.viewingPlayerId = player.id;
+    this.mapRenderer.setViewingPlayer(player.id);
+    this._syncStageVisibility();
+
+    const act = this.activeAction;
+    act.xBoost = Math.min(player.xTokens, Math.max(act.xBoost || 0, needBoost));
+
+    const existingIdx = (act.selectedPlays || []).findIndex(p => p.cardId === card.id);
+    if (existingIdx >= 0) {
+      act.focusedPlayIndex = existingIdx;
+      act.selectHint = '';
+      this._refreshAnimalSelectionHighlights(player);
+    } else {
+      this._toggleAnimalForPlay(player, card, fromDisplayIndex);
+    }
+
+    const staged = (act.selectedPlays || []).find(p => p.cardId === card.id);
+    const bld = staged ? player.buildings.find(b => b.id === staged.enclosureId) : null;
+    if (bld && this.mapRenderer.focusBuildingInView) {
+      this.mapRenderer.focusBuildingInView(bld);
+    }
+    this.onStateUpdated(this.engine.state);
+    return true;
   }
 
   // ==========================================================================
@@ -4220,26 +4420,58 @@ class ArkNovaApp {
     }
 
     let quickBtnHTML = '';
+    const terms = pack.preset.terms;
+    const isStagedAnimal = Boolean(
+      !inEnclosure &&
+      card.type === 'animal' &&
+      this.activeAction &&
+      this.activeAction.id === 'animals' &&
+      (this.activeAction.selectedPlays || []).some(p => p.cardId === card.id)
+    );
+
     if (inEnclosure) {
       quickBtnHTML = `<span class="brass-pill" style="margin-right:auto;">${svgIcon('animals', 'ico-emerald', 13)} 已入驻园区 · ${options.enclosureName || '生态围栏'}</span>`;
-    } else if (!player.isAI && this.engine.state.pendingQueue.length === 0) {
-      if (displaySlotIndex === null && card.type === 'animal') {
-        const chk = this.engine.canPlayAnimal(player, card, null);
-        const baseStr = this.engine.getActionStrength(player, 'animals', 0);
-        const needBoost = baseStr >= 2 ? 0 : 1;
-        if (chk.ok && player.xTokens >= needBoost) {
-          quickBtnHTML = `<button id="btn-quick-play" class="brass-btn gold-cta">${svgIcon('animals', 'ico-ivory', 14)} 立即打出此动物 (-${chk.cost} 金币${needBoost ? ' · -1 X' : ''})</button>`;
+    } else if (!player.isAI && this.engine.state.pendingQueue.length === 0 && !this._summaryBlockingTurn) {
+      if (card.type === 'animal') {
+        if (isStagedAnimal) {
+          quickBtnHTML = `
+            <span class="brass-pill" style="margin-right:auto;">${svgIcon('check', 'ico-emerald', 12)} 已在引进队列</span>
+            <button id="btn-back-stage-ani" class="brass-btn gold-cta">${svgIcon('animals', 'ico-ivory', 14)} 返回园区选围栏 / 确认</button>
+          `;
         } else {
-          quickBtnHTML = `<span style="font-size:12px;color:#fca5a5;align-self:center;">${formatGameText(chk.reason || '动物卡需强度 ≥ 2', 'dark', 11)}</span>`;
+          const useChk = this.engine.canUseActionCardNow
+            ? this.engine.canUseActionCardNow(player, 'animals')
+            : { ok: true };
+          const chk = this.engine.canPlayAnimal(player, card, displaySlotIndex);
+          const baseStr = this.engine.getActionStrength(player, 'animals', 0);
+          const needBoost = this.engine.getMinXBoostForStrength
+            ? this.engine.getMinXBoostForStrength(player, 'animals', 2)
+            : Math.max(0, 2 - baseStr);
+          const curBoost = (this.activeAction && this.activeAction.id === 'animals') ? (this.activeAction.xBoost || 0) : 0;
+          const extraBoostNeeded = Math.max(0, needBoost - curBoost);
+          if (!useChk.ok) {
+            quickBtnHTML = `<span style="font-size:12px;color:#fca5a5;align-self:center;">${formatGameText(useChk.reason, 'dark', 11)}</span>`;
+          } else if (!chk.ok) {
+            quickBtnHTML = `<span style="font-size:12px;color:#fca5a5;align-self:center;">${formatGameText(chk.reason, 'dark', 11)}</span>`;
+          } else if (player.xTokens < needBoost) {
+            quickBtnHTML = `<span style="font-size:12px;color:#fca5a5;align-self:center;">动物行动基础强度 ${baseStr}，需至少 ${needBoost} 枚 X 标记增强至强度 2+（当前 ${player.xTokens}）</span>`;
+          } else {
+            quickBtnHTML = `<button id="btn-stage-animal" class="brass-btn gold-cta">${svgIcon('animals', 'ico-ivory', 14)} 选围栏引进 (-${chk.cost} ${terms.coin}${extraBoostNeeded > 0 ? ` · 自动 +${extraBoostNeeded} X` : ''} · ${chk.enclosures.length} 处可选)</button>`;
+          }
         }
-      } else if (displaySlotIndex === null && card.type === 'sponsor') {
+      } else if (card.type === 'sponsor' && (displaySlotIndex === null || this.engine.isActionUpgraded(player, 'sponsors'))) {
+        const useChk = this.engine.canUseActionCardNow
+          ? this.engine.canUseActionCardNow(player, 'sponsors')
+          : { ok: true };
         const baseStr = this.engine.getActionStrength(player, 'sponsors', 0);
         const upg = this.engine.isActionUpgraded(player, 'sponsors');
         const effLimit = upg ? baseStr + 1 : baseStr;
         const needBoost = Math.max(0, card.level - effLimit);
-        const chk = this.engine.canPlaySponsor(player, card, baseStr + needBoost, null);
-        if (chk.ok && player.xTokens >= needBoost) {
-          quickBtnHTML = `<button id="btn-quick-play" class="brass-btn gold-cta">${svgIcon('sponsors', 'ico-ivory', 14)} 立即打出赞助商${needBoost ? ` (-${needBoost} X)` : ''}</button>`;
+        const chk = this.engine.canPlaySponsor(player, card, baseStr + needBoost, displaySlotIndex);
+        if (!useChk.ok) {
+          quickBtnHTML = `<span style="font-size:12px;color:#fca5a5;align-self:center;">${formatGameText(useChk.reason, 'dark', 11)}</span>`;
+        } else if (chk.ok && player.xTokens >= needBoost) {
+          quickBtnHTML = `<button id="btn-quick-play" class="brass-btn gold-cta">${svgIcon('sponsors', 'ico-ivory', 14)} 立即打出赞助商${displaySlotIndex !== null ? ` (收藏夹#${displaySlotIndex + 1})` : ''}${needBoost ? ` (-${needBoost} X)` : ''}</button>`;
         } else {
           quickBtnHTML = `<span style="font-size:12px;color:#fca5a5;align-self:center;">${formatGameText(chk.reason || '赞助商强度不足', 'dark', 11)}</span>`;
         }
@@ -4259,27 +4491,52 @@ class ArkNovaApp {
       modal.classList.add('hidden');
     });
 
+    const backStageBtn = document.getElementById('btn-back-stage-ani');
+    if (backStageBtn) {
+      backStageBtn.addEventListener('click', () => {
+        modal.classList.add('hidden');
+        if (this.activeAction && this.activeAction.id === 'animals') {
+          const idx = (this.activeAction.selectedPlays || []).findIndex(p => p.cardId === card.id);
+          if (idx >= 0) {
+            this.activeAction.focusedPlayIndex = idx;
+          }
+          this.stageMode = 'zoo';
+          this.viewingPlayerId = player.id;
+          this.mapRenderer.setViewingPlayer(player.id);
+          this._syncStageVisibility();
+          this._refreshAnimalSelectionHighlights(player);
+          const staged = idx >= 0 ? this.activeAction.selectedPlays[idx] : null;
+          const bld = staged ? player.buildings.find(b => b.id === staged.enclosureId) : null;
+          if (bld && this.mapRenderer.focusBuildingInView) {
+            this.mapRenderer.focusBuildingInView(bld);
+          }
+          this.onStateUpdated(this.engine.state);
+        }
+      });
+    }
+
+    const stageAniBtn = document.getElementById('btn-stage-animal');
+    if (stageAniBtn) {
+      stageAniBtn.addEventListener('click', () => {
+        modal.classList.add('hidden');
+        this.stageAnimalForIntroduction(card, displaySlotIndex);
+      });
+    }
+
     const qPlay = document.getElementById('btn-quick-play');
     if (qPlay) {
       qPlay.addEventListener('click', () => {
         modal.classList.add('hidden');
         this.activeAction = null;
-        if (card.type === 'animal') {
-          const baseStr = this.engine.getActionStrength(player, 'animals', 0);
-          const boost = baseStr >= 2 ? 0 : 1;
-          const chk = this.engine.canPlayAnimal(player, card, null);
-          this.engine.executeAnimalsAction({
-            xBoost: boost,
-            plays: [{ cardId: card.id, enclosureId: chk.enclosures[0].id, fromDisplayIndex: null }]
-          });
-        } else if (card.type === 'sponsor') {
+        if (card.type === 'sponsor') {
           const baseStr = this.engine.getActionStrength(player, 'sponsors', 0);
           const upg = this.engine.isActionUpgraded(player, 'sponsors');
           const boost = Math.max(0, card.level - (upg ? baseStr + 1 : baseStr));
           this.engine.executeSponsorsAction({
             xBoost: boost,
             mode: 'play',
-            cardId: card.id
+            cardId: card.id,
+            fromDisplayIndex: displaySlotIndex
           });
         }
       });
