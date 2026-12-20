@@ -460,6 +460,19 @@ export const MARINE_PROJECTS = [
     ],
     photoUrl: './assets/cards_marine/mprj_154.jpg',
     palette: ['#0f766e', '#ccfbf1']
+  },
+  {
+    id: 'mprj_155', type: 'project', number: 155,
+    name: '跨洋海洋生物繁育计划',
+    desc: '跨洲合作繁育：拥有对应大洲合作动物园 + 至少 2 个海洋生物 🐋 标识即可认领该档位，获得 +2 🛡️ 保护点与 +1 📖 声望。',
+    checkMode: 'breeding_program', targetTag: 'sea', icon: '🐋',
+    tiers: [
+      { id: 't3', partnerReq: 'australia', tagReq: 'sea', tagNeed: 2, need: '澳盟+2海', label: '大洋洲合作园+2海洋', conservation: 2, rep: 1 },
+      { id: 't2', partnerReq: 'europe',    tagReq: 'sea', tagNeed: 2, need: '欧盟+2海', label: '欧洲合作园+2海洋',   conservation: 2, rep: 1 },
+      { id: 't1', partnerReq: 'americas',  tagReq: 'sea', tagNeed: 2, need: '美盟+2海', label: '美洲合作园+2海洋',   conservation: 2, rep: 1 }
+    ],
+    photoUrl: './assets/cards_marine/mar_505.jpg',
+    palette: ['#0284c7', '#e0f2fe']
   }
 ];
 
@@ -1108,7 +1121,7 @@ export const WIZARDING_BEASTS = [
     continent: 'asia', category: 'herbivore', extraTags: ['science'],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 6, conservation: 1, rep: 2,
-    ability: { id: 'multiplier', action: 'choose', title: '圣心赐福 ×2', desc: '任选你的 1 张无标记咒语行动卡放置 1 枚【双重 ×2】标记：下次执行时以相同强度连续执行 2 次后再滑回 1 号位。' },
+    ability: { id: 'perception', val: 4, title: '圣心洞察 4', desc: '检视奇兽牌库顶 4 张牌，任选 1 张加入手牌！' },
     photoUrl: './assets/cards_wizarding/wiz_639.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_639.webp',
     animFrames: 3,
@@ -1150,7 +1163,7 @@ export const WIZARDING_BEASTS = [
     continent: 'americas', category: 'predator', extraTags: ['bird'],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 0, rep: 1,
-    ability: { id: 'constriction', title: '钢喙缚影', desc: '对所有奇观度 ≥ 5 且在奇观或保育轨领先于你的对手，按领先轨数(1~2)在最右侧高槽位行动卡放置【缠绕】标记（强度 -2，休息清空；单人局补偿 +2 加隆）。' },
+    ability: { id: 'pouch', val: 2, title: '无痕皮箱收纳 2', desc: '可从手牌收纳最多 2 张牌进纽特无痕伸展皮箱，每张提供 +2 奇观度！' },
     photoUrl: './assets/cards_wizarding/wiz_642.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_642.webp',
     animFrames: 3,
@@ -1319,7 +1332,7 @@ export const WIZARDING_BEASTS = [
     continent: 'americas', category: 'bear', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 1,
-    ability: { id: 'venom', val: 1, title: '背瘤毒刺 1', desc: '对所有奇观度 ≥ 5 且奇观度领先于你的对手，在其最左侧 1 张行动卡上放置【毒液】标记（回合末未使用则损失 2 加隆，使用或休息时清空；单人局补偿 +2 加隆）。' },
+    ability: { id: 'pouch', val: 1, title: '海葵秘袋收纳 1', desc: '可从手牌收纳最多 1 张牌进无痕皮箱，立即获得 +2 奇观度！' },
     photoUrl: './assets/cards_wizarding/wiz_654.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_654.webp',
     animFrames: 3,
@@ -1793,6 +1806,58 @@ export const WIZARDING_BASE_PROJECTS = [
     ],
     photoUrl: './assets/cards_wizarding/wprj_base_primate.jpg',
     palette: ['#92400e', '#fef3c7']
+  },
+  {
+    id: 'wprj_base_beauxbatons', type: 'project', isBase: true, number: 707,
+    name: '布斯巴顿奇兽保育公约',
+    desc: '统计你拥有的布斯巴顿学院标识总数。',
+    checkMode: 'tag_count', targetTag: 'africa', icon: '🕊️',
+    tiers: [
+      { id: 't3', need: 5, label: '5个布斯巴顿', conservation: 5 },
+      { id: 't2', need: 4, label: '4个布斯巴顿', conservation: 4 },
+      { id: 't1', need: 2, label: '2个布斯巴顿', conservation: 2 }
+    ],
+    photoUrl: './assets/cards_wizarding/wsp_311.jpg',
+    palette: ['#2563eb', '#dbeafe']
+  },
+  {
+    id: 'wprj_base_mahoutokoro', type: 'project', isBase: true, number: 708,
+    name: '东方魔法所灵兽保护令',
+    desc: '统计你拥有的魔法所标识总数。',
+    checkMode: 'tag_count', targetTag: 'asia', icon: '🌸',
+    tiers: [
+      { id: 't3', need: 5, label: '5个魔法所', conservation: 5 },
+      { id: 't2', need: 4, label: '4个魔法所', conservation: 4 },
+      { id: 't1', need: 2, label: '2个魔法所', conservation: 2 }
+    ],
+    photoUrl: './assets/cards_wizarding/wsp_322.jpg',
+    palette: ['#7e22ce', '#f3e8ff']
+  },
+  {
+    id: 'wprj_base_ilvermorny', type: 'project', isBase: true, number: 709,
+    name: '北美伊法魔尼荒野公约',
+    desc: '统计你拥有的伊法魔尼学院标识总数。',
+    checkMode: 'tag_count', targetTag: 'americas', icon: '⚡',
+    tiers: [
+      { id: 't3', need: 5, label: '5个伊法魔尼', conservation: 5 },
+      { id: 't2', need: 4, label: '4个伊法魔尼', conservation: 4 },
+      { id: 't1', need: 2, label: '2个伊法魔尼', conservation: 2 }
+    ],
+    photoUrl: './assets/cards_wizarding/wsp_312.jpg',
+    palette: ['#b91c1c', '#fee2e2']
+  },
+  {
+    id: 'wprj_base_durmstrang', type: 'project', isBase: true, number: 710,
+    name: '德姆斯特朗北境保育令',
+    desc: '统计你拥有的德姆斯特朗学院标识总数。',
+    checkMode: 'tag_count', targetTag: 'australia', icon: '🔥',
+    tiers: [
+      { id: 't3', need: 5, label: '5个德姆斯特朗', conservation: 5 },
+      { id: 't2', need: 4, label: '4个德姆斯特朗', conservation: 4 },
+      { id: 't1', need: 2, label: '2个德姆斯特朗', conservation: 2 }
+    ],
+    photoUrl: './assets/cards_wizarding/wsp_323.jpg',
+    palette: ['#0f766e', '#ccfbf1']
   }
 ];
 
@@ -1998,6 +2063,42 @@ export const WIZARDING_FINAL_CARDS = [
       const pts = cnt >= 5 ? 4 : cnt >= 4 ? 3 : cnt >= 3 ? 2 : cnt >= 2 ? 1 : 0;
       return { conservation: pts, detail: `拥有 ${cnt} 个黑湖水栖标识 (+${pts} 保育)` };
     }
+  },
+  {
+    id: 'wfin_10', name: '四海魔法同盟', icon: '🤝',
+    desc: '终局结算时，根据你拥有的【结盟魔法学院 + 魔法研究机构总数】获得保育评级：3个→+1，4个→+2，5个→+3，6+个→+4。',
+    evaluate(player) {
+      const cnt = (player.partners ? player.partners.length : 0) + (player.universities ? player.universities.length : 0);
+      const pts = cnt >= 6 ? 4 : cnt >= 5 ? 3 : cnt >= 4 ? 2 : cnt >= 3 ? 1 : 0;
+      return { conservation: pts, detail: `拥有 ${cnt} 项学院结盟与魔法机构 (+${pts} 保育)` };
+    }
+  },
+  {
+    id: 'wfin_11', name: '奇岩秘境保护区', icon: '🪨',
+    desc: '终局结算时，根据你拥有的【岩石秘境标识 🪨】总数获得保育评级：2个→+1，3个→+2，4个→+3，5+个→+4。',
+    evaluate(player, helpers) {
+      const cnt = helpers.countTag(player, 'rock');
+      const pts = cnt >= 5 ? 4 : cnt >= 4 ? 3 : cnt >= 3 ? 2 : cnt >= 2 ? 1 : 0;
+      return { conservation: pts, detail: `拥有 ${cnt} 个岩石秘境标识 (+${pts} 保育)` };
+    }
+  },
+  {
+    id: 'wfin_12', name: '森林灵兽庇护所', icon: '🌿',
+    desc: '终局结算时，根据你拥有的【森林灵兽标识 🌿】总数获得保育评级：3个→+1，4个→+2，5个→+3，6+个→+4。',
+    evaluate(player, helpers) {
+      const cnt = helpers.countTag(player, 'herbivore');
+      const pts = cnt >= 6 ? 4 : cnt >= 5 ? 3 : cnt >= 4 ? 2 : cnt >= 3 ? 1 : 0;
+      return { conservation: pts, detail: `拥有 ${cnt} 个森林灵兽标识 (+${pts} 保育)` };
+    }
+  },
+  {
+    id: 'wfin_13', name: '霍格莫德游览胜地', icon: '🏛️',
+    desc: '终局结算时，根据你保护区建成的【霍格莫德小铺 + 魔法观景亭总数】获得保育评级：3座→+1，4座→+2，5座→+3，6+座→+4。',
+    evaluate(player) {
+      const cnt = (player.buildings || []).filter(b => b.type === 'kiosk' || b.type === 'pavilion').length;
+      const pts = cnt >= 6 ? 4 : cnt >= 5 ? 3 : cnt >= 4 ? 2 : cnt >= 3 ? 1 : 0;
+      return { conservation: pts, detail: `建成 ${cnt} 座小铺与观景亭 (+${pts} 保育)` };
+    }
   }
 ];
 
@@ -2073,26 +2174,61 @@ export const THEME_PRESETS = {
   }
 };
 
-// 海洋扩展包方案 B：确定性标签均衡轮转替换清单 (18 动物 + 10 赞助商 + 4 牌库项目 = 32 张)
-// 启用 marineExpansion=true 时从 90 张标准基础池精准轮出此 32 张并换入 32 张海洋卡，维持 90 张 (54:27:9)
-export const MARINE_ROTATION_OUT_IDS = new Set([
-  // 18 animals (africa:-4, asia:-4, americas:-4, europe:-3, australia:-3)
-  'ani_404', 'ani_423', 'ani_433', 'ani_455',
-  'ani_415', 'ani_428', 'ani_435', 'ani_480',
-  'ani_408', 'ani_436', 'ani_454', 'ani_479',
-  'ani_405', 'ani_426', 'ani_471',
-  'ani_407', 'ani_446', 'ani_456',
-  // 10 sponsors
-  'spo_201', 'spo_204', 'spo_205', 'spo_208', 'spo_209',
-  'spo_212', 'spo_214', 'spo_217', 'spo_220', 'spo_224',
-  // 4 deck projects
-  'prj_114', 'prj_115', 'prj_117', 'prj_118'
+// v3.4.3 起废除 32 张破坏性轮换，改用按人数动态缩放牌库；保留空集合导出以兼容历史引用
+export const MARINE_ROTATION_OUT_IDS = new Set();
+
+const MODERN_1P_TRIM = new Set([
+  'ani_431', 'ani_446', 'ani_451', 'ani_455', 'ani_473', 'ani_476',
+  'spo_205', 'spo_217', 'spo_224',
+  'prj_117'
 ]);
 
-// 按当前选择的 themeId 与 marineExpansion 动态生成完整的游戏数据包
-export function buildActivePack({ themeId = 'real_world', marineExpansion = false } = {}) {
+const MARINE_2P_TRIM = new Set([
+  'ani_433', 'ani_436', 'ani_431', 'ani_455', 'ani_473', 'ani_476',
+  'spo_205', 'spo_217', 'spo_224', 'spo_212',
+  'prj_114', 'prj_117', 'prj_118'
+]);
+
+const MARINE_1P_EXTRA_TRIM = new Set([
+  'ani_402', 'ani_434', 'ani_446', 'ani_451', 'ani_452', 'ani_454',
+  'spo_203', 'spo_221', 'spo_226',
+  'mprj_153'
+]);
+
+const WIZARDING_1P_TRIM = new Set([
+  'wiz_613', 'wiz_626', 'wiz_627', 'wiz_631', 'wiz_633', 'wiz_648',
+  'wsp_317', 'wsp_320', 'wsp_321',
+  'wprj_716'
+]);
+
+function makeDeckProfile(playerCount, animals, sponsors, deckProjects, baseProjects, finalCards) {
+  return {
+    playerCount,
+    mainDeckTotal: animals.length + sponsors.length + deckProjects.length,
+    animalsCount: animals.length,
+    sponsorsCount: sponsors.length,
+    deckProjectsCount: deckProjects.length,
+    baseProjectsCount: baseProjects.length,
+    finalCardsCount: finalCards.length,
+    balanceTier: playerCount <= 2 ? 'optimal' : (playerCount === 3 ? 'adapted' : '4p_preview')
+  };
+}
+
+// 按当前选择的 themeId、marineExpansion 与 playerCount 动态生成完整的游戏数据包
+export function buildActivePack({ themeId = 'real_world', marineExpansion = false, playerCount = 2 } = {}) {
+  const pCount = Math.max(1, Math.min(4, Number(playerCount) || 2));
+
   if (themeId === 'wizarding') {
-    // 全量 90 张完全不重样独立霍格沃茨牌库：54 种独特原著奇兽 + 27 张独特魔法支援机构 + 9 张保育计划 + 9 张终局卡！
+    const fullAnimals = WIZARDING_BEASTS.map(c => ({ ...c, cutoutId: c.id }));
+    const fullSponsors = WIZARDING_SPONSORS.map(c => ({ ...c }));
+    const fullDeckProjects = WIZARDING_DECK_PROJECTS.map(c => ({ ...c }));
+    const baseProjects = WIZARDING_BASE_PROJECTS.map(c => ({ ...c }));
+    const finalCards = WIZARDING_FINAL_CARDS.map(c => ({ ...c }));
+
+    const animals = pCount === 1 ? fullAnimals.filter(c => !WIZARDING_1P_TRIM.has(c.id)) : fullAnimals;
+    const sponsors = pCount === 1 ? fullSponsors.filter(c => !WIZARDING_1P_TRIM.has(c.id)) : fullSponsors;
+    const deckProjects = pCount === 1 ? fullDeckProjects.filter(c => !WIZARDING_1P_TRIM.has(c.id)) : fullDeckProjects;
+
     return {
       themeId: 'wizarding',
       marineExpansion: false,
@@ -2104,11 +2240,15 @@ export function buildActivePack({ themeId = 'real_world', marineExpansion = fals
       buildingCatalog: WIZARDING_BUILDINGS,
       buildingShapes: BUILDING_SHAPES,
       maps: WIZARDING_MAPS,
-      animals: WIZARDING_BEASTS.map(c => ({ ...c, cutoutId: c.id })),
-      sponsors: WIZARDING_SPONSORS.map(c => ({ ...c })),
-      baseProjects: WIZARDING_BASE_PROJECTS.map(c => ({ ...c })),
-      deckProjects: WIZARDING_DECK_PROJECTS.map(c => ({ ...c })),
-      finalCards: WIZARDING_FINAL_CARDS.map(c => ({ ...c }))
+      animals,
+      sponsors,
+      baseProjects,
+      deckProjects,
+      finalCards,
+      fullAnimals,
+      fullSponsors,
+      fullDeckProjects,
+      deckProfile: makeDeckProfile(pCount, animals, sponsors, deckProjects, baseProjects, finalCards)
     };
   }
 
@@ -2123,7 +2263,16 @@ export function buildActivePack({ themeId = 'real_world', marineExpansion = fals
     return copy;
   });
 
+  const baseSponsors = SPONSOR_CARDS.map(c => ({ ...c }));
+  const baseDeckProjects = DECK_CONSERVATION_PROJECTS.map(c => ({ ...c }));
+  const finalCards = FINAL_SCORING_CARDS.map(c => ({ ...c }));
+
   if (!marineExpansion) {
+    const baseProjects = BASE_CONSERVATION_PROJECTS.map(c => ({ ...c }));
+    const animals = pCount === 1 ? balancedBaseAnimals.filter(c => !MODERN_1P_TRIM.has(c.id)) : balancedBaseAnimals;
+    const sponsors = pCount === 1 ? baseSponsors.filter(c => !MODERN_1P_TRIM.has(c.id)) : baseSponsors;
+    const deckProjects = pCount === 1 ? baseDeckProjects.filter(c => !MODERN_1P_TRIM.has(c.id)) : baseDeckProjects;
+
     return {
       themeId: 'real_world',
       marineExpansion: false,
@@ -2135,42 +2284,56 @@ export function buildActivePack({ themeId = 'real_world', marineExpansion = fals
       buildingCatalog: BUILDING_CATALOG,
       buildingShapes: BUILDING_SHAPES,
       maps: ZOO_MAPS,
-      animals: balancedBaseAnimals,
-      sponsors: SPONSOR_CARDS.map(c => ({ ...c })),
-      baseProjects: BASE_CONSERVATION_PROJECTS.map(c => ({ ...c })),
-      deckProjects: DECK_CONSERVATION_PROJECTS.map(c => ({ ...c })),
-      finalCards: FINAL_SCORING_CARDS.map(c => ({ ...c }))
+      animals,
+      sponsors,
+      baseProjects,
+      deckProjects,
+      finalCards,
+      fullAnimals: balancedBaseAnimals,
+      fullSponsors: baseSponsors,
+      fullDeckProjects: baseDeckProjects,
+      deckProfile: makeDeckProfile(pCount, animals, sponsors, deckProjects, baseProjects, finalCards)
     };
   }
 
-  // 方案 B：确定性标签均衡轮转替换（90 - 32 + 32 = 90 张，严格维持 54:27:9 黄金比例；baseProjects 克隆独立 ID mprj_base_sea 消除重复 ID）
+  // 海洋世界扩展：全量叠加不删核心机制，按人数动态缩放（1P=100 / 2P=110 / 3~4P=123）
+  const fullAnimals = [...balancedBaseAnimals, ...MARINE_ANIMALS.map(c => ({ ...c }))];
+  const fullSponsors = [...baseSponsors, ...MARINE_SPONSORS.map(c => ({ ...c }))];
+  const fullDeckProjects = [...baseDeckProjects, ...MARINE_PROJECTS.map(c => ({ ...c }))];
+  const baseProjects = [...BASE_CONSERVATION_PROJECTS.map(c => ({ ...c })), { ...MARINE_BASE_PROJECT }];
+
+  let animals = fullAnimals;
+  let sponsors = fullSponsors;
+  let deckProjects = fullDeckProjects;
+  if (pCount === 2) {
+    animals = fullAnimals.filter(c => !MARINE_2P_TRIM.has(c.id));
+    sponsors = fullSponsors.filter(c => !MARINE_2P_TRIM.has(c.id));
+    deckProjects = fullDeckProjects.filter(c => !MARINE_2P_TRIM.has(c.id));
+  } else if (pCount === 1) {
+    animals = fullAnimals.filter(c => !MARINE_2P_TRIM.has(c.id) && !MARINE_1P_EXTRA_TRIM.has(c.id));
+    sponsors = fullSponsors.filter(c => !MARINE_2P_TRIM.has(c.id) && !MARINE_1P_EXTRA_TRIM.has(c.id));
+    deckProjects = fullDeckProjects.filter(c => !MARINE_2P_TRIM.has(c.id) && !MARINE_1P_EXTRA_TRIM.has(c.id));
+  }
+
   return {
     themeId: 'real_world',
     marineExpansion: true,
     preset: THEME_PRESETS.real_world,
-    continents: CONTINENTS,
+    continents: { ...CONTINENTS },
     categories: { ...CATEGORIES, ...MARINE_EXTRA_CATEGORIES },
     universities: UNIVERSITIES,
     actionDefs: ACTION_DEFS,
     buildingCatalog: [...BUILDING_CATALOG, ...MARINE_EXTRA_BUILDINGS],
     buildingShapes: { ...BUILDING_SHAPES, ...MARINE_EXTRA_SHAPES },
     maps: [...ZOO_MAPS, MARINE_MAP_C],
-    animals: [
-      ...balancedBaseAnimals.filter(c => !MARINE_ROTATION_OUT_IDS.has(c.id)),
-      ...MARINE_ANIMALS.map(c => ({ ...c }))
-    ],
-    sponsors: [
-      ...SPONSOR_CARDS.filter(c => !MARINE_ROTATION_OUT_IDS.has(c.id)).map(c => ({ ...c })),
-      ...MARINE_SPONSORS.map(c => ({ ...c }))
-    ],
-    baseProjects: [
-      ...BASE_CONSERVATION_PROJECTS.map(c => ({ ...c })),
-      { ...MARINE_BASE_PROJECT }
-    ],
-    deckProjects: [
-      ...DECK_CONSERVATION_PROJECTS.filter(c => !MARINE_ROTATION_OUT_IDS.has(c.id)).map(c => ({ ...c })),
-      ...MARINE_PROJECTS.map(c => ({ ...c }))
-    ],
-    finalCards: FINAL_SCORING_CARDS.map(c => ({ ...c }))
+    animals,
+    sponsors,
+    baseProjects,
+    deckProjects,
+    finalCards,
+    fullAnimals,
+    fullSponsors,
+    fullDeckProjects,
+    deckProfile: makeDeckProfile(pCount, animals, sponsors, deckProjects, baseProjects, finalCards)
   };
 }

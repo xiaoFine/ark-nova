@@ -622,7 +622,7 @@ export const ANIMAL_CARDS = [
     continent: 'australia', category: 'reptile', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 0,
-    ability: { id: 'venom', val: 1, title: '毒腺威慑 1', desc: '对所有魅力 ≥ 5 且魅力领先于你的对手，在其最左侧 1 张行动卡上放置【毒液】标记（回合末未使用则损失 2 💰，使用或休息时清空；单人局补偿 +2 💰）。' },
+    ability: { id: 'sunbathing', val: 2, title: '荒原日光浴 2', desc: '可卖出最多 2 张手牌，每张换取 +4 💰 金币！' },
     photoUrl: './assets/cards/ani_456.jpg',
     palette: ['#b45309', '#57534e', '#fed7aa']
   },
@@ -681,7 +681,7 @@ export const ANIMAL_CARDS = [
     continent: 'europe', category: 'predator', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 1,
-    ability: { id: 'pilfering', title: '暗影潜窃', desc: '指定 1 名魅力≥5且在魅力或保护轨领先你的对手：由其选择支付给你 5 💰，或让你随机抽取其 1 张手牌（单人模式获得 5 💰）。' },
+    ability: { id: 'sprint', val: 2, title: '雪林疾行 2', desc: '从牌库抽 2 张牌，保留 1 张加入手牌。' },
     photoUrl: './assets/cards/ani_471.jpg',
     palette: ['#92400e', '#57534e', '#fef3c7']
   },
@@ -791,7 +791,7 @@ export const ANIMAL_CARDS = [
     continent: 'asia', category: 'primate', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 5, conservation: 1, rep: 0,
-    ability: { id: 'multiplier', action: 'choose', title: '红树奇谋 ×2', desc: '任选你的 1 张无标记行动卡放置 1 枚【双重 ×2】标记：下次执行时以相同强度连续执行 2 次后再滑回 1 号位。' },
+    ability: { id: 'perception', val: 4, title: '冠顶远眺 4', desc: '检视牌库顶 4 张牌，任选 1 张加入手牌！' },
     photoUrl: './assets/cards/ani_481.jpg',
     palette: ['#c2410c', '#0284c7', '#fef3c7']
   }
@@ -1208,6 +1208,96 @@ export const BASE_CONSERVATION_PROJECTS = [
     ],
     photoUrl: './assets/cards/prj_base_australia.jpg',
     palette: ['#c2410c', '#ffedd5']
+  },
+  {
+    id: 'prj_base_americas',
+    type: 'project',
+    isBase: true,
+    number: 106,
+    name: '美洲荒野生态保护',
+    desc: '你的动物园中美洲 🏔️ 标识总数达标。',
+    checkMode: 'tag_count',
+    targetTag: 'americas',
+    icon: '🏔️',
+    tiers: [
+      { id: 't3', need: 5, label: '5个美洲', conservation: 5 },
+      { id: 't2', need: 4, label: '4个美洲', conservation: 4 },
+      { id: 't1', need: 2, label: '2个美洲', conservation: 2 }
+    ],
+    photoUrl: './assets/cards/spo_222.jpg',
+    palette: ['#b91c1c', '#fee2e2']
+  },
+  {
+    id: 'prj_base_asia',
+    type: 'project',
+    isBase: true,
+    number: 107,
+    name: '亚洲热带丛林保育',
+    desc: '你的动物园中亚洲 🎋 标识总数达标。',
+    checkMode: 'tag_count',
+    targetTag: 'asia',
+    icon: '🎋',
+    tiers: [
+      { id: 't3', need: 5, label: '5个亚洲', conservation: 5 },
+      { id: 't2', need: 4, label: '4个亚洲', conservation: 4 },
+      { id: 't1', need: 2, label: '2个亚洲', conservation: 2 }
+    ],
+    photoUrl: './assets/cards/ani_432.jpg',
+    palette: ['#047857', '#d1fae5']
+  },
+  {
+    id: 'prj_base_europe',
+    type: 'project',
+    isBase: true,
+    number: 108,
+    name: '欧洲自然遗产保护',
+    desc: '你的动物园中欧洲 🏛️ 标识总数达标。',
+    checkMode: 'tag_count',
+    targetTag: 'europe',
+    icon: '🏛️',
+    tiers: [
+      { id: 't3', need: 5, label: '5个欧洲', conservation: 5 },
+      { id: 't2', need: 4, label: '4个欧洲', conservation: 4 },
+      { id: 't1', need: 2, label: '2个欧洲', conservation: 2 }
+    ],
+    photoUrl: './assets/cards/spo_221.jpg',
+    palette: ['#1d4ed8', '#dbeafe']
+  },
+  {
+    id: 'prj_base_primates',
+    type: 'project',
+    isBase: true,
+    number: 109,
+    name: '国际灵长类栖息地保护',
+    desc: '你的动物园中灵长类 🦍 标识总数达标。',
+    checkMode: 'tag_count',
+    targetTag: 'primate',
+    icon: '🦍',
+    tiers: [
+      { id: 't3', need: 5, label: '5个灵长', conservation: 5 },
+      { id: 't2', need: 4, label: '4个灵长', conservation: 4 },
+      { id: 't1', need: 2, label: '2个灵长', conservation: 2 }
+    ],
+    photoUrl: './assets/cards/ani_431.jpg',
+    palette: ['#92400e', '#fef3c7']
+  },
+  {
+    id: 'prj_base_reptiles',
+    type: 'project',
+    isBase: true,
+    number: 110,
+    name: '全球两栖爬行动物保护',
+    desc: '你的动物园中爬行动物 🦎 标识总数达标。',
+    checkMode: 'tag_count',
+    targetTag: 'reptile',
+    icon: '🦎',
+    tiers: [
+      { id: 't3', need: 5, label: '5个爬行', conservation: 5 },
+      { id: 't2', need: 4, label: '4个爬行', conservation: 4 },
+      { id: 't1', need: 2, label: '2个爬行', conservation: 2 }
+    ],
+    photoUrl: './assets/cards/ani_452.jpg',
+    palette: ['#3f6212', '#ecfccb']
   }
 ];
 
@@ -1436,6 +1526,50 @@ export const FINAL_SCORING_CARDS = [
       const cnt = helpers.countTag(player, 'water');
       const pts = cnt >= 5 ? 4 : cnt >= 4 ? 3 : cnt >= 3 ? 2 : cnt >= 2 ? 1 : 0;
       return { conservation: pts, detail: `拥有 ${cnt} 个水域标识 💧 (+${pts}🛡️)` };
+    }
+  },
+  {
+    id: 'fin_10',
+    name: '国际同盟动物园',
+    icon: '🤝',
+    desc: '终局结算时，根据你拥有的【合作动物园 + 合作大学总数】获得保护点数：3个→+1🛡️，4个→+2🛡️，5个→+3🛡️，6+个→+4🛡️。',
+    evaluate(player) {
+      const cnt = (player.partners ? player.partners.length : 0) + (player.universities ? player.universities.length : 0);
+      const pts = cnt >= 6 ? 4 : cnt >= 5 ? 3 : cnt >= 4 ? 2 : cnt >= 3 ? 1 : 0;
+      return { conservation: pts, detail: `拥有 ${cnt} 项合作园与大学 (+${pts}🛡️)` };
+    }
+  },
+  {
+    id: 'fin_11',
+    name: '自然山石景观园',
+    icon: '🪨',
+    desc: '终局结算时，根据你拥有的【岩石标识 🪨】总数获得保护点数：2个→+1🛡️，3个→+2🛡️，4个→+3🛡️，5+个→+4🛡️。',
+    evaluate(player, helpers) {
+      const cnt = helpers.countTag(player, 'rock');
+      const pts = cnt >= 5 ? 4 : cnt >= 4 ? 3 : cnt >= 3 ? 2 : cnt >= 2 ? 1 : 0;
+      return { conservation: pts, detail: `拥有 ${cnt} 个岩石标识 🪨 (+${pts}🛡️)` };
+    }
+  },
+  {
+    id: 'fin_12',
+    name: '草食群落生态园',
+    icon: '🌿',
+    desc: '终局结算时，根据你拥有的【食草动物标识 🌿】总数获得保护点数：3个→+1🛡️，4个→+2🛡️，5个→+3🛡️，6+个→+4🛡️。',
+    evaluate(player, helpers) {
+      const cnt = helpers.countTag(player, 'herbivore');
+      const pts = cnt >= 6 ? 4 : cnt >= 5 ? 3 : cnt >= 4 ? 2 : cnt >= 3 ? 1 : 0;
+      return { conservation: pts, detail: `拥有 ${cnt} 个食草动物标识 🌿 (+${pts}🛡️)` };
+    }
+  },
+  {
+    id: 'fin_13',
+    name: '观景亭阁游乐园',
+    icon: '🏛️',
+    desc: '终局结算时，根据你园内建成的【售货亭 + 观景凉亭总数】获得保护点数：3座→+1🛡️，4座→+2🛡️，5座→+3🛡️，6+座→+4🛡️。',
+    evaluate(player) {
+      const cnt = (player.buildings || []).filter(b => b.type === 'kiosk' || b.type === 'pavilion').length;
+      const pts = cnt >= 6 ? 4 : cnt >= 5 ? 3 : cnt >= 4 ? 2 : cnt >= 3 ? 1 : 0;
+      return { conservation: pts, detail: `建成 ${cnt} 座售货亭与凉亭 (+${pts}🛡️)` };
     }
   }
 ];

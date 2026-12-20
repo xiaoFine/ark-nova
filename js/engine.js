@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.2';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.3';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
@@ -107,7 +107,8 @@ export class ArkNovaEngine {
     if (!this.pack) {
       this.pack = buildActivePack({
         themeId: (this.state && this.state.themeId) || 'real_world',
-        marineExpansion: Boolean(this.state && this.state.marineExpansion)
+        marineExpansion: Boolean(this.state && this.state.marineExpansion),
+        playerCount: (this.state && Array.isArray(this.state.players) && this.state.players.length) || 2
       });
     }
     return this.pack;
@@ -132,12 +133,11 @@ export class ArkNovaEngine {
     // config: { themeId, marineExpansion, relaxedMode, seats: [{ name, type: 'human'|'ai', aiLevel, color, mapId, avatar }] }
     const themeId = config.themeId || 'real_world';
     const marineExpansion = themeId === 'real_world' ? Boolean(config.marineExpansion) : false;
-    this.pack = buildActivePack({ themeId, marineExpansion });
-    const pack = this.pack;
-    const terms = pack.preset.terms;
-
     const activeSeats = config.seats.filter(s => s.type !== 'off');
     const playerCount = activeSeats.length;
+    this.pack = buildActivePack({ themeId, marineExpansion, playerCount });
+    const pack = this.pack;
+    const terms = pack.preset.terms;
     const breakMax = playerCount === 1 ? 9 : playerCount === 2 ? 9 : playerCount === 3 ? 12 : 15;
 
     // 组建主牌库 (动物/奇兽 + 赞助商/支援机构 + 保护项目；硬性隔离基础公共项目，绝不混入主抽牌堆)
@@ -151,6 +151,7 @@ export class ArkNovaEngine {
       ...pack.sponsors.map(c => ({ ...c })),
       ...cleanDeckProjects.map(c => ({ ...c }))
     ]);
+    const initialMainDeckTotal = rawDeck.length;
 
     const finalCardsDeck = shuffle(pack.finalCards.map(c => ({ ...c })));
     const maxPublic = this.getMaxPublicProjects(playerCount);
@@ -301,6 +302,8 @@ export class ArkNovaEngine {
       activePlayerIndex: 0,
       themeId,
       marineExpansion,
+      playerCount,
+      deckProfile: pack.deckProfile ? { ...pack.deckProfile } : null,
       relaxedMode: Boolean(config.relaxedMode),
       players,
       deck: rawDeck,
@@ -336,7 +339,7 @@ export class ArkNovaEngine {
       ? '霍格沃茨魔法世界全转换'
       : (marineExpansion ? '现代自然方舟 + 海洋世界扩展' : '现代自然方舟基础版');
     this.log(
-      `🌿 《${terms.gameTitle}》新对局开启！【${modeDesc}】共 ${playerCount} 位守护者竞逐桂冠（${this.state.relaxedMode ? '爽玩模式 · 5卡可全升级' : '原版标准规则 · 5选4升级'}）。`,
+      `🌿 《${terms.gameTitle}》新对局开启！【${modeDesc}】共 ${playerCount} 位守护者竞逐桂冠（动态主牌库 ${initialMainDeckTotal} 张 · ${this.state.relaxedMode ? '爽玩模式 · 5卡可全升级' : '原版标准规则 · 5选4升级'}）。`,
       'system'
     );
 
@@ -564,8 +567,8 @@ export class ArkNovaEngine {
       if (ani.extraTags) {
         count += ani.extraTags.filter(t => t === tag).length;
       }
-      if (tag === 'rock' && (ani.rock || 0) > 0) count++;
-      if (tag === 'water' && (ani.water || 0) > 0) count++;
+      if (tag === 'rock' && (ani.rock || 0) > 0 && !(ani.extraTags && ani.extraTags.includes('rock'))) count++;
+      if (tag === 'water' && (ani.water || 0) > 0 && !(ani.extraTags && ani.extraTags.includes('water'))) count++;
     }
     for (const sp of player.sponsors) {
       if (sp.tags) {
@@ -575,7 +578,11 @@ export class ArkNovaEngine {
     for (const rc of (player.rescuedCards || [])) {
       if (rc.continent === tag) count++;
       if (rc.category === tag) count++;
-      if (rc.extraTags && rc.extraTags.includes(tag)) count++;
+      if (rc.extraTags) {
+        count += rc.extraTags.filter(t => t === tag).length;
+      }
+      if (tag === 'rock' && (rc.rock || 0) > 0 && !(rc.extraTags && rc.extraTags.includes('rock'))) count++;
+      if (tag === 'water' && (rc.water || 0) > 0 && !(rc.extraTags && rc.extraTags.includes('water'))) count++;
     }
     return count;
   }
@@ -765,17 +772,18 @@ export class ArkNovaEngine {
     if (!raw || !Array.isArray(raw.players) || raw.players.length === 0) return null;
     const themeId = raw.themeId || 'real_world';
     const marineExpansion = themeId === 'real_world' ? Boolean(raw.marineExpansion) : false;
-    this.pack = buildActivePack({ themeId, marineExpansion });
+    const playerCount = raw.playerCount || raw.players.length;
+    this.pack = buildActivePack({ themeId, marineExpansion, playerCount });
     const pack = this.pack;
     const defaultSeats = pack.preset.defaultSeats || [];
 
-    // 从最新主题包构建卡牌索引，水合恢复存档中全部卡图与活画元数据，彻底杜绝旧路径 404
+    // 从最新主题包构建全量卡牌索引，水合恢复存档中全部卡图与活画元数据，彻底杜绝旧路径 404 及跨人数存档漏匹配
     const cardLookup = new Map();
     [
-      ...(pack.animals || []),
-      ...(pack.sponsors || []),
+      ...(pack.fullAnimals || pack.animals || []),
+      ...(pack.fullSponsors || pack.sponsors || []),
       ...(pack.baseProjects || []),
-      ...(pack.deckProjects || [])
+      ...(pack.fullDeckProjects || pack.deckProjects || [])
     ].forEach(c => {
       if (c && c.id) cardLookup.set(c.id, c);
     });
@@ -901,6 +909,8 @@ export class ArkNovaEngine {
       ...raw,
       themeId,
       marineExpansion,
+      playerCount,
+      deckProfile: pack.deckProfile ? { ...pack.deckProfile } : (raw.deckProfile || null),
       relaxedMode: Boolean(raw.relaxedMode),
       finalCardDiscardTriggered: Boolean(raw.finalCardDiscardTriggered),
       awaitingFinalDiscardBeforeGameOver: Boolean(raw.awaitingFinalDiscardBeforeGameOver),

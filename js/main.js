@@ -8,15 +8,15 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.2';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.2';
-import { ArkNovaEngine } from './engine.js?v=3.4.2';
-import { ArkNovaAI } from './ai.js?v=3.4.2';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.4.2';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.2';
+} from './data.js?v=3.4.3';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.3';
+import { ArkNovaEngine } from './engine.js?v=3.4.3';
+import { ArkNovaAI } from './ai.js?v=3.4.3';
+import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.4.3';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.3';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.2';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.2';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.3';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.3';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -879,7 +879,8 @@ class ArkNovaApp {
   _getSetupPack() {
     return buildActivePack({
       themeId: this.setupThemeId,
-      marineExpansion: this.setupThemeId === 'real_world' ? this.setupMarineExpansion : false
+      marineExpansion: this.setupThemeId === 'real_world' ? this.setupMarineExpansion : false,
+      playerCount: Math.max(1, (this.seatConfigs && this.seatConfigs.length) || 2)
     });
   }
 
@@ -1087,6 +1088,40 @@ class ArkNovaApp {
       container.parentNode.appendChild(controlsWrap);
     }
 
+    const dp = setupPack.deckProfile || null;
+    const pCount = Math.max(1, Math.min(4, this.seatConfigs.length || 2));
+    const aniN = dp ? dp.animalsCount : (setupPack.animals || []).length;
+    const spoN = dp ? dp.sponsorsCount : (setupPack.sponsors || []).length;
+    const prjN = dp ? dp.deckProjectsCount : (setupPack.deckProjects || []).length;
+    const mainN = dp ? dp.mainDeckTotal : (aniN + spoN + prjN);
+    const baseN = dp ? dp.baseProjectsCount : (setupPack.baseProjects || []).length;
+    const finN = dp ? dp.finalCardsCount : (setupPack.finalCards || []).length;
+    const isMarineSetup = Boolean(setupPack.marineExpansion);
+
+    let deckBannerCls = 'is-optimal';
+    let deckBannerIco = svgIcon('cards', 'ico-emerald', 13);
+    let deckBannerBadge = '双人黄金平衡';
+    let deckBannerDesc = `动态主牌库 <strong>${mainN}</strong> 张（${aniN} 动 / ${spoN} 赞 / ${prjN} 项）+ ${baseN} 基础项目 / ${finN} 终局卡 · 针对 1~2 人局深度调优，0% 弃牌重洗率`;
+
+    if (pCount === 1) {
+      deckBannerCls = 'is-optimal';
+      deckBannerIco = svgIcon('cards', 'ico-emerald', 13);
+      deckBannerBadge = '单人精调牌库';
+      deckBannerDesc = `动态主牌库 <strong>${mainN}</strong> 张（${aniN} 动 / ${spoN} 赞 / ${prjN} 项）+ ${baseN} 基础项目 / ${finN} 终局卡 · 已自动精简无对手的多人攻击卡，收紧单人构筑密度`;
+    } else if (pCount === 3) {
+      deckBannerCls = 'is-adapted';
+      deckBannerIco = svgIcon('river', 'ico-sky', 13);
+      deckBannerBadge = '三人全量牌库';
+      deckBannerDesc = isMarineSetup
+        ? `动态主牌库 <strong>${mainN}</strong> 张（${aniN} 动 / ${spoN} 赞 / ${prjN} 项）+ ${baseN} 基础项目 / ${finN} 终局卡 · 已扩容至 ${mainN} 张全量叠加不删卡，三人局零重洗畅玩`
+        : `动态主牌库 <strong>${mainN}</strong> 张（${aniN} 动 / ${spoN} 赞 / ${prjN} 项）+ ${baseN} 基础项目 / ${finN} 终局卡 · 优先保证 1~2 人平衡，3 人局后期可能触发 1 次重洗${!isWiz ? '（勾选《海洋世界》可扩容至 123 张）' : ''}`;
+    } else if (pCount >= 4) {
+      deckBannerCls = 'is-4p-notice';
+      deckBannerIco = svgIcon('warn', 'ico-gold', 13);
+      deckBannerBadge = '4 人局开局提示';
+      deckBannerDesc = `当前版本卡库优先保证 1~2 人局平衡（本局启用最大 <strong>${mainN}</strong> 张主牌库 + ${baseN} 基础项目 / ${finN} 终局卡）。4 人局中后期摸牌量大、将触发弃牌堆重洗；200+ 张完整大卡库将在后续迭代补充，当前可直接开始游玩。`;
+    }
+
     controlsWrap.innerHTML = `
       <div class="setup-add-row">
         ${canAdd ? `
@@ -1097,6 +1132,11 @@ class ArkNovaApp {
           <span class="setup-full-tip">${svgIcon('check', 'ico-emerald', 13)} 已达最大人数 (4/4 满员)</span>
         `}
         <span class="setup-count-hint">${this.seatConfigs.length === 1 ? '当前为单人挑战模式' : `当前 ${this.seatConfigs.length} 人对局`}</span>
+      </div>
+
+      <div class="setup-deck-banner ${deckBannerCls}">
+        <span class="deck-tier-badge">${deckBannerIco} ${deckBannerBadge}</span>
+        <span class="deck-tier-desc">${deckBannerDesc}</span>
       </div>
 
       <div class="setup-mode-bar ${this.relaxedMode ? 'is-relaxed' : 'is-standard'}">
