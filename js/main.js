@@ -8,15 +8,15 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.0';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.0';
-import { ArkNovaEngine } from './engine.js?v=3.4.0';
-import { ArkNovaAI } from './ai.js?v=3.4.0';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.4.0';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.0';
+} from './data.js?v=3.4.1';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.1';
+import { ArkNovaEngine } from './engine.js?v=3.4.1';
+import { ArkNovaAI } from './ai.js?v=3.4.1';
+import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.4.1';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.1';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.0';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.0';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.1';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.1';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -2500,16 +2500,19 @@ class ArkNovaApp {
     if (act.id === 'cards') {
       const clamped = Math.max(1, Math.min(5, totalStr));
       const tbl = upgraded ? CARDS_TABLE_L2[clamped] : CARDS_TABLE_L1[clamped];
-      const desc = tbl.discardExisting > 0
-        ? `从牌库抽 1 张牌，随后从手牌弃置 1 张`
-        : `从牌库抽 ${tbl.draw} 张牌，保留其中 ${tbl.keep} 张`;
+      const discardCount = tbl.discardExisting > 0 ? tbl.discardExisting : Math.max(0, tbl.draw - tbl.keep);
+      const drawBtnText = upgraded
+        ? `抓 ${tbl.draw} 张（可从声望内收藏夹自选 + 牌库补足${tbl.draw > tbl.keep ? `，随后从手牌弃 ${tbl.draw - tbl.keep} 张` : ''} · 推进休息 2 格）`
+        : discardCount > 0
+          ? `从牌库抽 ${tbl.draw} 张入手，随后从全部手牌选弃 ${discardCount} 张 · 推进休息 2 格`
+          : `从牌库抓牌（抽 ${tbl.draw} 张，全部保留 · 推进休息 2 格）`;
 
       bodyHTML = `
         ${lowStrWarnHTML}
         <div class="drawer-options">
           <button id="btn-exec-draw" class="brass-btn gold-cta" ${lowStrBlocked ? 'disabled' : ''}>
             ${svgIcon('cards', 'ico-ivory', 14)}
-            <span>从牌库抓牌（${desc} · 推进休息 2 格）</span>
+            <span>${drawBtnText}</span>
           </button>
           ${!lowStrBlocked && tbl.canSnap ? `
             <button id="btn-toggle-snap" class="brass-btn ${act.mode === 'snap' ? 'active' : ''}">
@@ -4314,14 +4317,6 @@ class ArkNovaApp {
     if (this.activeDecisionId !== item.id) {
       this.activeDecisionId = item.id;
       this.decisionSelection = new Set();
-      if (item.type === 'initial_draft') {
-        const initCap = Math.min(item.keepCount || 0, player.hand.length);
-        player.hand.slice(0, initCap).forEach(c => this.decisionSelection.add(c.id));
-      } else if (item.type === 'pick_drawn_cards') {
-        const cands = item.candidates || [];
-        const pickCap = Math.min(item.keepCount || 0, cands.length);
-        cands.slice(0, pickCap).forEach(c => this.decisionSelection.add(c.id));
-      }
     }
 
     document.getElementById('decision-title').innerHTML = formatGameText(item.title || '请选择', 'dark', 16);
@@ -4343,17 +4338,31 @@ class ArkNovaApp {
         if (!validIds.has(id)) this.decisionSelection.delete(id);
       }
 
+      const newCardIdSet = (item.type === 'discard_to_limit' && Array.isArray(item.newCardIds) && item.newCardIds.length > 0)
+        ? new Set(item.newCardIds)
+        : null;
+
       if (cards.length === 0) {
         body.innerHTML = `<p style="font-size:12.5px;color:var(--text-cream);">当前没有可选卡牌，点击下方按钮即可继续回合。</p>`;
       } else {
         const pack = this.engine.getPack();
+        const newHintHTML = newCardIdSet
+          ? `<p class="decision-subtitle">${svgIcon('cards', 'inline-ico ico-gold', 12)} 提示：带「本轮新抓」角标为刚抓到的卡牌，你可任意勾选弃置旧手牌或新抓卡牌</p>`
+          : '';
         body.innerHTML = `
+          ${newHintHTML}
           <div class="decision-cards-grid">
-            ${cards.map(c => renderCardHTML(c, {
-              pack,
-              selected: this.decisionSelection.has(c.id),
-              discountedCost: c.type === 'animal' ? this.engine.getAnimalCost(player, c, null) : c.cost
-            })).join('')}
+            ${cards.map(c => {
+              const cardHTML = renderCardHTML(c, {
+                pack,
+                selected: this.decisionSelection.has(c.id),
+                discountedCost: c.type === 'animal' ? this.engine.getAnimalCost(player, c, null) : c.cost
+              });
+              if (newCardIdSet) {
+                return `<div class="decision-card-cell">${newCardIdSet.has(c.id) ? '<span class="decision-new-pill">本轮新抓</span>' : ''}${cardHTML}</div>`;
+              }
+              return cardHTML;
+            }).join('')}
           </div>
         `;
 
@@ -4364,10 +4373,13 @@ class ArkNovaApp {
               this.decisionSelection.delete(cid);
             } else {
               const cap = exactNeed || maxOptional || 99;
-              if (cap === 1) this.decisionSelection.clear();
-              if (this.decisionSelection.size < cap) {
-                this.decisionSelection.add(cid);
+              if (cap === 1) {
+                this.decisionSelection.clear();
+              } else if (this.decisionSelection.size >= cap) {
+                const oldest = this.decisionSelection.values().next().value;
+                if (oldest !== undefined) this.decisionSelection.delete(oldest);
               }
+              this.decisionSelection.add(cid);
             }
             this._renderDecisionModal(this.engine.state);
           });
@@ -4579,8 +4591,13 @@ class ArkNovaApp {
 
       body.querySelectorAll('.final-discard-card').forEach(btn => {
         btn.addEventListener('click', () => {
-          this.decisionSelection.clear();
-          this.decisionSelection.add(btn.dataset.optId);
+          const oid = btn.dataset.optId;
+          if (this.decisionSelection.has(oid)) {
+            this.decisionSelection.delete(oid);
+          } else {
+            this.decisionSelection.clear();
+            this.decisionSelection.add(oid);
+          }
           this._renderDecisionModal(this.engine.state);
         });
       });
@@ -4623,12 +4640,12 @@ class ArkNovaApp {
       body.querySelectorAll('.btn-mult-pick').forEach(btn => {
         btn.addEventListener('click', () => {
           const oid = btn.dataset.optId;
-          if (curSel === oid) {
-            this.engine.resolvePendingDecision(item.id, { optionId: oid });
-            return;
+          if (this.decisionSelection.has(oid)) {
+            this.decisionSelection.delete(oid);
+          } else {
+            this.decisionSelection.clear();
+            this.decisionSelection.add(oid);
           }
-          this.decisionSelection.clear();
-          this.decisionSelection.add(oid);
           this._renderDecisionModal(this.engine.state);
         });
       });
@@ -4645,13 +4662,23 @@ class ArkNovaApp {
       });
     }
 
-    // 类型H：通用选牌池弹窗 (snapping / scavenging / assertion / shark_attack / mark / digging 弃手牌等)
+    // 类型H：通用选牌池弹窗 (snapping / scavenging / assertion / shark_attack / mark / digging 弃手牌 / Cards II 混合抓牌 / 科学实验室 / 救助站 / 好莱坞等)
     else if (item.type === 'pick_pool_cards') {
       const cards = Array.isArray(item.candidates) ? item.candidates : [];
-      const exactNeed = Math.min(Math.max(1, item.pickCount || 1), cards.length);
+      const minNeed = item.minPickCount !== undefined
+        ? Math.min(Math.max(0, item.minPickCount), cards.length)
+        : Math.min(Math.max(1, item.pickCount || 1), cards.length);
+      const maxCap = item.maxPickCount !== undefined
+        ? Math.min(Math.max(minNeed, item.maxPickCount), cards.length)
+        : minNeed;
       const validIds = new Set(cards.map(c => c.id));
       for (const id of [...this.decisionSelection]) {
         if (!validIds.has(id)) this.decisionSelection.delete(id);
+      }
+      while (this.decisionSelection.size > maxCap) {
+        const oldest = this.decisionSelection.values().next().value;
+        if (oldest === undefined) break;
+        this.decisionSelection.delete(oldest);
       }
 
       const activeTurnPlayer = this.engine.getActivePlayer();
@@ -4684,30 +4711,43 @@ class ArkNovaApp {
             const cid = el.dataset.cardId;
             if (this.decisionSelection.has(cid)) {
               this.decisionSelection.delete(cid);
-            } else {
-              if (exactNeed === 1) this.decisionSelection.clear();
-              if (this.decisionSelection.size < exactNeed) {
-                this.decisionSelection.add(cid);
+            } else if (maxCap > 0) {
+              if (maxCap === 1) {
+                this.decisionSelection.clear();
+              } else if (this.decisionSelection.size >= maxCap) {
+                const oldest = this.decisionSelection.values().next().value;
+                if (oldest !== undefined) this.decisionSelection.delete(oldest);
               }
+              this.decisionSelection.add(cid);
             }
             this._renderDecisionModal(this.engine.state);
           });
-          if (exactNeed === 1) {
-            el.addEventListener('dblclick', () => {
-              const cid = el.dataset.cardId;
-              this.engine.resolvePendingDecision(item.id, { selectedCardIds: [cid], skipped: false });
-            });
-          }
         });
       }
 
-      const canSubmit = cards.length === 0 || this.decisionSelection.size === exactNeed;
+      const selSize = this.decisionSelection.size;
+      const canSubmit = cards.length === 0 || (selSize >= minNeed && selSize <= maxCap);
       const ctaText = item.ctaLabel || '确认选择';
       const skipText = item.skipLabel || '跳过';
+      let okLabel;
+      if (cards.length === 0) {
+        okLabel = '确认并继续';
+      } else if (item.subKind === 'cards_l2_display_pick') {
+        const totalDraw = item.totalDrawCount || maxCap;
+        const deckRest = Math.max(0, totalDraw - selSize);
+        okLabel = selSize === 0
+          ? `全部从牌库抽 (${totalDraw} 张)`
+          : `拿取所选 ${selSize} 张展示卡${deckRest > 0 ? ` + 牌库抽 ${deckRest} 张` : ''}`;
+      } else if (minNeed === maxCap) {
+        okLabel = `${ctaText} (${selSize}/${maxCap})`;
+      } else {
+        okLabel = `${ctaText} (${selSize}/${minNeed}~${maxCap})`;
+      }
+
       footer.innerHTML = `
         ${item.allowSkip ? `<button id="btn-dec-pool-skip" type="button" class="brass-btn">${skipText}</button>` : ''}
         <button id="btn-dec-pool-ok" type="button" class="brass-btn gold-cta" ${canSubmit ? '' : 'disabled'}>
-          ${svgIcon('check', 'ico-ivory', 14)} <span>${cards.length === 0 ? '确认并继续' : `${ctaText} (${this.decisionSelection.size}/${exactNeed})`}</span>
+          ${svgIcon('check', 'ico-ivory', 14)} <span>${okLabel}</span>
         </button>
       `;
 
@@ -4725,7 +4765,10 @@ class ArkNovaApp {
     // 类型I：通用选项弹窗 (pilfer_target / pilfer_victim_choice / hypnosis_pick / resistance_pick / digging_step / posturing_pick / boost_pick / symbiosis_pick 等)
     else if (item.type === 'generic_option_pick') {
       const opts = Array.isArray(item.options) ? item.options : [];
-      const validIds = new Set(opts.map(o => o.id));
+      const drawnFinals = (item.subKind === 'resistance_pick' && Array.isArray(item.drawnFinalCards) && item.drawnFinalCards.length > 0)
+        ? item.drawnFinalCards
+        : null;
+      const validIds = new Set(drawnFinals ? drawnFinals.map(fc => fc.id) : opts.map(o => o.id));
       for (const id of [...this.decisionSelection]) {
         if (!validIds.has(id)) this.decisionSelection.delete(id);
       }
@@ -4740,7 +4783,55 @@ class ArkNovaApp {
         ? `<p class="decision-subtitle">${formatGameText(item.subtitle, 'dark', 12)}</p>`
         : '';
 
-      if (opts.length === 0) {
+      if (drawnFinals) {
+        const pack = this.engine.getPack();
+        const finalDeckPool = (pack && pack.finalCards) || [];
+        body.innerHTML = `
+          ${actorBannerHTML}
+          ${subHTML}
+          <div class="final-discard-grid">
+            ${drawnFinals.map(rawFc => {
+              const fc = finalDeckPool.find(x => x.id === rawFc.id) || rawFc;
+              const isSel = curSel === fc.id;
+              const evalRes = typeof fc.evaluate === 'function'
+                ? fc.evaluate(player, {
+                    countTag: (a, b) => (typeof a === 'string' ? this.engine.countTag(player, a) : this.engine.countTag(a, b)),
+                    engine: this.engine,
+                    pack
+                  })
+                : { conservation: 0, detail: '' };
+              return `
+                <button type="button" class="final-discard-card btn-resistance-card ${isSel ? 'is-kept-preview' : ''}" data-opt-id="${fc.id}">
+                  <div class="fdc-head">
+                    <span class="title-with-ico fdc-title">${svgIcon('trophy', 'ico-gold', 16)} <strong>${fc.name}</strong></span>
+                    <span class="fdc-score-pill">当前预计 +${evalRes.conservation ?? 0} ${svgIcon('conservation', 'inline-ico ico-emerald', 11)}</span>
+                  </div>
+                  <p class="fdc-desc">${formatGameText(fc.desc || '', 'dark', 11)}</p>
+                  ${evalRes.detail ? `<div class="fdc-detail">${formatGameText(evalRes.detail, 'dark', 11)}</div>` : ''}
+                  <div class="fdc-status-row">
+                    ${isSel
+                      ? `<span class="fdc-stamp is-keep">${svgIcon('check', '', 11)} 将追加保留此终局卡</span>`
+                      : `<span class="fdc-stamp is-idle">点击选中以追加保留</span>`}
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+
+        body.querySelectorAll('.btn-resistance-card').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const oid = btn.dataset.optId;
+            if (this.decisionSelection.has(oid)) {
+              this.decisionSelection.delete(oid);
+            } else {
+              this.decisionSelection.clear();
+              this.decisionSelection.add(oid);
+            }
+            this._renderDecisionModal(this.engine.state);
+          });
+        });
+      } else if (opts.length === 0) {
         body.innerHTML = `${actorBannerHTML}${subHTML}<p style="font-size:12.5px;color:var(--text-cream);">当前无可选项目，点击下方按钮继续。</p>`;
       } else {
         body.innerHTML = `
@@ -4765,24 +4856,25 @@ class ArkNovaApp {
         body.querySelectorAll('.btn-generic-opt').forEach(btn => {
           btn.addEventListener('click', () => {
             const oid = btn.dataset.optId;
-            if (curSel === oid) {
-              this.engine.resolvePendingDecision(item.id, { optionId: oid, skipped: false });
-              return;
+            if (this.decisionSelection.has(oid)) {
+              this.decisionSelection.delete(oid);
+            } else {
+              this.decisionSelection.clear();
+              this.decisionSelection.add(oid);
             }
-            this.decisionSelection.clear();
-            this.decisionSelection.add(oid);
             this._renderDecisionModal(this.engine.state);
           });
         });
       }
 
-      const canSubmit = opts.length === 0 || Boolean(curSel);
-      const ctaText = item.ctaLabel || '确认选择';
+      const itemCount = drawnFinals ? drawnFinals.length : opts.length;
+      const canSubmit = itemCount === 0 || Boolean(curSel);
+      const ctaText = drawnFinals ? '追加所选终局计分卡' : (item.ctaLabel || '确认选择');
       const skipText = item.skipLabel || '跳过';
       footer.innerHTML = `
         ${item.allowSkip ? `<button id="btn-dec-gen-skip" type="button" class="brass-btn">${skipText}</button>` : ''}
         <button id="btn-dec-gen-ok" type="button" class="brass-btn gold-cta" ${canSubmit ? '' : 'disabled'}>
-          ${svgIcon('check', 'ico-ivory', 14)} <span>${opts.length === 0 ? '确认并继续' : ctaText}</span>
+          ${svgIcon('check', 'ico-ivory', 14)} <span>${itemCount === 0 ? '确认并继续' : ctaText}</span>
         </button>
       `;
 
@@ -4794,7 +4886,7 @@ class ArkNovaApp {
       }
       document.getElementById('btn-dec-gen-ok').addEventListener('click', () => {
         const picked = [...this.decisionSelection][0] || null;
-        if (picked || opts.length === 0) {
+        if (picked || itemCount === 0) {
           this.engine.resolvePendingDecision(item.id, { optionId: picked, skipped: false });
         }
       });

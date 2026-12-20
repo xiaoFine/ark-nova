@@ -4,6 +4,24 @@
 
 ---
 
+## [v3.4.1] - 2026-12-20
+
+### Fixed (修复)
+- **彻底修复 `#decision-modal` 选牌预选死锁与二次点击/双击误提交**：
+  - 取消 `initial_draft` 与 `pick_drawn_cards` 打开时的自动预选，所有手动选牌弹窗一律从 `0/N` 开始选择。
+  - 修复多选满额后点击新卡失灵问题：单选清空替换、多选按 FIFO 自动移除最早选中项并选中新卡；点击已选中项始终取消选中。
+  - 移除 `place_multiplier_token`、`generic_option_pick` 的二次点击直提与 `pick_pool_cards` 的双击直提，`discard_final_card` 支持点击取消选中，所有抉择均统一通过底部确认按钮提交。
+- **引擎决策 ID 唯一性与候选池动态刷新**：使用单调自增决策 ID 消除同毫秒碰撞，队首动态刷新展示区/弃牌堆/退盒项目候选池，推迟 Cards 行动的休息结算至手牌抉择完成后触发，并统一校准 `spo_201`、`snap_card`、`free_enc2`、`WIZARDING_ACTION_DEFS.cards.lvl2Desc` 与 `wiz_628` 规则文案。
+
+### Added / Changed (新增与优化)
+- **原版 `Cards I` / `Cards II` 真实手动选牌与「本轮新抓」角标**：
+  - `pick_pool_cards` 支持 `minPickCount .. maxPickCount` 区间选择；`Cards II`（`cards_l2_display_pick`）支持从声望内收藏夹自由勾选 0~N 张展示卡并由牌库补足余额，确认按钮动态呈现「全部从牌库抽」或「拿取所选 X 张展示卡 + 牌库抽 Y 张」。
+  - `discard_to_limit` 覆盖全部手牌并在刚抽到的新牌右上角显示 `.decision-new-pill`「本轮新抓」翡翠角标与顶部提示。
+- **坚韧 (`resistance_pick`) 双终局卡可视化选择器**：复用 `.final-discard-grid` / `.final-discard-card` 双卡实时预测界面，选中项高亮翡翠框与「将追加保留此终局卡」徽章。
+- **补齐真实手动选牌**：科学实验室休息二选一、保护版图免费拿取展示区牌、地图 10 救助站、地图 8 好莱坞、捕食单动物确认与多步截胡实时补牌；静态资源与 ES Module 版本统一刷新至 `?v=3.4.1`（`WIZ_ART_REV = 'v341'`）。
+
+---
+
 ## [v3.4.0] - 2026-12-20
 
 ### Added (新增)

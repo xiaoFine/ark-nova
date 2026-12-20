@@ -7000,3 +7000,30 @@ body.theme-wizarding .turn-summary-toast {
   font-size: 11.5px;
   line-height: 1.4;
 }
+
+/* v3.4.1 待决弃牌弹窗：「本轮新抓」卡牌包裹格与醒目角标 */
+.decision-card-cell {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.decision-new-pill {
+  position: absolute;
+  top: -8px;
+  right: 6px;
+  z-index: 8;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #047857 0%, #0f766e 100%);
+  border: 1.2px solid #86efac;
+  color: #ecfdf5;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+  white-space: nowrap;
+}

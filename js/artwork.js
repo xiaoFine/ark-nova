@@ -2,8 +2,8 @@
 // 《方舟动物园》Ark Nova — 《万智牌》风格加粗分色双框写实卡牌渲染器 & 零 Emoji 转换器
 // ============================================================================
 
-import { CONTINENTS, CATEGORIES } from './data.js?v=3.4.0';
-import { svgIcon, tagIcon } from './icons.js?v=3.4.0';
+import { CONTINENTS, CATEGORIES } from './data.js?v=3.4.1';
+import { svgIcon, tagIcon } from './icons.js?v=3.4.1';
 
 const loadedPhotoCache = new Map();
 const photoListeners = new Set();
@@ -163,7 +163,7 @@ function resolveProjectIconKey(card, continentsMap = CONTINENTS, categoriesMap =
   return 'conservation';
 }
 
-const WIZ_ART_REV = 'v340';
+const WIZ_ART_REV = 'v341';
 const KEEP_4_FRAME_IDS = new Set(['wiz_601', 'wiz_607', 'wiz_608', 'wiz_615']);
 
 function appendWizArtRev(url) {

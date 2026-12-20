@@ -806,10 +806,10 @@ export const SPONSOR_CARDS = [
     name: '科学实验室', en: 'Science Lab', level: 3,
     tags: ['science', 'science'], prereqTags: [],
     appeal: 0, conservation: 0, rep: 1,
-    incomeText: '每次休息阶段：获得 +2 💰，且可检视牌库顶 1 张牌免费抽取！',
+    incomeText: '每次休息阶段：获得 +2 💰，并可从声望范围内的收藏夹自选拿取 1 张牌（或从牌库顶抽 1 张牌）！',
     effectText: '提供 2 个科研标识 🔬🔬，立即获得 +1 📖 声望。',
     passive: 'science_lab',
-    incomeCoins: 2, incomeDraw: 1,
+    incomeCoins: 2, incomeDraw: 0,
     photoUrl: './assets/cards/spo_201.jpg',
     palette: ['#1d4ed8', '#0f766e', '#dbeafe']
   },
@@ -1445,6 +1445,6 @@ export const CONSERVATION_UNLOCK_BONUSES = [
   { id: 'upgrade_card', name: '升级 1 张行动卡 (I → II)', icon: '⬆️', desc: '立即翻转升级你的任意 1 张未升级行动卡！' },
   { id: 'gain_worker',  name: '招募 1 名新协会员工',       icon: '👷', desc: '立即获得 1 名立即可用的协会员工（上限4名）！' },
   { id: 'coins_5',      name: '获得 +5 金币赞助',         icon: '💰', desc: '立即获得 +5 💰 金币与 +1 ✖️ 标记。' },
-  { id: 'snap_card',    name: '免费拿取 1 张展示区牌',     icon: '🃏', desc: '立即获得 +2 📖 声望并从牌库顶抽 2 张牌！' },
-  { id: 'free_enc2',    name: '获赠 +3 魅力与 5 金币',     icon: '🎟️', desc: '立即获得 +3 🎟️ 魅力值与 +3 💰。' }
+  { id: 'snap_card',    name: '免费拿取 1 张展示区牌',     icon: '🃏', desc: '无视声望范围限制，立即从收藏夹任意 1~6 号槽位免费自选拿取 1 张牌，并获得 +1 📖 声望！' },
+  { id: 'free_enc2',    name: '获赠 +3 魅力与 +3 金币',    icon: '🎟️', desc: '立即获得 +3 🎟️ 魅力值与 +3 💰 金币。' }
 ];

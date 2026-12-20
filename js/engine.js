@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.0';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.1';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
@@ -87,6 +87,20 @@ export class ArkNovaEngine {
     this.state = null;
     this.pack = buildActivePack({ themeId: 'real_world', marineExpansion: false });
     this._summarySeq = 0;
+    this._decisionSeq = 0;
+  }
+
+  _nextDecisionId(prefix = 'dec') {
+    this._decisionSeq = (this._decisionSeq || 0) + 1;
+    return `${prefix}_${Date.now()}_${this._decisionSeq}`;
+  }
+
+  _scoreCardForAI(card) {
+    if (!card) return 0;
+    let s = (card.appeal || 0) + (card.conservation || 0) * 3.5 + (card.rep || 0) * 1.5;
+    if (card.type === 'sponsor') s += (card.incomeCoins || 0) * 2 + (card.immediateCoins || 0) * 0.5 + 3;
+    if (card.type === 'project') s += 4;
+    return s;
   }
 
   getPack() {
@@ -850,6 +864,7 @@ export class ArkNovaEngine {
           if (!item) return item;
           const copy = { ...item };
           if (Array.isArray(copy.candidates)) copy.candidates = hydrateList(copy.candidates);
+          if (Array.isArray(copy.newCardIds)) copy.newCardIds = [...copy.newCardIds];
           if (Array.isArray(copy.drawnFinalCards)) {
             copy.drawnFinalCards = copy.drawnFinalCards
               .map(fc => pack.finalCards.find(x => x.id === (fc && fc.id ? fc.id : fc)))
@@ -1018,8 +1033,124 @@ export class ArkNovaEngine {
           this.state.pendingQueue.shift();
           continue;
         }
+      } else if (item.type === 'pouch_cards' || item.type === 'sunbathing_cards') {
+        if (player.hand.length === 0) {
+          this.state.pendingQueue.shift();
+          continue;
+        }
+        item.maxCount = Math.min(item.rawMaxCount || item.maxCount || 1, player.hand.length);
       } else if (item.type === 'pick_pool_cards') {
-        if (!Array.isArray(item.candidates) || item.candidates.length === 0) {
+        if (item.subKind === 'snapping') {
+          item.candidates = this.state.display.filter(Boolean).map(c => ({ ...c }));
+          if (item.candidates.length === 0) {
+            this.state.pendingQueue.shift();
+            continue;
+          }
+        } else if (item.subKind === 'shark_attack') {
+          const reach = getReputationReach(player.reputation);
+          item.candidates = this.state.display.slice(0, reach).filter(c => c && c.type === 'animal').map(c => ({ ...c }));
+          if (item.candidates.length === 0) {
+            player.coins += 2;
+            this.log(`🦈 ${player.name} 声望范围内已无动物可捕食，改为获得 +2 💰 补偿！`);
+            this.state.pendingQueue.shift();
+            continue;
+          }
+        } else if (item.subKind === 'mark') {
+          item.candidates = this.state.display.filter(c => c && c.type === 'animal').map(c => ({ ...c }));
+          if (item.candidates.length === 0) {
+            this.state.pendingQueue.shift();
+            continue;
+          }
+        } else if (item.subKind === 'assertion') {
+          item.candidates = (this.state.unselectedBaseProjects || []).map(p => ({ ...p }));
+          if (item.candidates.length === 0) {
+            player.coins += 5;
+            this.log(`🦏 ${player.name} 退盒基础项目已空，改为获得 +5 💰 补偿！`);
+            this.state.pendingQueue.shift();
+            continue;
+          }
+        } else if (item.subKind === 'digging_discard_hand') {
+          item.candidates = player.hand.map(c => ({ ...c }));
+          if (item.candidates.length === 0) {
+            this.state.pendingQueue.shift();
+            if ((item.remainingAfter || 0) > 0) {
+              this._enqueueDiggingStep(player, item.remainingAfter, item.cardName, true);
+            }
+            continue;
+          }
+        } else if (item.subKind === 'cards_l2_display_pick') {
+          const reach = getReputationReach(player.reputation);
+          item.candidates = this.state.display.slice(0, reach).filter(Boolean).map(c => ({ ...c }));
+          item.maxPickCount = Math.min(item.totalDrawCount || 1, item.candidates.length);
+          if (item.candidates.length === 0) {
+            this.state.pendingQueue.shift();
+            const drawn = this.drawFromDeck(item.totalDrawCount || 1);
+            player.hand.push(...drawn);
+            this.log(`📖 ${player.name} 从牌库直接抽取了 ${drawn.length} 张牌。`);
+            if ((item.discardAfter || 0) > 0 && player.hand.length > 0) {
+              this.state.pendingQueue.unshift({
+                id: this._nextDecisionId('cards_disc'),
+                playerId: player.id,
+                type: 'discard_to_limit',
+                discardCount: Math.min(item.discardAfter, player.hand.length),
+                newCardIds: drawn.map(c => c.id),
+                title: `📖 卡牌行动：请从手牌中选择弃置 ${Math.min(item.discardAfter, player.hand.length)} 张牌`
+              });
+            }
+            continue;
+          }
+        } else if (item.subKind === 'science_lab_break') {
+          const reach = getReputationReach(player.reputation);
+          item.candidates = this.state.display.slice(0, reach).filter(Boolean).map(c => ({ ...c }));
+          item.maxPickCount = Math.min(1, item.candidates.length);
+          if (item.candidates.length === 0) {
+            this.state.pendingQueue.shift();
+            const drawn = this.drawFromDeck(1);
+            player.hand.push(...drawn);
+            this.log(`🔬 ${player.name} 科学实验室从牌库顶抽取了 ${drawn.length} 张牌。`);
+            const over = player.hand.length - player.handLimit;
+            if (over > 0) {
+              this.state.pendingQueue.unshift({
+                id: this._nextDecisionId(`brk_disc_${player.id}`),
+                playerId: player.id,
+                type: 'discard_to_limit',
+                discardCount: over,
+                newCardIds: drawn.map(c => c.id),
+                title: `☕ 休息阶段：你的手牌超出上限 (${player.hand.length}/${player.handLimit})，请选择弃置 ${over} 张手牌`
+              });
+            }
+            continue;
+          }
+        } else if (item.subKind === 'rescue_station_dig' && item.source === 'display') {
+          item.candidates = this.state.display.filter(c => c && c.type === 'animal').map(c => ({ ...c }));
+          if (item.candidates.length === 0) {
+            const deckAnimals = [];
+            for (let i = 0; i < this.state.deck.length && deckAnimals.length < 3; ) {
+              if (this.state.deck[i] && this.state.deck[i].type === 'animal') {
+                deckAnimals.push(this.state.deck.splice(i, 1)[0]);
+              } else {
+                i++;
+              }
+            }
+            if (deckAnimals.length > 0) {
+              item.source = 'deck';
+              item.candidates = deckAnimals;
+              item.subtitle = '收藏夹暂无动物牌，改从牌库检索以下动物牌任选 1 只收容（其余洗回牌库）';
+            } else {
+              player.coins += 3;
+              this.log(`🏕️ ${player.name} 救助站暂无可收容动物，改为获得 +3 💰 补给！`);
+              this.state.pendingQueue.shift();
+              continue;
+            }
+          }
+        } else if (item.subKind === 'scavenging') {
+          const liveIds = new Set(this.state.discardPile.map(c => c && c.id));
+          item.candidates = (item.candidates || []).filter(c => c && liveIds.has(c.id));
+          if (item.candidates.length === 0) {
+            this.state.pendingQueue.shift();
+            continue;
+          }
+        } else if (!Array.isArray(item.candidates) || item.candidates.length === 0) {
           this.state.pendingQueue.shift();
           continue;
         }
@@ -1123,7 +1254,7 @@ export class ArkNovaEngine {
           };
         });
         this.state.pendingQueue.push({
-          id: `discard_final_${p.id}_${Date.now()}`,
+          id: this._nextDecisionId(`discard_final_${p.id}`),
           playerId: p.id,
           type: 'discard_final_card',
           title: '保护轨达成 10 点里程碑！请选择要【舍弃】的 1 张终局计分卡（保留另 1 张参与终局结算）',
@@ -1240,7 +1371,7 @@ export class ArkNovaEngine {
       this.upgradeActionCard(player, pick, title);
     } else {
       this.state.pendingQueue.push({
-        id: `upg_${Date.now()}_${Math.random()}`,
+        id: this._nextDecisionId('upg'),
         playerId: player.id,
         type: 'upgrade_action',
         title
@@ -1267,7 +1398,7 @@ export class ArkNovaEngine {
       return;
     }
     this.state.pendingQueue.push({
-      id: `ms_${Date.now()}_${Math.random()}`,
+      id: this._nextDecisionId('ms'),
       playerId: player.id,
       type: 'milestone_choice',
       title,
@@ -1422,12 +1553,59 @@ export class ArkNovaEngine {
       p.assocTasksUsedThisBreak = [];
 
       const breakdown = this.calculateBreakIncome(p);
+      const hasSciLab = this.hasSponsorPassive(p, 'science_lab');
       p.coins += breakdown.totalCoins;
       if (breakdown.rep > 0) {
         this.gainReputation(p, breakdown.rep, '动物园学校休息收益');
       }
       if (breakdown.draw > 0) {
         p.hand.push(...this.drawFromDeck(breakdown.draw));
+      }
+
+      // 赞助商 spo_201 科学实验室休息阶段手动二选一（声望内收藏夹选 1 张，或从牌库顶抽 1 张）
+      let deferHandLimitCheck = false;
+      if (hasSciLab) {
+        const reach = getReputationReach(p.reputation);
+        const reachable = this.state.display.slice(0, reach).filter(Boolean);
+        if (p.isAI) {
+          let bestIdx = -1;
+          let bestScore = 8;
+          reachable.forEach((c, idx) => {
+            const sc = this._scoreCardForAI(c);
+            if (sc >= bestScore) { bestScore = sc; bestIdx = idx; }
+          });
+          if (bestIdx >= 0) {
+            const [picked] = this.state.display.splice(bestIdx, 1);
+            this._onDisplayCardTaken(picked, p);
+            p.hand.push(picked);
+            const next = this.drawFromDeck(1)[0];
+            if (next) this._pushToDisplay(next, true);
+            this.log(`🔬 ${p.name} 科学实验室在休息阶段从收藏夹拿取了【${picked.name}】！`, 'highlight');
+          } else {
+            p.hand.push(...this.drawFromDeck(1));
+            this.log(`🔬 ${p.name} 科学实验室在休息阶段从牌库顶抽取了 1 张牌。`);
+          }
+        } else if (reachable.length > 0) {
+          deferHandLimitCheck = true;
+          this.state.pendingQueue.push({
+            id: this._nextDecisionId(`sci_lab_${p.id}`),
+            playerId: p.id,
+            type: 'pick_pool_cards',
+            subKind: 'science_lab_break',
+            minPickCount: 0,
+            maxPickCount: 1,
+            checkHandLimitAfter: true,
+            allowSkip: true,
+            skipLabel: '改为从牌库顶抽 1 张牌',
+            ctaLabel: '从收藏夹拿取该牌',
+            candidates: reachable.map(c => ({ ...c })),
+            title: `🔬 科学实验室休息收益：从声望范围 (1~${reach} 号槽) 收藏夹自选 1 张牌，或改抽牌库顶 1 张`,
+            subtitle: '拿到牌后再检查手牌上限并决定弃牌'
+          });
+        } else {
+          p.hand.push(...this.drawFromDeck(1));
+          this.log(`🔬 ${p.name} 科学实验室在休息阶段从牌库顶抽取了 1 张牌。`);
+        }
       }
 
       breakIncomes.push({
@@ -1437,7 +1615,7 @@ export class ArkNovaEngine {
         color: p.color,
         coins: breakdown.totalCoins,
         rep: breakdown.rep,
-        draw: breakdown.draw
+        draw: breakdown.draw + (hasSciLab ? 1 : 0)
       });
 
       this.log(
@@ -1445,23 +1623,25 @@ export class ArkNovaEngine {
         'info'
       );
 
-      // 手牌上限检查
-      const over = p.hand.length - p.handLimit;
-      if (over > 0) {
-        if (p.isAI) {
-          // AI 自动弃掉评分最低的牌
-          p.hand.sort((a, b) => (a.cost || 8) - (b.cost || 8));
-          const discarded = p.hand.splice(p.handLimit, over);
-          this.state.discardPile.push(...discarded);
-          this.log(`🗂️ ${p.name} 按手牌上限弃置了 ${over} 张手牌。`);
-        } else {
-          this.state.pendingQueue.push({
-            id: `brk_disc_${p.id}_${this.state.breaksCount}`,
-            playerId: p.id,
-            type: 'discard_to_limit',
-            discardCount: over,
-            title: `☕ 休息阶段：你的手牌超出上限 (${p.hand.length}/${p.handLimit})，请选择弃置 ${over} 张手牌`
-          });
+      // 手牌上限检查（若人类玩家正等待科学实验室选牌，延后至选牌完成后再检查手牌上限）
+      if (!deferHandLimitCheck) {
+        const over = p.hand.length - p.handLimit;
+        if (over > 0) {
+          if (p.isAI) {
+            // AI 自动弃掉评分最低的牌
+            p.hand.sort((a, b) => this._scoreCardForAI(b) - this._scoreCardForAI(a));
+            const discarded = p.hand.splice(p.handLimit, over);
+            this.state.discardPile.push(...discarded);
+            this.log(`🗂️ ${p.name} 按手牌上限弃置了 ${over} 张手牌。`);
+          } else {
+            this.state.pendingQueue.push({
+              id: this._nextDecisionId(`brk_disc_${p.id}`),
+              playerId: p.id,
+              type: 'discard_to_limit',
+              discardCount: over,
+              title: `☕ 休息阶段：你的手牌超出上限 (${p.hand.length}/${p.handLimit})，请选择弃置 ${over} 张手牌`
+            });
+          }
         }
       }
     }
@@ -1534,7 +1714,10 @@ export class ArkNovaEngine {
     for (const sp of player.sponsors) {
       sponsorIncome += sp.incomeCoins || 0;
       rep += sp.incomeRep || 0;
-      draw += sp.incomeDraw || 0;
+      // 科学实验室 (science_lab) 改由 triggerBreak 统一触发手动二选一，避免旧存档双抽
+      if (sp.passive !== 'science_lab') {
+        draw += sp.incomeDraw || 0;
+      }
       if (sp.passive === 'cable_car') {
         const rockOccupied = player.buildings.filter(b => b.occupants.length > 0 && b.rockAdj > 0).length;
         sponsorIncome += Math.max(0, rockOccupied - 1);
@@ -1827,27 +2010,111 @@ export class ArkNovaEngine {
         this.gainAppeal(player, 2, `覆盖版图${terms.appeal}格`);
         break;
       case 'dig': {
-        const idx = this.state.deck.findIndex(c => c.type === 'animal');
-        if (idx >= 0) {
-          const [rescued] = this.state.deck.splice(idx, 1);
-          player.rescuedCards = player.rescuedCards || [];
-          player.rescuedCards.push(rescued);
-          this.log(`🏕️ ${player.name} 触发${isWiz ? '寻踪收容' : '救助站挖掘'}：收容【${rescued.name}】入档，永久保留其全部标识！`, 'highlight');
+        player.rescuedCards = player.rescuedCards || [];
+        const dispAnimals = this.state.display.filter(c => c && c.type === 'animal');
+        if (player.isAI) {
+          if (dispAnimals.length > 0) {
+            const sorted = [...dispAnimals].sort((a, b) => this._scoreCardForAI(b) - this._scoreCardForAI(a));
+            const best = sorted[0];
+            const dIdx = this.state.display.findIndex(c => c.id === best.id);
+            if (dIdx >= 0) {
+              const [rescued] = this.state.display.splice(dIdx, 1);
+              this._onDisplayCardTaken(rescued, player);
+              player.rescuedCards.push(rescued);
+              const next = this.drawFromDeck(1)[0];
+              if (next) this._pushToDisplay(next, true);
+              this.log(`🏕️ ${player.name} 触发${isWiz ? '寻踪收容' : '救助站挖掘'}：从收藏夹收容【${rescued.name}】入档，永久保留其全部标识！`, 'highlight');
+            }
+          } else {
+            const idx = this.state.deck.findIndex(c => c && c.type === 'animal');
+            if (idx >= 0) {
+              const [rescued] = this.state.deck.splice(idx, 1);
+              player.rescuedCards.push(rescued);
+              this.log(`🏕️ ${player.name} 触发${isWiz ? '寻踪收容' : '救助站挖掘'}：收容【${rescued.name}】入档，永久保留其全部标识！`, 'highlight');
+            } else {
+              player.coins += 3;
+              this.log(`🏕️ ${player.name} 触发挖掘补给 +3 ${coinUnit}！`);
+            }
+          }
+        } else if (dispAnimals.length > 0) {
+          this.state.pendingQueue.push({
+            id: this._nextDecisionId('rescue_dig'),
+            playerId: player.id,
+            type: 'pick_pool_cards',
+            subKind: 'rescue_station_dig',
+            source: 'display',
+            pickCount: 1,
+            allowSkip: false,
+            candidates: dispAnimals.map(c => ({ ...c })),
+            title: `🏕️ ${isWiz ? '寻踪收容' : '救助站挖掘'}：从收藏夹自选 1 只动物收容入档`,
+            subtitle: '该卡直接归档至救助区并永久提供全部标识（不占围栏）',
+            ctaLabel: '收容该动物入档'
+          });
         } else {
-          player.coins += 3;
-          this.log(`🏕️ ${player.name} 触发挖掘补给 +3 ${coinUnit}！`);
+          const deckAnimals = [];
+          for (let i = 0; i < this.state.deck.length && deckAnimals.length < 3; ) {
+            if (this.state.deck[i] && this.state.deck[i].type === 'animal') {
+              deckAnimals.push(this.state.deck.splice(i, 1)[0]);
+            } else {
+              i++;
+            }
+          }
+          if (deckAnimals.length > 0) {
+            this.state.pendingQueue.push({
+              id: this._nextDecisionId('rescue_dig'),
+              playerId: player.id,
+              type: 'pick_pool_cards',
+              subKind: 'rescue_station_dig',
+              source: 'deck',
+              pickCount: 1,
+              allowSkip: false,
+              candidates: deckAnimals,
+              title: `🏕️ ${isWiz ? '寻踪收容' : '救助站挖掘'}：从牌库检索的动物中自选 1 只收容入档`,
+              subtitle: '选中后永久提供其全部标识（其余未选动物洗回牌库）',
+              ctaLabel: '收容该动物入档'
+            });
+          } else {
+            player.coins += 3;
+            this.log(`🏕️ ${player.name} 触发挖掘补给 +3 ${coinUnit}！`);
+          }
         }
         break;
       }
       case 'hollywood': {
         player.hollywoodCount = (player.hollywoodCount || 0) + 1;
-        const sIdx = this.state.deck.findIndex(c => c.type === 'sponsor');
-        if (sIdx >= 0) {
-          const [sp] = this.state.deck.splice(sIdx, 1);
-          player.hand.push(sp);
-          this.log(`⭐ ${player.name} 覆盖${isWiz ? '魔法部勋章格' : '星光 [H] 格'}，检索【${sp.name}】加入手牌（${player.hollywoodCount}/3）！`, 'highlight');
-        } else {
+        const deckSponsors = [];
+        for (let i = 0; i < this.state.deck.length && deckSponsors.length < 3; ) {
+          if (this.state.deck[i] && this.state.deck[i].type === 'sponsor') {
+            deckSponsors.push(this.state.deck.splice(i, 1)[0]);
+          } else {
+            i++;
+          }
+        }
+        if (deckSponsors.length === 0) {
           player.hand.push(...this.drawFromDeck(1));
+        } else if (player.isAI || deckSponsors.length === 1) {
+          deckSponsors.sort((a, b) => this._scoreCardForAI(b) - this._scoreCardForAI(a));
+          const chosen = deckSponsors[0];
+          const rest = deckSponsors.slice(1);
+          player.hand.push(chosen);
+          if (rest.length > 0) {
+            this.state.deck.push(...rest);
+            this.state.deck = shuffle(this.state.deck);
+          }
+          this.log(`⭐ ${player.name} 覆盖${isWiz ? '魔法部勋章格' : '星光 [H] 格'}，检索【${chosen.name}】加入手牌（${player.hollywoodCount}/3）！`, 'highlight');
+        } else {
+          this.state.pendingQueue.push({
+            id: this._nextDecisionId('hollywood_sp'),
+            playerId: player.id,
+            type: 'pick_pool_cards',
+            subKind: 'hollywood_sponsor_pick',
+            pickCount: 1,
+            allowSkip: false,
+            candidates: deckSponsors,
+            title: `⭐ ${isWiz ? '魔法部勋章检索' : '好莱坞星光检索'}（${player.hollywoodCount}/3）：从 ${deckSponsors.length} 张${isWiz ? '支援机构' : '赞助商'}中自选 1 张加入手牌`,
+            subtitle: '其余未选卡牌将洗回主牌库',
+            ctaLabel: '收入手牌'
+          });
         }
         if (player.hollywoodCount === 3) {
           this.log(`🌟 ${player.name} 集齐 3 处高地星标：此后所有${isWiz ? '支援机构' : '赞助商'}等级需求永久 -1！`, 'highlight');
@@ -2343,7 +2610,7 @@ export class ArkNovaEngine {
             this.log(`⚡ ${player.name} 触发【${ab.title}】，抽取并保留了 1 张新牌。`);
           } else {
             this.state.pendingQueue.push({
-              id: `ab_pick_${Date.now()}`,
+              id: this._nextDecisionId('ab_pick'),
               playerId: player.id,
               type: 'pick_drawn_cards',
               candidates: drawn,
@@ -2361,18 +2628,26 @@ export class ArkNovaEngine {
         this.state.discardPile.push(...others);
         if (animals.length === 0) {
           this.log(`🦁 ${player.name} 触发【${ab.title}】，翻开 ${drawn.length} 张牌但未发现动物牌。`);
-        } else if (player.isAI || animals.length === 1) {
+        } else if (player.isAI) {
+          animals.sort((a, b) => this._scoreCardForAI(b) - this._scoreCardForAI(a));
           player.hand.push(animals[0]);
           this.state.discardPile.push(...animals.slice(1));
-          this.log(`🦁 ${player.name} 触发【${ab.title}】，捕获 1 张动物牌加入手牌！`);
+          this.log(`🦁 ${player.name} 触发【${ab.title}】，捕获【${animals[0].name}】加入手牌！`);
         } else {
           this.state.pendingQueue.push({
-            id: `ab_pred_${Date.now()}`,
+            id: this._nextDecisionId('ab_pred'),
             playerId: player.id,
-            type: 'pick_drawn_cards',
+            type: 'pick_pool_cards',
+            subKind: 'drawn_keep_pool',
+            minPickCount: 0,
+            maxPickCount: 1,
+            unpickedToDiscard: true,
+            allowSkip: true,
+            skipLabel: '放弃不拿（置入弃牌堆）',
+            ctaLabel: '捕获加入手牌',
             candidates: animals,
-            keepCount: 1,
-            title: `🦁 ${card.name}【${ab.title}】：请选择 1 张动物牌加入手牌`
+            title: `🦁 ${card.name}【${ab.title}】：翻出 ${animals.length} 张动物牌，可选择捕获 1 张或放弃`,
+            subtitle: '未选中的动物牌（或选择放弃）将置入弃牌堆'
           });
         }
         break;
@@ -2385,7 +2660,7 @@ export class ArkNovaEngine {
             this.state.discardPile.push(...drawn.slice(1));
           } else {
             this.state.pendingQueue.push({
-              id: `ab_perc_${Date.now()}`,
+              id: this._nextDecisionId('ab_perc'),
               playerId: player.id,
               type: 'pick_drawn_cards',
               candidates: drawn,
@@ -2415,9 +2690,10 @@ export class ArkNovaEngine {
             }
           } else {
             this.state.pendingQueue.push({
-              id: `ab_pouch_${Date.now()}`,
+              id: this._nextDecisionId('ab_pouch'),
               playerId: player.id,
               type: 'pouch_cards',
+              rawMaxCount: maxPouch,
               maxCount: Math.min(maxPouch, player.hand.length),
               title: `🦘 ${card.name}【${ab.title}】：可选择最多 ${maxPouch} 张手牌塞入育儿袋（每张换取 +2 🎟️ 魅力）`
             });
@@ -2429,9 +2705,10 @@ export class ArkNovaEngine {
         const maxSell = ab.val || 2;
         if (player.hand.length > 0 && !player.isAI) {
           this.state.pendingQueue.push({
-            id: `ab_sun_${Date.now()}`,
+            id: this._nextDecisionId('ab_sun'),
             playerId: player.id,
             type: 'sunbathing_cards',
+            rawMaxCount: maxSell,
             maxCount: Math.min(maxSell, player.hand.length),
             title: `☀️ ${card.name}【${ab.title}】：可卖出最多 ${maxSell} 张手牌（每张换取 +4 💰 金币）`
           });
@@ -2482,7 +2759,7 @@ export class ArkNovaEngine {
           this.log(`🐘 ${player.name} 的【${card.name}】触发【${ab.title || '坚韧'}】：额外获得终局计分卡【${picked.name}】！`, 'highlight');
         } else {
           this.state.pendingQueue.push({
-            id: `ab_res_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            id: this._nextDecisionId('ab_res'),
             playerId: player.id,
             type: 'generic_option_pick',
             subKind: 'resistance_pick',
@@ -2520,7 +2797,7 @@ export class ArkNovaEngine {
           this.log(`🦏 ${player.name} 的【${card.name}】触发【${ab.title || '威慑'}】：从游戏盒索取基础保护项目【${pick.name}】加入手牌！`, 'highlight');
         } else {
           this.state.pendingQueue.push({
-            id: `ab_assert_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            id: this._nextDecisionId('ab_assert'),
             playerId: player.id,
             type: 'pick_pool_cards',
             subKind: 'assertion',
@@ -2557,7 +2834,7 @@ export class ArkNovaEngine {
           this._executePilferAgainst(player, sorted[0], card.name);
         } else {
           this.state.pendingQueue.push({
-            id: `ab_pilfer_t_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            id: this._nextDecisionId('ab_pilfer_t'),
             playerId: player.id,
             type: 'generic_option_pick',
             subKind: 'pilfer_target',
@@ -2629,7 +2906,7 @@ export class ArkNovaEngine {
           }
         } else {
           this.state.pendingQueue.push({
-            id: `ab_hypno_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            id: this._nextDecisionId('ab_hypno'),
             playerId: player.id,
             type: 'generic_option_pick',
             subKind: 'hypnosis_pick',
@@ -2647,40 +2924,8 @@ export class ArkNovaEngine {
         const want = Math.min(ab.val || 1, this.state.display.length);
         if (want <= 0) {
           this.log(`🦅 ${player.name} 触发【${ab.title || '精准截胡'}】，但收藏夹当前为空。`);
-        } else if (player.isAI) {
-          const pickedNames = [];
-          for (let i = 0; i < want && this.state.display.length > 0; i++) {
-            let bestIdx = 0;
-            let bestVal = -1;
-            this.state.display.forEach((c, idx) => {
-              const v = (c.appeal || 0) + (c.conservation || 0) * 3 + (c.type === 'animal' ? 3 : 1);
-              if (v > bestVal) { bestVal = v; bestIdx = idx; }
-            });
-            const [picked] = this.state.display.splice(bestIdx, 1);
-            if (picked) {
-              this._onDisplayCardTaken(picked, player);
-              player.hand.push(picked);
-              pickedNames.push(picked.name);
-              const next = this.drawFromDeck(1)[0];
-              if (next) this._pushToDisplay(next, true);
-            }
-          }
-          if (pickedNames.length) {
-            this.log(`🦅 ${player.name} 的【${card.name}】触发【${ab.title || '精准截胡'}】，无视声望免费拿取【${pickedNames.join('、')}】！`, 'highlight');
-          }
         } else {
-          this.state.pendingQueue.push({
-            id: `ab_snap_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-            playerId: player.id,
-            type: 'pick_pool_cards',
-            subKind: 'snapping',
-            title: `${card.name}【${ab.title || '精准截胡'}】：从中央收藏夹任意槽位免费拿取 ${want} 张牌`,
-            subtitle: '无视声望范围限制，直接加入你的手牌',
-            candidates: this.state.display.map(c => ({ ...c })),
-            pickCount: want,
-            allowSkip: false,
-            ctaLabel: '免费拿取所选卡牌'
-          });
+          this._enqueueSnappingStep(player, want, `${card.name}【${ab.title || '精准截胡'}】`, false);
         }
         break;
       }
@@ -2699,7 +2944,7 @@ export class ArkNovaEngine {
             this.log(`🦴 ${player.name} 的【${card.name}】触发【${ab.title || '食腐寻回'}】，从弃牌堆捞回【${pick.name}】！`, 'highlight');
           } else {
             this.state.pendingQueue.push({
-              id: `ab_scav_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+              id: this._nextDecisionId('ab_scav'),
               playerId: player.id,
               type: 'pick_pool_cards',
               subKind: 'scavenging',
@@ -2742,7 +2987,7 @@ export class ArkNovaEngine {
             }
           }
           this.state.pendingQueue.push({
-            id: `ab_boost_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            id: this._nextDecisionId('ab_boost'),
             playerId: player.id,
             type: 'generic_option_pick',
             subKind: 'boost_pick',
@@ -2790,7 +3035,7 @@ export class ArkNovaEngine {
           this.gainAppeal(player, gainedAppeal, `${card.name}捕食【${victimCard.name}】`);
         } else {
           this.state.pendingQueue.push({
-            id: `ab_shark_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            id: this._nextDecisionId('ab_shark'),
             playerId: player.id,
             type: 'pick_pool_cards',
             subKind: 'shark_attack',
@@ -2819,7 +3064,7 @@ export class ArkNovaEngine {
           this.log(`🎯 ${player.name} 的【${card.name}】在收藏夹【${pick.name}】上放置了洄游追踪信标！`, 'highlight');
         } else {
           this.state.pendingQueue.push({
-            id: `ab_mark_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            id: this._nextDecisionId('ab_mark'),
             playerId: player.id,
             type: 'pick_pool_cards',
             subKind: 'mark',
@@ -2850,7 +3095,7 @@ export class ArkNovaEngine {
           }
         } else {
           this.state.pendingQueue.push({
-            id: `ab_symb_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            id: this._nextDecisionId('ab_symb'),
             playerId: player.id,
             type: 'generic_option_pick',
             subKind: 'symbiosis_pick',
@@ -2897,7 +3142,7 @@ export class ArkNovaEngine {
             this.log(`✨ ${player.name} 的【${card.name}】触发【${ab.title || '双重行动'}】：在【${actName}】上放置了【双重 (×2)】标记！`, 'highlight');
           } else {
             this.state.pendingQueue.push({
-              id: `mult_pick_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+              id: this._nextDecisionId('mult_pick'),
               playerId: player.id,
               type: 'place_multiplier_token',
               title: '请选择 1 张无标记的行动卡放置【双重 (×2)】标记',
@@ -3015,7 +3260,7 @@ export class ArkNovaEngine {
             this.log(`✨ ${player.name} 发动【${ab.title}】预知未来，精选 ${keep} 张牌加入手牌！`);
           } else {
             this.state.pendingQueue.push({
-              id: `ab_demi_${Date.now()}`,
+              id: this._nextDecisionId('ab_demi'),
               playerId: player.id,
               type: 'pick_drawn_cards',
               candidates: drawn,
@@ -3069,7 +3314,7 @@ export class ArkNovaEngine {
       }
     } else {
       this.state.pendingQueue.push({
-        id: `ab_pilfer_v_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        id: this._nextDecisionId('ab_pilfer_v'),
         playerId: victim.id,
         attackerId: attacker.id,
         type: 'generic_option_pick',
@@ -3086,7 +3331,56 @@ export class ArkNovaEngine {
     }
   }
 
-  _enqueueDiggingStep(player, remaining, cardName = '') {
+  _enqueueSnappingStep(player, remaining, titlePrefix = '精准截胡', useUnshift = false) {
+    if (!remaining || remaining <= 0 || this.state.display.length === 0) return;
+    if (player.isAI) {
+      const pickedNames = [];
+      for (let i = 0; i < remaining && this.state.display.length > 0; i++) {
+        let bestIdx = 0;
+        let bestVal = -1;
+        this.state.display.forEach((c, idx) => {
+          const v = this._scoreCardForAI(c) + (c.type === 'animal' ? 2 : 0);
+          if (v > bestVal) { bestVal = v; bestIdx = idx; }
+        });
+        const [picked] = this.state.display.splice(bestIdx, 1);
+        if (picked) {
+          this._onDisplayCardTaken(picked, player);
+          player.hand.push(picked);
+          pickedNames.push(picked.name);
+          const next = this.drawFromDeck(1)[0];
+          if (next) this._pushToDisplay(next, true);
+        }
+      }
+      if (pickedNames.length) {
+        this.log(`🦅 ${player.name} 触发${titlePrefix}，无视声望免费拿取【${pickedNames.join('、')}】！`, 'highlight');
+      }
+      return;
+    }
+
+    const stepItem = {
+      id: this._nextDecisionId('ab_snap'),
+      playerId: player.id,
+      type: 'pick_pool_cards',
+      subKind: 'snapping',
+      titlePrefix,
+      remainingAfter: Math.max(0, remaining - 1),
+      title: `${titlePrefix}：从中央收藏夹任意槽位免费拿取 1 张牌${remaining > 1 ? `（剩余 ${remaining} 次）` : ''}`,
+      subtitle: '无视声望范围限制，拿取后立即补满收藏夹',
+      candidates: this.state.display.filter(Boolean).map(c => ({ ...c })),
+      pickCount: 1,
+      minPickCount: 1,
+      maxPickCount: 1,
+      allowSkip: false,
+      ctaLabel: '免费拿取所选卡牌'
+    };
+    if (useUnshift) {
+      this.state.pendingQueue.unshift(stepItem);
+    } else {
+      this.state.pendingQueue.push(stepItem);
+    }
+  }
+
+  _enqueueDiggingStep(player, remaining, cardName = '', useUnshift = false) {
     if (!remaining || remaining <= 0) return;
     if (player.isAI) {
       let flushed = 0;
@@ -3120,8 +3414,8 @@ export class ArkNovaEngine {
       });
     }
     if (opts.length === 0) return;
-    this.state.pendingQueue.push({
-      id: `ab_dig_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    const digItem = {
+      id: this._nextDecisionId('ab_dig'),
       playerId: player.id,
       type: 'generic_option_pick',
       subKind: 'digging_step',
@@ -3133,7 +3427,12 @@ export class ArkNovaEngine {
       allowSkip: true,
       skipLabel: '结束挖掘',
       ctaLabel: '执行挖掘操作'
-    });
+    };
+    if (useUnshift) {
+      this.state.pendingQueue.unshift(digItem);
+    } else {
+      this.state.pendingQueue.push(digItem);
+    }
   }
 
   _getFreeSingleHexPlacements(player, buildingType) {
@@ -3252,7 +3551,7 @@ export class ArkNovaEngine {
       });
     }
     this.state.pendingQueue.push({
-      id: `ab_post_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      id: this._nextDecisionId('ab_post'),
       playerId: player.id,
       type: 'generic_option_pick',
       subKind: 'posturing_pick',
@@ -3275,7 +3574,7 @@ export class ArkNovaEngine {
       return;
     }
     this.state.pendingQueue.push({
-      id: `clv_${Date.now()}_${Math.random()}`,
+      id: this._nextDecisionId('clv'),
       playerId: player.id,
       type: 'clever_slide',
       title: `🦊 机敏效果 (${reason})：可选择任意 1 张行动卡滑移至 1 号槽位（也可跳过）`
@@ -3811,53 +4110,104 @@ export class ArkNovaEngine {
         extraDeltas: [{ icon: 'cards', label: '+1 牌', tone: 'sky' }, { icon: 'coffee', label: '休 +2', tone: 'gold' }]
       };
     } else {
-      const drawn = this.drawFromDeck(table.draw);
-      if (table.discardExisting > 0) {
-        player.hand.push(...drawn);
+      const discardAfter = table.discardExisting > 0
+        ? table.discardExisting
+        : Math.max(0, (table.draw || 0) - (table.keep || 0));
+      const reach = getReputationReach(player.reputation);
+      const reachable = upgraded ? this.state.display.slice(0, reach).filter(Boolean) : [];
+
+      if (upgraded && reachable.length > 0) {
         if (player.isAI) {
-          const d = player.hand.shift();
-          if (d) this.state.discardPile.push(d);
-        } else if (player.hand.length > 0) {
-          this.state.pendingQueue.push({
-            id: `cards_disc_${Date.now()}`,
-            playerId: player.id,
-            type: 'discard_to_limit',
-            discardCount: 1,
-            title: `📖 卡牌行动 (强度1 抽1弃1)：请选择弃置 1 张手牌`
-          });
-        }
-        this.log(`📖 ${player.name} 执行【卡牌 ${strength}】抽 1 张并弃 1 张手牌。`);
-      } else if (drawn.length > table.keep) {
-        if (player.isAI) {
-          player.hand.push(...drawn.slice(0, table.keep));
-          this.state.discardPile.push(...drawn.slice(table.keep));
+          const gained = [];
+          // AI 最多从声望内收藏夹挑 1 张高分牌（>= 8），其余从牌库抽补齐
+          const scoredDisp = reachable.map((c, idx) => ({ c, idx, score: this._scoreCardForAI(c) }));
+          scoredDisp.sort((a, b) => b.score - a.score);
+          const pickCap = Math.min(1, table.draw);
+          if (pickCap > 0 && scoredDisp[0] && scoredDisp[0].score >= 8) {
+            const pickCard = scoredDisp[0].c;
+            const dIdx = this.state.display.findIndex(c => c && c.id === pickCard.id);
+            if (dIdx >= 0) {
+              const [taken] = this.state.display.splice(dIdx, 1);
+              this._onDisplayCardTaken(taken, player);
+              gained.push(taken);
+            }
+          }
+          const deckNeed = Math.max(0, table.draw - gained.length);
+          if (deckNeed > 0) {
+            gained.push(...this.drawFromDeck(deckNeed));
+          }
+          while (this.state.display.length < 6) {
+            const next = this.drawFromDeck(1)[0];
+            if (!next) break;
+            this._pushToDisplay(next, true);
+          }
+          player.hand.push(...gained);
+          if (discardAfter > 0 && player.hand.length > 0) {
+            const discCnt = Math.min(discardAfter, player.hand.length);
+            player.hand.sort((a, b) => this._scoreCardForAI(b) - this._scoreCardForAI(a));
+            const dropped = player.hand.splice(player.hand.length - discCnt, discCnt);
+            this.state.discardPile.push(...dropped);
+          }
+          this.log(`📖 ${player.name} 执行【卡牌 II · 强度 ${strength}】混合抓取 ${gained.length} 张牌${discardAfter > 0 ? `并弃置 ${discardAfter} 张` : ''}。`);
         } else {
+          const maxDisp = Math.min(table.draw, reachable.length);
           this.state.pendingQueue.push({
-            id: `cards_pick_${Date.now()}`,
+            id: this._nextDecisionId('cards_l2'),
             playerId: player.id,
-            type: 'pick_drawn_cards',
-            candidates: drawn,
-            keepCount: table.keep,
-            title: `📖 卡牌行动 (强度${strength})：已抽出 ${drawn.length} 张牌，请选择保留 ${table.keep} 张`
+            type: 'pick_pool_cards',
+            subKind: 'cards_l2_display_pick',
+            minPickCount: 0,
+            maxPickCount: maxDisp,
+            totalDrawCount: table.draw,
+            discardAfter,
+            reach,
+            candidates: reachable.map(c => ({ ...c })),
+            allowSkip: true,
+            skipLabel: `全部从牌库抽 (${table.draw} 张)`,
+            ctaLabel: '确认抓牌方案',
+            title: `📖 卡牌 II (强度 ${strength})：可从声望内收藏夹 (1~${reach} 号槽) 自选 0~${maxDisp} 张，其余从牌库补足共 ${table.draw} 张`,
+            subtitle: discardAfter > 0
+              ? `抓满 ${table.draw} 张进入手牌后，将从全部手牌中自选弃置 ${discardAfter} 张牌`
+              : `共获取 ${table.draw} 张卡牌加入手牌（无需弃牌）`
           });
+          this.log(`📖 ${player.name} 启动【卡牌 II · 强度 ${strength}】混合抓牌（共 ${table.draw} 张${discardAfter > 0 ? `，随后弃 ${discardAfter} 张` : ''}）。`);
         }
-        this.log(`📖 ${player.name} 执行【卡牌 ${strength}】抽 ${drawn.length} 留 ${table.keep}。`);
       } else {
+        const drawn = this.drawFromDeck(table.draw);
         player.hand.push(...drawn);
-        this.log(`📖 ${player.name} 执行【卡牌 ${strength}】抽取了 ${drawn.length} 张新牌！`);
+        if (discardAfter > 0 && player.hand.length > 0) {
+          const discCnt = Math.min(discardAfter, player.hand.length);
+          if (player.isAI) {
+            player.hand.sort((a, b) => this._scoreCardForAI(b) - this._scoreCardForAI(a));
+            const dropped = player.hand.splice(player.hand.length - discCnt, discCnt);
+            this.state.discardPile.push(...dropped);
+          } else {
+            this.state.pendingQueue.push({
+              id: this._nextDecisionId('cards_disc'),
+              playerId: player.id,
+              type: 'discard_to_limit',
+              discardCount: discCnt,
+              newCardIds: drawn.map(c => c.id),
+              title: `📖 卡牌行动 (强度 ${strength} · 抽 ${drawn.length} 弃 ${discCnt})：请从全部手牌中选择弃置 ${discCnt} 张牌`
+            });
+          }
+          this.log(`📖 ${player.name} 执行【卡牌 ${strength}】抽 ${drawn.length} 张入手，随后从手牌弃 ${discCnt} 张。`);
+        } else {
+          this.log(`📖 ${player.name} 执行【卡牌 ${strength}】抽取了 ${drawn.length} 张新牌！`);
+        }
       }
-      const keepDesc = table.discardExisting > 0 ? '抽 1 弃 1' : `抽 ${drawn.length} 留 ${Math.min(drawn.length, table.keep)}`;
+      const keepDesc = discardAfter > 0 ? `抓 ${table.draw} 弃 ${discardAfter}` : `抓 ${table.draw} 张`;
       summaryMeta = {
         kind: 'cards',
         title: `卡牌行动 · ${keepDesc}`,
         subtitle: `规划蓝图并推进咖啡休息 2 格`,
         visualType: 'icon',
         visualIcon: 'cards',
-        extraDeltas: [{ icon: 'cards', label: `+${Math.min(drawn.length, table.keep || 1)} 牌`, tone: 'sky' }, { icon: 'coffee', label: '休 +2', tone: 'gold' }]
+        extraDeltas: [{ icon: 'cards', label: `+${Math.max(0, table.draw - discardAfter)} 牌`, tone: 'sky' }, { icon: 'coffee', label: '休 +2', tone: 'gold' }]
       };
     }
 
-    const broke = this.advanceBreak(2, player.name);
+    const broke = this.advanceBreak(2, player, { deferToTurnEnd: this.state.pendingQueue.length > 0 });
     if (!broke && summaryMeta) {
       this._recordTurnSummary({
         kind: summaryMeta.kind,
@@ -4250,7 +4600,7 @@ export class ArkNovaEngine {
         this._applyConservationUnlockBonus(player, pick.id);
       } else {
         this.state.pendingQueue.push({
-          id: `cons_unl_${Date.now()}`,
+          id: this._nextDecisionId('cons_unl'),
           playerId: player.id,
           type: 'conservation_unlock',
           options: availableBonuses,
@@ -4276,8 +4626,13 @@ export class ArkNovaEngine {
         this.log(`💰 ${player.name} 解锁版图奖励：+5 💰 与 +1 ✖️ 标记！`);
         break;
       case 'snap_card':
-        this.gainReputation(player, 2, '保护项目版图解锁奖励');
-        player.hand.push(...this.drawFromDeck(2));
+        this.gainReputation(player, 1, '保护项目版图解锁奖励');
+        if (this.state.display.length === 0) {
+          player.hand.push(...this.drawFromDeck(2));
+          this.log(`🃏 ${player.name} 收藏夹为空，改为从牌库抽取 2 张牌。`);
+        } else {
+          this._enqueueSnappingStep(player, 1, '版图保护奖励【免费拿取展示区牌】', false);
+        }
         break;
       case 'free_enc2':
         this.gainAppeal(player, 3, '保护项目版图解锁奖励');
@@ -4462,16 +4817,158 @@ export class ArkNovaEngine {
       const selectedIds = Array.isArray(safePayload.selectedCardIds)
         ? safePayload.selectedCardIds
         : (Array.isArray(safePayload.selectedIds) ? safePayload.selectedIds : []);
-      if (!skipped) {
-        const want = Math.min(item.pickCount || 1, (item.candidates || []).length);
-        if (selectedIds.length === 0 && !item.allowSkip) {
-          return { ok: false, reason: `请选择 ${want} 张卡牌` };
+      const cands = Array.isArray(item.candidates) ? item.candidates : [];
+      const minNeed = item.minPickCount !== undefined
+        ? Math.min(Math.max(0, item.minPickCount), cands.length)
+        : Math.min(Math.max(1, item.pickCount || 1), cands.length);
+      const maxCap = item.maxPickCount !== undefined
+        ? Math.min(Math.max(minNeed, item.maxPickCount), cands.length)
+        : minNeed;
+
+      if (!skipped && (selectedIds.length < minNeed || selectedIds.length > maxCap)) {
+        return {
+          ok: false,
+          reason: minNeed === maxCap ? `请选择 ${minNeed} 张卡牌` : `请选择 ${minNeed}~${maxCap} 张卡牌`
+        };
+      }
+
+      const chosenIds = skipped ? [] : selectedIds.slice(0, maxCap);
+
+      if (item.subKind === 'drawn_keep_pool') {
+        const keptSet = new Set(chosenIds);
+        const kept = cands.filter(c => c && keptSet.has(c.id)).slice(0, maxCap);
+        const unpicked = cands.filter(c => c && !kept.includes(c));
+        if (kept.length > 0) {
+          player.hand.push(...kept);
+          this.log(`🦁 ${player.name} 捕获【${kept.map(c => c.name).join('、')}】加入手牌！`, 'highlight');
+        } else {
+          this.log(`🦁 ${player.name} 放弃了捕获候选牌，全部置入弃牌堆。`);
         }
-        const chosenIds = selectedIds.slice(0, want);
+        if (item.unpickedToDiscard && unpicked.length > 0) {
+          this.state.discardPile.push(...unpicked);
+        }
+      } else if (item.subKind === 'cards_l2_display_pick') {
+        const reach = getReputationReach(player.reputation);
+        const totalDraw = item.totalDrawCount || maxCap || 1;
+        const gained = [];
+        for (const cid of chosenIds) {
+          const dIdx = this.state.display.findIndex((c, i) => i < reach && c && c.id === cid);
+          if (dIdx >= 0) {
+            const [card] = this.state.display.splice(dIdx, 1);
+            this._onDisplayCardTaken(card, player);
+            gained.push(card);
+          }
+        }
+        const rem = Math.max(0, totalDraw - gained.length);
+        if (rem > 0) {
+          gained.push(...this.drawFromDeck(rem));
+        }
+        while (this.state.display.length < 6) {
+          const next = this.drawFromDeck(1)[0];
+          if (!next) break;
+          this._pushToDisplay(next, true);
+        }
+        player.hand.push(...gained);
+        this.log(`📖 ${player.name} 卡牌 II 抓牌完成（收藏夹拿 ${gained.length - rem} 张 + 牌库抽 ${rem} 张，共 ${gained.length} 张）。`);
+        this.state.pendingQueue.splice(idx, 1);
+        if ((item.discardAfter || 0) > 0 && player.hand.length > 0) {
+          const discCnt = Math.min(item.discardAfter, player.hand.length);
+          this.state.pendingQueue.unshift({
+            id: this._nextDecisionId('cards_disc'),
+            playerId: player.id,
+            type: 'discard_to_limit',
+            discardCount: discCnt,
+            newCardIds: gained.map(c => c.id),
+            title: `📖 卡牌 II：请从全部手牌中选择弃置 ${discCnt} 张牌`
+          });
+        }
+        this._pruneInvalidPendingDecisions();
+        this._checkPostPendingTurnAdvance();
+        this.emitUpdate();
+        return { ok: true };
+      } else if (item.subKind === 'science_lab_break') {
+        const reach = getReputationReach(player.reputation);
+        const gained = [];
+        if (chosenIds.length > 0) {
+          const dIdx = this.state.display.findIndex((c, i) => i < reach && c && c.id === chosenIds[0]);
+          if (dIdx >= 0) {
+            const [card] = this.state.display.splice(dIdx, 1);
+            this._onDisplayCardTaken(card, player);
+            gained.push(card);
+            while (this.state.display.length < 6) {
+              const next = this.drawFromDeck(1)[0];
+              if (!next) break;
+              this._pushToDisplay(next, true);
+            }
+            this.log(`🔬 ${player.name} 科学实验室从收藏夹拿取了【${card.name}】！`, 'highlight');
+          }
+        }
+        if (gained.length === 0) {
+          const drawn = this.drawFromDeck(1);
+          gained.push(...drawn);
+          this.log(`🔬 ${player.name} 科学实验室从牌库顶抽取了 ${drawn.length} 张牌。`);
+        }
+        player.hand.push(...gained);
+        this.state.pendingQueue.splice(idx, 1);
+        const over = player.hand.length - player.handLimit;
+        if (over > 0) {
+          this.state.pendingQueue.unshift({
+            id: this._nextDecisionId(`brk_disc_${player.id}`),
+            playerId: player.id,
+            type: 'discard_to_limit',
+            discardCount: over,
+            newCardIds: gained.map(c => c.id),
+            title: `☕ 休息阶段：你的手牌超出上限 (${player.hand.length}/${player.handLimit})，请选择弃置 ${over} 张手牌`
+          });
+        }
+        this._pruneInvalidPendingDecisions();
+        this._checkPostPendingTurnAdvance();
+        this.emitUpdate();
+        return { ok: true };
+      } else if (item.subKind === 'rescue_station_dig') {
+        player.rescuedCards = player.rescuedCards || [];
+        if (item.source === 'display') {
+          for (const cid of chosenIds) {
+            const dIdx = this.state.display.findIndex(c => c && c.id === cid);
+            if (dIdx >= 0) {
+              const [rescued] = this.state.display.splice(dIdx, 1);
+              this._onDisplayCardTaken(rescued, player);
+              player.rescuedCards.push(rescued);
+              const next = this.drawFromDeck(1)[0];
+              if (next) this._pushToDisplay(next, true);
+              this.log(`🏕️ ${player.name} 救助站收容【${rescued.name}】入档，永久保留其全部标识！`, 'highlight');
+            }
+          }
+        } else {
+          const chosenSet = new Set(chosenIds);
+          const rescued = cands.find(c => c && chosenSet.has(c.id)) || cands[0];
+          const rest = cands.filter(c => c && c !== rescued);
+          if (rescued) {
+            player.rescuedCards.push(rescued);
+            this.log(`🏕️ ${player.name} 救助站收容【${rescued.name}】入档，永久保留其全部标识！`, 'highlight');
+          }
+          if (rest.length > 0) {
+            this.state.deck.push(...rest);
+            this.state.deck = shuffle(this.state.deck);
+          }
+        }
+      } else if (item.subKind === 'hollywood_sponsor_pick') {
+        const chosenSet = new Set(chosenIds);
+        const chosen = cands.find(c => c && chosenSet.has(c.id)) || cands[0];
+        const rest = cands.filter(c => c && c !== chosen);
+        if (chosen) {
+          player.hand.push(chosen);
+          this.log(`⭐ ${player.name} 星光检索选中【${chosen.name}】加入手牌！`, 'highlight');
+        }
+        if (rest.length > 0) {
+          this.state.deck.push(...rest);
+          this.state.deck = shuffle(this.state.deck);
+        }
+      } else if (!skipped) {
         if (item.subKind === 'snapping') {
           const pickedNames = [];
           for (const cid of chosenIds) {
-            const dIdx = this.state.display.findIndex(c => c.id === cid);
+            const dIdx = this.state.display.findIndex(c => c && c.id === cid);
             if (dIdx >= 0) {
               const [card] = this.state.display.splice(dIdx, 1);
               this._onDisplayCardTaken(card, player);
@@ -4482,11 +4979,19 @@ export class ArkNovaEngine {
             }
           }
           if (pickedNames.length) {
-            this.log(`🦅 ${player.name} 发动【精准截胡】免费拿取【${pickedNames.join('、')}】加入手牌！`, 'highlight');
+            this.log(`🦅 ${player.name} 发动${item.titlePrefix || '【精准截胡】'}免费拿取【${pickedNames.join('、')}】加入手牌！`, 'highlight');
           }
+          this.state.pendingQueue.splice(idx, 1);
+          if ((item.remainingAfter || 0) > 0 && this.state.display.length > 0) {
+            this._enqueueSnappingStep(player, item.remainingAfter, item.titlePrefix || '精准截胡', true);
+          }
+          this._pruneInvalidPendingDecisions();
+          this._checkPostPendingTurnAdvance();
+          this.emitUpdate();
+          return { ok: true };
         } else if (item.subKind === 'scavenging') {
           for (const cid of chosenIds) {
-            const dIdx = this.state.discardPile.findIndex(c => c.id === cid);
+            const dIdx = this.state.discardPile.findIndex(c => c && c.id === cid);
             if (dIdx >= 0) {
               const [card] = this.state.discardPile.splice(dIdx, 1);
               player.hand.push(card);
@@ -4496,7 +5001,7 @@ export class ArkNovaEngine {
         } else if (item.subKind === 'assertion') {
           const pool = this.state.unselectedBaseProjects || [];
           for (const cid of chosenIds) {
-            const pIdx = pool.findIndex(c => c.id === cid);
+            const pIdx = pool.findIndex(c => c && c.id === cid);
             if (pIdx >= 0) {
               const [prj] = pool.splice(pIdx, 1);
               player.hand.push(prj);
@@ -4505,7 +5010,7 @@ export class ArkNovaEngine {
           }
         } else if (item.subKind === 'shark_attack') {
           for (const cid of chosenIds) {
-            const dIdx = this.state.display.findIndex(c => c.id === cid);
+            const dIdx = this.state.display.findIndex(c => c && c.id === cid);
             if (dIdx >= 0) {
               const [target] = this.state.display.splice(dIdx, 1);
               this._onDisplayCardFlushed(target, '深海掠食');
@@ -4521,7 +5026,7 @@ export class ArkNovaEngine {
             this.state.markedDisplayCards = {};
           }
           for (const cid of chosenIds) {
-            const target = this.state.display.find(c => c.id === cid);
+            const target = this.state.display.find(c => c && c.id === cid);
             if (target) {
               this.state.markedDisplayCards[target.id] = player.id;
               this.log(`🎯 ${player.name} 在收藏夹【${target.name}】上放置了洄游追踪信标！`, 'highlight');
@@ -4530,7 +5035,7 @@ export class ArkNovaEngine {
         } else if (item.subKind === 'digging_discard_hand') {
           let cycled = false;
           for (const cid of chosenIds) {
-            const hIdx = player.hand.findIndex(c => c.id === cid);
+            const hIdx = player.hand.findIndex(c => c && c.id === cid);
             if (hIdx >= 0) {
               const [dropped] = player.hand.splice(hIdx, 1);
               this.state.discardPile.push(dropped);
@@ -4542,7 +5047,7 @@ export class ArkNovaEngine {
           }
           this.state.pendingQueue.splice(idx, 1);
           if (cycled && (item.remainingAfter || 0) > 0) {
-            this._enqueueDiggingStep(player, item.remainingAfter, item.cardName);
+            this._enqueueDiggingStep(player, item.remainingAfter, item.cardName, true);
           }
           this._pruneInvalidPendingDecisions();
           this._checkPostPendingTurnAdvance();
@@ -4616,7 +5121,7 @@ export class ArkNovaEngine {
           const rem = item.remaining || 1;
           if (optId === 'cycle_hand' && player.hand.length > 0) {
             this.state.pendingQueue.unshift({
-              id: `ab_dig_h_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+              id: this._nextDecisionId('ab_dig_h'),
               playerId: player.id,
               type: 'pick_pool_cards',
               subKind: 'digging_discard_hand',

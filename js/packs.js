@@ -528,7 +528,7 @@ export const WIZARDING_ACTION_DEFS = {
   cards: {
     id: 'cards', name: '典籍', en: 'TOMES', icon: '📖', accent: '#0284c7',
     lvl1Desc: '推进黄油啤酒 2 格。依强度 X 从奇兽牌库抽牌并弃牌；强度 5 可直接从奇兽名录拿取 1 张牌。',
-    lvl2Desc: '推进黄油啤酒 2 格。强度 3+ 即可直接从名录拿取卡牌，牌库抓牌数 +1！'
+    lvl2Desc: '推进黄油啤酒 2 格。强度 3+ 可无视部望直接从奇兽名录截胡 1 张牌；抓牌数 +1，且可在部望范围内自选奇兽名录卡牌混合抓牌！部望上限解锁至 15。'
   },
   build: {
     id: 'build', name: '施法建造', en: 'CONJURE', icon: '🏗️', accent: '#b45309',
@@ -954,7 +954,7 @@ export const WIZARDING_BEASTS = [
     continent: 'africa', category: 'bird', extraTags: [],
     prereqTags: [], reqPartner: null, reqAnimLvl2: false,
     appeal: 4, conservation: 0, rep: 0,
-    ability: { id: 'sprint', val: 2, title: '羽雾幻影移形', desc: '从牌库抽取 2 张牌，随后弃置 1 张手牌。' },
+    ability: { id: 'sprint', val: 2, title: '羽雾幻影移形', desc: '从奇兽牌库抽 2 张牌，任选保留 1 张加入手牌。' },
     photoUrl: './assets/cards_wizarding/wiz_628.jpg',
     animSpriteUrl: './assets/cards_wizarding_anim/wiz_628.webp',
     animFrames: 3,
