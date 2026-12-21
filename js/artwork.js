@@ -2,8 +2,9 @@
 // 《方舟动物园》Ark Nova — 《万智牌》风格加粗分色双框写实卡牌渲染器 & 零 Emoji 转换器
 // ============================================================================
 
-import { CONTINENTS, CATEGORIES } from './data.js?v=3.4.3';
-import { svgIcon, tagIcon } from './icons.js?v=3.4.3';
+import { CONTINENTS, CATEGORIES } from './data.js?v=3.4.4';
+import { svgIcon, tagIcon } from './icons.js?v=3.4.4';
+import { ART_ASSET_REV } from './version.js?v=3.4.4';
 
 const loadedPhotoCache = new Map();
 const photoListeners = new Set();
@@ -163,17 +164,15 @@ function resolveProjectIconKey(card, continentsMap = CONTINENTS, categoriesMap =
   return 'conservation';
 }
 
-const WIZ_ART_REV = 'v343';
 const KEEP_4_FRAME_IDS = new Set(['wiz_601', 'wiz_607', 'wiz_608', 'wiz_615']);
 
-function appendWizArtRev(url) {
+export function resolveArtUrl(url) {
   if (!url || typeof url !== 'string') return url;
   if (!url.includes('assets/cards_wizarding/') && !url.includes('assets/cards_wizarding_anim/')) {
     return url;
   }
-  if (url.includes(`v=${WIZ_ART_REV}`)) return url;
-  const sep = url.includes('?') ? '&' : '?';
-  return `${url}${sep}v=${WIZ_ART_REV}`;
+  const base = url.split('?')[0];
+  return `${base}?v=${ART_ASSET_REV}`;
 }
 
 function resolveAnimFrames(card) {
@@ -190,7 +189,7 @@ function resolveAnimFrames(card) {
 export function renderLivingArtOverlay(card, isWizarding) {
   if (!isWizarding || !card || !card.animSpriteUrl) return '';
   const frames = resolveAnimFrames(card);
-  const spriteUrl = appendWizArtRev(card.animSpriteUrl);
+  const spriteUrl = resolveArtUrl(card.animSpriteUrl);
   return `
     <div class="living-sprite-stage living-frames-${frames}" data-anim-frames="${frames}" aria-hidden="true">
       <div class="living-layer living-layer-a" style="background-image:url('${spriteUrl}')"></div>
@@ -219,9 +218,9 @@ export function renderCardHTML(card, options = {}) {
   const coinUnit = (pack && pack.preset && pack.preset.terms && pack.preset.terms.coin) || '金币';
 
   const fallbackImg = isWizarding
-    ? `./assets/cards_wizarding/wsp_301.jpg?v=${WIZ_ART_REV}`
+    ? resolveArtUrl('./assets/cards_wizarding/wsp_301.jpg')
     : './assets/cards/prj_base_species.jpg';
-  const imgSrc = appendWizArtRev(card.photoUrl || fallbackImg);
+  const imgSrc = resolveArtUrl(card.photoUrl || fallbackImg);
   const imgOnError = `var el=this,n=Number(el.dataset.rt||0);if(n<2){el.dataset.rt=String(n+1);var b=el.dataset.orig||el.getAttribute('src');el.dataset.orig=b;setTimeout(function(){el.src=b+(b.indexOf('?')>=0?'&':'?')+'rt='+(n+1);},n===0?350:900);}else if(!el.dataset.fb){el.dataset.fb='1';el.src='${fallbackImg}';}`;
 
   const isCompact = Boolean(options.compact);

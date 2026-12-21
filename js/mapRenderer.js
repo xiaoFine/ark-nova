@@ -202,6 +202,8 @@ const BASE_ISO_ASSETS = {
   prop_reeds: './assets/iso/prop_reeds.png'
 };
 
+export const BASE_ISO_ASSET_URLS = Object.values(BASE_ISO_ASSETS);
+
 // 默认锚点表 (与 assets/iso/manifest.json v3.0.0 同步，异步加载 manifest 后热覆写)
 const DEFAULT_ANCHORS = {
   tower:              { anchorX: 0.50, anchorY: 0.81 },

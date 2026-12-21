@@ -7311,3 +7311,76 @@ body.theme-wizarding .turn-summary-toast {
 .setup-deck-banner.is-4p-notice .deck-tier-desc {
   color: #fef3c7;
 }
+
+/* ==========================================================================
+   v3.4.4 系统设置面板：本地离线图库持久化状态条与预载控制 (零 transition:all · 零 backdrop-filter)
+   ========================================================================== */
+.settings-cache-block {
+  gap: 5px;
+}
+
+.settings-cache-meta {
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: var(--text-muted);
+}
+
+.settings-cache-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(6, 13, 15, 0.86);
+  border: 1px solid rgba(201, 164, 92, 0.28);
+  overflow: hidden;
+}
+
+.settings-cache-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #86efac);
+  transition: width 0.22s ease;
+}
+
+.settings-cache-actions {
+  display: grid;
+  grid-template-columns: 1.35fr 0.85fr;
+  gap: 5px;
+  margin-top: 1px;
+}
+
+.cache-act-btn {
+  cursor: pointer;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(201, 164, 92, 0.36);
+  background: rgba(15, 25, 30, 0.86);
+  color: var(--text-cream);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.cache-act-btn:hover:not(:disabled) {
+  background: rgba(201, 164, 92, 0.2);
+  border-color: rgba(240, 212, 132, 0.72);
+  color: #fffbeb;
+}
+
+.cache-act-btn.is-primary {
+  border-color: rgba(92, 224, 160, 0.54);
+  background: rgba(16, 86, 60, 0.52);
+  color: #d1fae5;
+}
+
+.cache-act-btn.is-primary:hover:not(:disabled) {
+  background: rgba(21, 128, 86, 0.68);
+  border-color: #86efac;
+  color: #ecfdf5;
+}
+
+.cache-act-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}

@@ -8,15 +8,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.3';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.3';
-import { ArkNovaEngine } from './engine.js?v=3.4.3';
-import { ArkNovaAI } from './ai.js?v=3.4.3';
-import { renderCardHTML, formatGameText, stripEmojisPlain } from './artwork.js?v=3.4.3';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.3';
+} from './data.js?v=3.4.4';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.4';
+import { ArkNovaEngine } from './engine.js?v=3.4.4';
+import { ArkNovaAI } from './ai.js?v=3.4.4';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.4';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.4';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.3';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.3';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.4';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.4';
+import { AssetCacheManager } from './assetCache.js?v=3.4.4';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -102,6 +103,7 @@ class ArkNovaApp {
     this._summaryHideTimer = null;
     this._summaryBlockingTurn = false;
     this._settingsOpen = false;
+    this.assetCache = new AssetCacheManager(() => this._syncCacheSettingsUI());
 
     this._initDOM();
     this._hydrateStaticIcons();
@@ -113,6 +115,13 @@ class ArkNovaApp {
     if (this.engine.getSavedGameSummary()) {
       this.resumeSavedGame();
     }
+
+    // 启动 Service Worker 本地缓存优先守护与空闲静默预热
+    const activeState = this.engine.state;
+    this.assetCache.init({
+      themeId: (activeState && activeState.themeId) || this.setupThemeId,
+      marineExpansion: activeState ? Boolean(activeState.marineExpansion) : this.setupMarineExpansion
+    });
   }
 
   _loadSummaryPrefs() {
@@ -258,6 +267,81 @@ class ArkNovaApp {
         });
       });
     }
+
+    this._syncCacheSettingsUI();
+  }
+
+  _syncCacheSettingsUI() {
+    if (!this.assetCache) return;
+    const st = this.assetCache.status;
+    const pillEl = document.getElementById('cache-status-pill');
+    const metaEl = document.getElementById('cache-stats-line');
+    const fillEl = document.getElementById('cache-progress-fill');
+    const btnWarm = document.getElementById('btn-cache-prewarm');
+    const btnClear = document.getElementById('btn-cache-clear');
+
+    if (!st.supported) {
+      if (pillEl) {
+        pillEl.textContent = '常规缓存';
+        pillEl.classList.remove('is-on');
+      }
+      if (metaEl) metaEl.textContent = '非 HTTPS 局域网连接，GitHub Pages / HTTPS 下自动启用离线持久图库';
+      if (fillEl) fillEl.style.width = '0%';
+      if (btnWarm) btnWarm.disabled = true;
+      if (btnClear) btnClear.disabled = true;
+      return;
+    }
+
+    const total = st.totalCount || 394;
+    const cached = Math.min(total, st.cachedCount || 0);
+    const pct = total > 0 ? Math.min(100, Math.round((cached / total) * 100)) : 0;
+    if (fillEl) fillEl.style.width = `${pct}%`;
+
+    if (st.phase === 'warming') {
+      const tTotal = st.targetTotal || total;
+      const tDone = Math.min(tTotal, st.targetDone || 0);
+      const tPct = tTotal > 0 ? Math.min(100, Math.round((tDone / tTotal) * 100)) : pct;
+      if (pillEl) {
+        pillEl.textContent = `预载 ${tPct}%`;
+        pillEl.classList.add('is-on');
+      }
+      if (metaEl) metaEl.textContent = `静默落盘 ${tDone} / ${tTotal} 张 · 已存 ${st.approxMB} MB`;
+      if (btnWarm) {
+        btnWarm.disabled = true;
+        btnWarm.textContent = '正在预载…';
+      }
+      if (btnClear) btnClear.disabled = false;
+      return;
+    }
+
+    if (st.phase === 'clearing') {
+      if (pillEl) {
+        pillEl.textContent = '清理中';
+        pillEl.classList.remove('is-on');
+      }
+      if (metaEl) metaEl.textContent = '正在清空本地持久化图库缓存…';
+      if (btnWarm) btnWarm.disabled = true;
+      if (btnClear) btnClear.disabled = true;
+      return;
+    }
+
+    const isFull = total > 0 && cached >= total;
+    if (pillEl) {
+      pillEl.textContent = isFull ? '全量就绪' : '缓存优先';
+      pillEl.classList.toggle('is-on', cached > 0 || st.swReady);
+    }
+    if (metaEl) {
+      metaEl.textContent = cached > 0
+        ? `本地已存 ${cached} / ${total} 张 (${st.approxMB} MB) · 0 请求秒开`
+        : `本地已存 0 / ${total} 张 · 浏览或点击预载自动持久化`;
+    }
+    if (btnWarm) {
+      btnWarm.disabled = isFull;
+      btnWarm.textContent = isFull ? '全套已就绪' : '预载全套图库';
+    }
+    if (btnClear) {
+      btnClear.disabled = cached === 0;
+    }
   }
 
   _setSettingsOpen(open) {
@@ -268,6 +352,9 @@ class ArkNovaApp {
     if (btn) {
       btn.classList.toggle('active', this._settingsOpen);
       btn.setAttribute('aria-expanded', this._settingsOpen ? 'true' : 'false');
+    }
+    if (this._settingsOpen && this.assetCache) {
+      this.assetCache.refreshStats();
     }
   }
 
@@ -675,6 +762,23 @@ class ArkNovaApp {
     if (btnMenuFolder) {
       btnMenuFolder.addEventListener('click', () => {
         this._toggleFolderCollapsed();
+      });
+    }
+
+    const btnCachePrewarm = document.getElementById('btn-cache-prewarm');
+    if (btnCachePrewarm) {
+      btnCachePrewarm.addEventListener('click', () => {
+        if (this.assetCache) {
+          this.assetCache.prewarm({ scope: 'all', manual: true });
+        }
+      });
+    }
+    const btnCacheClear = document.getElementById('btn-cache-clear');
+    if (btnCacheClear) {
+      btnCacheClear.addEventListener('click', () => {
+        if (this.assetCache) {
+          this.assetCache.clearArtCache();
+        }
       });
     }
 
@@ -1298,6 +1402,15 @@ class ArkNovaApp {
       relaxedMode: this.relaxedMode
     });
     setTimeout(() => this.mapRenderer.resize(), 40);
+    if (this.assetCache && !this.assetCache._autoWarmPause) {
+      const nextTheme = this.setupThemeId;
+      const nextMarine = this.setupThemeId === 'real_world' ? this.setupMarineExpansion : false;
+      setTimeout(() => {
+        if (this.assetCache && this.assetCache.status.phase !== 'warming') {
+          this.assetCache.prewarm({ scope: 'active', themeId: nextTheme, marineExpansion: nextMarine, manual: false });
+        }
+      }, 1500);
+    }
   }
 
   // ==========================================================================
@@ -4431,7 +4544,7 @@ class ArkNovaApp {
                const active = ani.id === card.id;
                return `
                  <button type="button" class="switcher-animal-pill ${active ? 'active' : ''}" data-cand-idx="${i}" title="${ani.name}">
-                   <span class="switcher-thumb"><img src="${ani.photoUrl}" alt="${ani.name}" /></span>
+                   <span class="switcher-thumb"><img src="${resolveArtUrl(ani.photoUrl)}" alt="${ani.name}" /></span>
                    <span>${ani.name}</span>
                  </button>
                `;

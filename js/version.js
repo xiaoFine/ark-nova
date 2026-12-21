@@ -2,15 +2,38 @@
 // 《方舟动物园》Ark Nova — 版本元信息与离线更新日志注册表
 // ============================================================================
 
-export const APP_VERSION = 'v3.4.3';
-export const RELEASE_DATE = '2026-12-20';
+export const APP_VERSION = 'v3.4.4';
+export const RELEASE_DATE = '2026-12-21';
+
+// 美术资源独立版本号：与代码小版本彻底解耦，避免规则/UI 热修误杀本地几十 MB 图片持久化缓存
+export const ART_ASSET_REV = 'art-v1';
+export const ART_CACHE_NAME = 'ark-nova-art-v1';
 
 export const CHANGELOG_RELEASES = [
+  {
+    version: 'v3.4.4',
+    date: '2026-12-21',
+    title: 'Service Worker 图片本地缓存优先 · 美术版本解耦 · GitHub Pages 自动化部署',
+    badge: '最新版本',
+    summary: '新增 Service Worker 分层持久化缓存架构（图片资源 Cache-First 本地零请求毫秒级读取，代码与页面 Network-First 实时生效且支持离线回退），彻底解耦美术资源版本与代码版本号，支持空闲低并发静默预载与设置面板离线图库管理，并完成 GitHub Actions → GitHub Pages 一键发布工作流与社交分享卡片适配。',
+    sections: [
+      {
+        category: '新增与优化 (Added & Changed)',
+        tone: 'emerald',
+        items: [
+          'Service Worker (sw.js) 本地缓存优先架构：/assets/ 下全部卡图、活画序列帧、2.5D 地形建筑贴图与动物立绘统一采用 Cache-First 策略，命中本地 Cache Storage 直接毫秒级秒开（0 网络请求、突破 GitHub Pages 10 分钟 HTTP 缓存限制、老 iPad Safari 切后台不掉图）；HTML/JS/CSS 采用 Network-First 保证版本更新即刻生效并支持断网离线游玩。',
+          '美术版本号与代码版本号彻底解耦：新增独立 ART_ASSET_REV (art-v1) 与统一 resolveArtUrl 规范化缓存键，后续升级规则与 UI 版本不再重置本地已缓存的数十 MB 图库。',
+          '空闲后台低并发静默预载与设置面板图库管理：首屏渲染完成后按双通道低并发静默预热当前主题图库（零位图解码内存峰值，保护老款 iPad 内存），并在右上角「系统设置」新增本地离线图库状态统计、一键预载全套图库与清理缓存开关。',
+          'GitHub Pages 自动化部署与 X/社交卡片元数据：新增 .github/workflows/deploy-pages.yml 精简打包发布流水线（自动剔除未用预览素材与本地脚本，自动注入 Open Graph / X 大图预览卡片）及 PWA manifest。'
+        ]
+      }
+    ]
+  },
   {
     version: 'v3.4.3',
     date: '2026-12-20',
     title: '全卡库数值平衡大调优 · 按人数动态牌库缩放 · 海洋 123 张叠加不删卡',
-    badge: '最新版本',
+    badge: '历史版本',
     summary: '基于 10,000 次蒙特卡洛数值测算全面重构卡库平衡体系：废除海洋扩展 32 张破坏性轮换，升级为按 1~4 人动态缩放主牌库（海洋 3~4P 达 123 张全量叠加不删卡），将基础保护项目扩至 10/11 张、终局计分卡扩至 13 张彻底消除 4 人局 Assertion/Resistance 枯竭，精准回调 1~2 人局机制占比并修复水域/岩石标识双计 Bug。',
     sections: [
       {

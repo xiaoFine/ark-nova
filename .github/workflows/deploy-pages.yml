@@ -1,0 +1,74 @@
+name: Deploy Ark Nova to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Stage lean production web bundle
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          mkdir -p _site/assets
+          cp index.html sw.js manifest.webmanifest CHANGELOG.md .nojekyll _site/
+          cp -R css js _site/
+          for dir in animals_cutout avatars cards cards_marine cards_wizarding cards_wizarding_anim iso; do
+            cp -R "assets/$dir" "_site/assets/$dir"
+          done
+          cp assets/ui_redesign_concept.jpg _site/assets/ui_redesign_concept.jpg
+
+          if [ -n "$BASE_URL" ]; then
+            export CLEAN_BASE="${BASE_URL%/}"
+            node -e '
+              const fs = require("fs");
+              const base = process.env.CLEAN_BASE;
+              let html = fs.readFileSync("_site/index.html", "utf8");
+              html = html.replace(
+                /<meta property="og:image" content="\.\/assets\/ui_redesign_concept\.jpg" \/>/,
+                `<meta property="og:url" content="${base}/" />\n  <meta property="og:image" content="${base}/assets/ui_redesign_concept.jpg" />`
+              );
+              html = html.replace(
+                /<meta name="twitter:image" content="\.\/assets\/ui_redesign_concept\.jpg" \/>/,
+                `<meta name="twitter:image" content="${base}/assets/ui_redesign_concept.jpg" />`
+              );
+              fs.writeFileSync("_site/index.html", html);
+            '
+          fi
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

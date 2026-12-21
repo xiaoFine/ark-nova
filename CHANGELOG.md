@@ -4,6 +4,21 @@
 
 ---
 
+## [v3.4.4] - 2026-12-21
+
+### Added / Changed (新增与架构升级)
+- **Service Worker (`sw.js`) 图片本地缓存优先与离线游玩架构**：
+  - `/assets/` 下全部 394 项卡图、魔法活画 `.webp`、2.5D 地形建筑贴图与动物透明立绘统一采用 **`Cache-First`（本地持久化优先）** 策略：命中本地 `Cache Storage` (`ark-nova-art-v1`) 直接毫秒级返回（0 网络请求，彻底突破 GitHub Pages 10 分钟 `max-age=600` 缓存失效限制，老款 iPad Safari 切后台不再重复拉图）。
+  - `index.html`、`js/*.js`、`css/*.css` 采用 **`Network-First`（网络优先 + 离线回退）** 策略，确保规则/UI 发版更新即刻生效，断网环境下亦可完整离线游玩。
+- **美术资源版本号与代码版本号彻底解耦**：
+  - 新增独立 `ART_ASSET_REV = 'art-v1'` 与 `resolveArtUrl()` 统一缓存键（并剥离 `img.onerror` 瞬态重试参数 `rt`），后续代码小版本升级不再误杀已缓存的数十 MB 图库。
+- **空闲低并发静默预载与系统设置「本地离线图库」管理**：
+  - 新增 `js/assetCache.js`，首屏稳定后按 2 通道低并发流式预热当前主题图库（纯 `Cache Storage` 落盘，零位图解码内存峰值，保护老款 iPad 内存），并在右上角「系统设置」新增实时缓存张数/容量进度条、「预载全套图库」与「清理缓存」按钮。
+- **GitHub Pages 自动化发布流水线与 X (Twitter) 社交分享适配**：
+  - 新增 `.github/workflows/deploy-pages.yml`（精简构建仅 ~34MB 的运行时站点包，自动注入绝对路径 Open Graph / X `summary_large_image` 预览卡片）、`manifest.webmanifest`、`.nojekyll` 与 `README.md`，并移除 `docker-compose.yml` 中的本地硬编码用户名路径。
+
+---
+
 ## [v3.4.3] - 2026-12-20
 
 ### Added / Changed (数值平衡与新增)

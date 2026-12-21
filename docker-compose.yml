@@ -27,4 +27,4 @@ services:
     ports:
       - "127.0.0.1:4040:4040"
     volumes:
-      - "/Users/zhaoyi/Library/Application Support/ngrok/ngrok.yml:/etc/ngrok.yml:ro"
+      - "${NGROK_CONFIG_PATH:-${HOME}/Library/Application Support/ngrok/ngrok.yml}:/etc/ngrok.yml:ro"

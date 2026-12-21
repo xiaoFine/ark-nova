@@ -4,3 +4,4 @@ __pycache__/
 *.patch
 *.tmp
 node_modules/
+_site/
