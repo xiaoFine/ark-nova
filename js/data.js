@@ -99,7 +99,7 @@ export const ACTION_DEFS = {
     lvl1Art: './assets/actions/act_association_l1.jpg',
     lvl2Art: './assets/actions/act_association_l2.jpg',
     lvl1Desc: '派遣1名协会员工执行强度 ≤ X 的协会任务：2(+2声望) / 3(合作动物园) / 4(合作大学) / 5(支持保护项目)。',
-    lvl2Desc: '可执行多个不同任务(总等级 ≤ X)，可直接从手牌打出并支持保护项目，且每次行动可额外捐款1次换取 +1🛡️ 保护点数！',
+    lvl2Desc: '可执行多个不同任务(总等级 ≤ X)，可直接从手牌打出并支持保护项目，且每次行动后若金币充足可弹出捐款选择，换取 +1🛡️ 保护点数并解锁 1 项版图每轮/即时奖励！',
     upgradeBadges: ['手牌直出并支持保护项目', '每次行动可捐款换 +1 保护']
   },
   sponsors: {
@@ -163,8 +163,9 @@ export function getReputationReach(rep) {
   return 6;
 }
 
-// 捐款价格表 (每次协会II级可捐款获得 +1 保护点，先捐者便宜)
-export const DONATION_COSTS = [2, 5, 7, 10, 12, 12, 12, 12];
+// 捐款价格表 (协会 II 级特权：5 个单占方块槽位 [2, 5, 7, 10, 12] 均解锁 1 项版图奖励；5 格占满后溢出固定 12 金币仅 +1 保护点、不再解锁版图奖励)
+export const DONATION_COSTS = [2, 5, 7, 10, 12];
+export const DONATION_OVERFLOW_COST = 12;
 
 // 建筑几何形状库 (Axial 相对坐标 [dq, dr] — 严格还原原版实体桌游唯一固定刀模，仅支持 60° 旋转)
 export const BUILDING_SHAPES = {
@@ -1589,11 +1590,122 @@ export const FINAL_SCORING_CARDS = [
   }
 ];
 
-// 支持保护项目时可解锁的版图左侧永久/即时奖励池
+// 支持保护项目时可解锁的玩家版图左侧 7 槽位奖励（原版区分：紫色每轮休息持续奖励 4 格 + 黄色一次性即时奖励 3 格）
 export const CONSERVATION_UNLOCK_BONUSES = [
-  { id: 'upgrade_card', name: '升级 1 张行动卡 (I → II)', icon: '⬆️', desc: '立即翻转升级你的任意 1 张未升级行动卡！' },
-  { id: 'gain_worker',  name: '招募 1 名新协会员工',       icon: '👷', desc: '立即获得 1 名立即可用的协会员工（上限4名）！' },
-  { id: 'coins_5',      name: '获得 +5 金币赞助',         icon: '💰', desc: '立即获得 +5 💰 金币与 +1 ✖️ 标记。' },
-  { id: 'snap_card',    name: '免费拿取 1 张展示区牌',     icon: '🃏', desc: '无视声望范围限制，立即从收藏夹任意 1~6 号槽位免费自选拿取 1 张牌，并获得 +1 📖 声望！' },
-  { id: 'free_enc2',    name: '获赠 +3 魅力与 +3 金币',    icon: '🎟️', desc: '立即获得 +3 🎟️ 魅力值与 +3 💰 金币。' }
+  {
+    id: 'rec_coins_5',
+    timing: 'recurring',
+    shortLabel: '休息 +5¤',
+    name: '每轮 +5 金币',
+    icon: '💰',
+    desc: '解锁当下立即 +5 💰，且此后每次咖啡休息自动再获 +5 💰！'
+  },
+  {
+    id: 'rec_snap',
+    timing: 'recurring',
+    shortLabel: '休息截胡',
+    name: '每轮免费截胡 1 牌',
+    icon: '🃏',
+    desc: '解锁当下无视声望从收藏夹免费自选 1 张牌，且此后每次咖啡休息再触发 1 次！'
+  },
+  {
+    id: 'rec_enc_2',
+    timing: 'recurring',
+    shortLabel: '休息2格围栏',
+    name: '每轮免费 2 格围栏',
+    icon: '🏗️',
+    desc: '解锁当下免费建造 1 座 2 格标准围栏（无空地改领 +4 💰），且此后每次咖啡休息再触发 1 次！'
+  },
+  {
+    id: 'rec_pouch_appeal',
+    timing: 'recurring',
+    shortLabel: '休息育儿袋',
+    name: '每轮育儿袋 +2 魅力',
+    icon: '🎟️',
+    desc: '解锁当下可选 1 张手牌塞入育儿袋换 +2 🎟️ 魅力（放弃或无牌改领 +2 💰），此后每次休息再触发 1 次！'
+  },
+  {
+    id: 'gain_worker',
+    timing: 'instant',
+    shortLabel: '+1 员工',
+    name: '招募 1 名协会员工',
+    icon: '👷',
+    desc: '立即永久获得 1 名立即可用的协会员工（上限 4 名；满员改领 +4 💰）。'
+  },
+  {
+    id: 'coins_12',
+    timing: 'instant',
+    shortLabel: '+12¤',
+    name: '一次性 +12 金币',
+    icon: '💰',
+    desc: '立即获得 +12 💰 高额现金爆发（仅生效本次，休息阶段不重复）。'
+  },
+  {
+    id: 'x_tokens_3',
+    timing: 'instant',
+    shortLabel: '+3 X',
+    name: '一次性 +3 枚 X 标记',
+    icon: '✖️',
+    desc: '立即获得 +3 ✖️ 增强标记大幅提升后续回合爆发（仅生效本次，休息不重复）。'
+  }
+];
+
+// 保护轨 5 / 8 点公共抢占奖励板块池（原版高还原 8 枚，不含升级以严格守护 5 选 4 上限；每局随机抽 4 枚，5 点与 8 点各摆 2 枚，先到先得拿走即永久移除）
+export const CONSERVATION_BONUS_TILES = [
+  {
+    id: 'bt_enc3',
+    name: '免费 3 格标准围栏',
+    shortLabel: '免费3格围栏',
+    icon: 'hex',
+    desc: '在沙盘上免费建造 1 座 3 格标准围栏（0 金币并可领取覆盖格奖励；无空地或跳过改领 +4 金币）。'
+  },
+  {
+    id: 'bt_pav_kiosk',
+    name: '免费凉亭或售货亭',
+    shortLabel: '免费亭阁',
+    icon: 'pavilion',
+    desc: '在沙盘上免费建造 1 座凉亭（+1 魅力）或售货亭（休息按邻接收益建筑产币），并领覆盖格奖励。'
+  },
+  {
+    id: 'bt_rep2',
+    name: '声望 +2',
+    shortLabel: '+2 声望',
+    icon: 'reputation',
+    desc: '立即提升 +2 点声望，解锁更高展示区触及范围与声望轨里程碑！'
+  },
+  {
+    id: 'bt_x3',
+    name: '+3 枚 X 标记',
+    shortLabel: '+3 X 标记',
+    icon: 'xtoken',
+    desc: '立即获得 +3 枚 X 增强标记，大幅强化后续关键行动！'
+  },
+  {
+    id: 'bt_snap',
+    name: '免费精准截胡 1 张牌',
+    shortLabel: '精准截胡',
+    icon: 'snap',
+    desc: '无视声望限制，立即从中央 6 张展示区免费任选 1 张牌加入手牌！'
+  },
+  {
+    id: 'bt_clever_x1',
+    name: '+1 X 标记并机敏滑移',
+    shortLabel: '+1X + 机敏',
+    icon: 'clever',
+    desc: '立即获得 +1 枚 X 标记，并可将任意 1 张行动卡滑移至 1 号槽位重排冷却节奏！'
+  },
+  {
+    id: 'bt_pouch2',
+    name: '育儿袋收纳至多 2 牌',
+    shortLabel: '育儿袋 ×2',
+    icon: 'pouch',
+    desc: '可将至多 2 张手牌塞入育儿袋，每张立即提供 +2 魅力（若放弃或无手牌改领 +2 金币）。'
+  },
+  {
+    id: 'bt_draw2_appeal2',
+    name: '抽 2 张牌 + 2 魅力',
+    shortLabel: '抽2牌+2魅',
+    icon: 'cards',
+    desc: '立即从主牌库抽取 2 张牌加入手牌，并获得 +2 点魅力！'
+  }
 ];

@@ -567,7 +567,7 @@ export const WIZARDING_ACTION_DEFS = {
     lvl1Art: './assets/actions/wact_association_l1.jpg',
     lvl2Art: './assets/actions/wact_association_l2.jpg',
     lvl1Desc: '派遣部员执行强度 ≤ X 的魔法部任务：2(+2部望) / 3(五大魔法学院结盟) / 4(魔法研究机构) / 5(支持神奇动物保育计划)。',
-    lvl2Desc: '可直接从手牌打出并支持魔法保育计划，且每次行动可额外向古灵阁保育基金捐款换取 +1 保育评级！',
+    lvl2Desc: '可直接从手牌打出并支持魔法保育计划，且每次行动后若加隆充足可弹出古灵阁捐款选择，换取 +1 保育评级并解锁 1 项版图每轮/即时奖励！',
     upgradeBadges: ['手牌直出魔法保育计划', '每次行动可向古灵阁捐款 +1 保育']
   },
   sponsors: {

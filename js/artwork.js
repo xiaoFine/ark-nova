@@ -2,9 +2,9 @@
 // 《方舟动物园》Ark Nova — 《万智牌》风格加粗分色双框写实卡牌渲染器 & 零 Emoji 转换器
 // ============================================================================
 
-import { CONTINENTS, CATEGORIES } from './data.js?v=3.4.6';
-import { svgIcon, tagIcon } from './icons.js?v=3.4.6';
-import { ART_ASSET_REV } from './version.js?v=3.4.6';
+import { CONTINENTS, CATEGORIES } from './data.js?v=3.4.7';
+import { svgIcon, tagIcon } from './icons.js?v=3.4.7';
+import { ART_ASSET_REV } from './version.js?v=3.4.7';
 
 const loadedPhotoCache = new Map();
 const photoListeners = new Set();
@@ -340,13 +340,61 @@ export function renderCardHTML(card, options = {}) {
       return info ? `<span class="mtg-tag-pip" style="background:${info.color}" title="${info.name}">${tagIcon(t, '', tagIcoSize)}</span>` : '';
     }).join('');
 
-    const rulesDetail = card.effectText && card.incomeText && card.effectText !== card.incomeText
-      ? `<strong>效果</strong>：${formatGameText(card.incomeText, 'light', 10)}`
-      : formatGameText(card.incomeText || card.effectText, 'light', 10);
+    const rawIncome = String(card.incomeText || '').trim();
+    const rawEffect = String(card.effectText || '').trim();
+    const hasRecurring = Boolean(
+      card.incomeCoins ||
+      card.incomeRep ||
+      card.incomeDraw ||
+      ['science_lab', 'cable_car', 'reef_income', 'zoo_school'].includes(card.passive) ||
+      rawIncome.includes('休息')
+    );
+    const hasPassive = Boolean(
+      (card.passive && !['science_lab', 'cable_car', 'reef_income', 'zoo_school'].includes(card.passive)) ||
+      /^被动/.test(rawIncome)
+    );
+    const cleanedIncome = rawIncome
+      .replace(/^每次(?:咖啡|黄油啤酒)?休息(?:阶段)?[：:]\s*/, '')
+      .replace(/^被动[：:]\s*/, '');
+
+    const ruleLines = [];
+    if (cleanedIncome) {
+      const badgeCls = hasRecurring ? 'is-recurring' : (hasPassive ? 'is-passive' : 'is-instant');
+      const badgeTxt = hasRecurring ? '每次休息' : (hasPassive ? '常驻被动' : '即时');
+      ruleLines.push(
+        `<div class="spo-rule-line"><span class="spo-timing-badge ${badgeCls}">${badgeTxt}</span><span class="spo-rule-txt">${formatGameText(cleanedIncome, 'light', 10)}</span></div>`
+      );
+    } else if (rawEffect) {
+      ruleLines.push(
+        `<div class="spo-rule-line"><span class="spo-timing-badge is-instant">即时</span><span class="spo-rule-txt">${formatGameText(rawEffect, 'light', 10)}</span></div>`
+      );
+    }
+    if (card.endGameCheck && card.endGameCheck.conservation) {
+      const egInfo = categoriesMap[card.endGameCheck.tag] || continentsMap[card.endGameCheck.tag];
+      const egName = (egInfo && egInfo.name) || card.endGameCheck.tag;
+      ruleLines.push(
+        `<div class="spo-rule-line"><span class="spo-timing-badge is-endgame">终局</span><span class="spo-rule-txt">${egName} ≥ ${card.endGameCheck.count} → +${card.endGameCheck.conservation} ${svgIcon('conservation', 'inline-ico ico-parch-emerald', 10)}</span></div>`
+      );
+    }
+    const rulesDetail = ruleLines.join('');
 
     const wavePill = card.wave
       ? `<span class="art-micro-pill wave" title="海浪标记：进入展示区自动冲刷淘汰1号位">${svgIcon('wave', '', isCompact ? 8 : 9)}</span>`
       : '';
+
+    const footerBadges = [];
+    if (card.appeal) footerBadges.push(`<span class="rwd-badge appeal" title="打出时立即获得魅力">${svgIcon('appeal', 'ico-parch-gold', rwdIcoSize)}+${card.appeal}</span>`);
+    if (card.conservation) footerBadges.push(`<span class="rwd-badge cons" title="打出时立即获得保护点">${svgIcon('conservation', 'ico-parch-emerald', rwdIcoSize)}+${card.conservation}</span>`);
+    if (card.rep) footerBadges.push(`<span class="rwd-badge rep" title="打出时立即获得声望">${svgIcon('reputation', 'ico-parch-sky', rwdIcoSize)}+${card.rep}</span>`);
+    if (card.immediateCoins) footerBadges.push(`<span class="rwd-badge coin" title="打出时立即获得金币">${svgIcon('coin', 'ico-parch-gold', rwdIcoSize)}+${card.immediateCoins}</span>`);
+    if (card.immediateXTokens) footerBadges.push(`<span class="rwd-badge xtok" title="打出时立即获得 X 标记">${svgIcon('xtoken', 'ico-parch-gold', rwdIcoSize)}+${card.immediateXTokens}</span>`);
+    if (card.incomeCoins > 0) footerBadges.push(`<span class="rwd-badge recurring-inc" title="每次休息持续获得金币">${svgIcon('coffee', '', rwdIcoSize)}+${card.incomeCoins}</span>`);
+    else if (card.incomeRep > 0) footerBadges.push(`<span class="rwd-badge recurring-inc" title="每次休息持续获得声望">${svgIcon('coffee', '', rwdIcoSize)}+${card.incomeRep}声</span>`);
+    else if (card.incomeDraw > 0) footerBadges.push(`<span class="rwd-badge recurring-inc" title="每次休息持续抽牌">${svgIcon('coffee', '', rwdIcoSize)}+${card.incomeDraw}牌</span>`);
+    else if (hasRecurring && !isCompact) footerBadges.push(`<span class="rwd-badge recurring-inc" title="每次休息触发收益">${svgIcon('coffee', '', rwdIcoSize)}休息</span>`);
+    if (footerBadges.length === 0) {
+      footerBadges.push(`<span class="rwd-badge coin">${svgIcon(hasPassive ? 'bolt' : 'coffee', 'ico-parch-gold', rwdIcoSize)}${hasPassive ? '被动' : '收益'}</span>`);
+    }
 
     return `
       <div class="ark-card ark-card-sponsor ${selClass} ${playClass} ${compactClass}" data-card-id="${card.id}">
@@ -373,18 +421,13 @@ export function renderCardHTML(card, options = {}) {
           </div>
 
           ${!isCompact ? `
-            <div class="mtg-rules-box">
+            <div class="mtg-rules-box spo-structured-rules">
               <div class="mtg-rules-text" title="${stripEmojisPlain((card.effectText || '') + ' | ' + (card.incomeText || ''))}">${rulesDetail}</div>
             </div>
           ` : ''}
 
           <div class="mtg-footer-bar">
-            ${card.appeal ? `<span class="rwd-badge appeal">${svgIcon('appeal', 'ico-parch-gold', rwdIcoSize)}+${card.appeal}</span>` : ''}
-            ${card.conservation ? `<span class="rwd-badge cons">${svgIcon('conservation', 'ico-parch-emerald', rwdIcoSize)}+${card.conservation}</span>` : ''}
-            ${card.rep ? `<span class="rwd-badge rep">${svgIcon('reputation', 'ico-parch-sky', rwdIcoSize)}+${card.rep}</span>` : ''}
-            ${card.immediateCoins ? `<span class="rwd-badge coin">${svgIcon('coin', 'ico-parch-gold', rwdIcoSize)}+${card.immediateCoins}</span>` : ''}
-            ${!card.appeal && !card.conservation && !card.rep && !card.immediateCoins
-              ? `<span class="rwd-badge coin">${svgIcon('coffee', 'ico-parch-gold', rwdIcoSize)}收益</span>` : ''}
+            ${footerBadges.join('')}
           </div>
 
           ${options.reason ? `<div class="card-warn-footer">${formatGameText(options.reason, 'dark', 10)}</div>` : ''}

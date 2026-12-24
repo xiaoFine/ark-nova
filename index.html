@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=3.4.6" />
+  <link rel="stylesheet" href="./css/style.css?v=3.4.7" />
 </head>
 <body>
   <div id="app">
@@ -130,7 +130,7 @@
             <span class="settings-arrow">›</span>
           </button>
           <button type="button" id="btn-changelog" class="settings-item" role="menuitem">
-            <span class="settings-item-left"><span class="ico-gold" data-icon="quill" data-size="14"></span> <span id="btn-changelog-label">更新日志 · v3.4.6</span></span>
+            <span class="settings-item-left"><span class="ico-gold" data-icon="quill" data-size="14"></span> <span id="btn-changelog-label">更新日志 · v3.4.7</span></span>
             <span class="settings-arrow">›</span>
           </button>
           <button type="button" id="btn-new-game" class="settings-item" role="menuitem">
@@ -156,7 +156,7 @@
       <div class="leader-meta-card obsidian-hud">
         <div id="leader-name-row" class="leader-name-row">
           <strong id="leader-owner-name">达尔文</strong>
-          <button type="button" id="btn-hud-version" class="hud-version-badge" title="查看版本与更新日志">v3.4.6</button>
+          <button type="button" id="btn-hud-version" class="hud-version-badge" title="查看版本与更新日志">v3.4.7</button>
           <small id="round-badge">第 1 轮</small>
         </div>
         <div id="crossover-hint" class="leader-cross-line">距交汇差 114</div>
@@ -182,28 +182,60 @@
       </div>
     </aside>
 
-    <!-- 4. 右侧可收放详情抽屉 (各玩家对比、生态标识统计、终局卡预测、编年日志) -->
-    <aside id="right-sidebar" class="side-drawer obsidian-hud hidden">
-      <div class="drawer-header">
-        <span class="title-with-ico"><span class="ico-gold" data-icon="chart" data-size="14"></span> 园长态势 &amp; 生态档案</span>
-        <button id="btn-close-drawer" class="mini-close-btn" aria-label="关闭">×</button>
-      </div>
-      <div id="players-roster" class="players-roster"></div>
-      <div class="inspector-panel">
-        <div class="panel-head">
-          <span class="title-with-ico"><span class="ico-emerald" data-icon="herbivore" data-size="13"></span> 生态标识 &amp; 终局计分卡</span>
-          <small id="active-zoo-owner"></small>
+    <!-- 4. 居中弹出式：园长态势、生态档案与动物园编年日志弹窗 -->
+    <div id="right-sidebar" class="modal-backdrop chronicle-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="chronicle-modal-title">
+      <div class="modal-card obsidian-hud chronicle-card">
+        <div class="chronicle-header">
+          <div class="chronicle-title-wrap">
+            <span class="chronicle-crest"><span class="ico-gold" data-icon="quill" data-size="17"></span></span>
+            <div class="chronicle-title-meta">
+              <h2 id="chronicle-modal-title">园长态势 &amp; 动物园编年日志</h2>
+              <span id="chronicle-meta-pill" class="chronicle-meta-pill">第 1 轮 · 2 人局</span>
+            </div>
+          </div>
+          <button type="button" id="btn-close-drawer" class="assoc-close-x" aria-label="关闭日志弹窗" title="关闭 (Esc)">
+            <span data-icon="close" data-size="14"></span>
+          </button>
         </div>
-        <div id="tag-counters" class="tag-counters"></div>
-        <div id="final-card-box" class="final-card-box"></div>
-      </div>
-      <div class="log-panel">
-        <div class="panel-head">
-          <span class="title-with-ico"><span class="ico-gold" data-icon="quill" data-size="13"></span> 动物园编年日志</span>
+
+        <div class="chronicle-body">
+          <!-- 左栏：园长实时态势对比 + 生态标识 + 紫色每轮奖励 + 终局卡预测 -->
+          <section class="chronicle-dossier-col">
+            <div class="chronicle-col-head">
+              <span class="title-with-ico"><span class="ico-gold" data-icon="chart" data-size="13"></span> 各园长态势</span>
+              <small class="chronicle-col-hint">点击切换查看档案与园区</small>
+            </div>
+            <div id="players-roster" class="players-roster"></div>
+
+            <div class="inspector-panel chronicle-inspector">
+              <div class="panel-head">
+                <span class="title-with-ico"><span class="ico-emerald" data-icon="herbivore" data-size="13"></span> 生态标识 &amp; 终局计分卡</span>
+                <small id="active-zoo-owner" class="chronicle-owner-pill"></small>
+              </div>
+              <div id="tag-counters" class="tag-counters"></div>
+              <div id="final-card-box" class="final-card-box"></div>
+            </div>
+          </section>
+
+          <!-- 右栏：高可读性编年日志 + 类别/园长双维度快速筛选 -->
+          <section class="chronicle-log-col">
+            <div class="chronicle-col-head">
+              <span class="title-with-ico"><span class="ico-gold" data-icon="quill" data-size="13"></span> 动物园编年日志</span>
+              <span id="log-count-pill" class="chronicle-count-pill">0 条</span>
+            </div>
+            <div class="chronicle-filter-bar">
+              <div id="log-cat-filters" class="log-cat-filters">
+                <button type="button" class="log-filter-pill active" data-log-cat="all">全部</button>
+                <button type="button" class="log-filter-pill" data-log-cat="highlight">关键事件</button>
+                <button type="button" class="log-filter-pill" data-log-cat="break">咖啡休息</button>
+              </div>
+              <div id="log-player-filters" class="log-player-filters"></div>
+            </div>
+            <div id="game-log" class="game-log chronicle-timeline"></div>
+          </section>
         </div>
-        <div id="game-log" class="game-log"></div>
       </div>
-    </aside>
+    </div>
 
     <!-- 5. 居中悬浮：国际动物园协会与保护项目面板 -->
     <div id="association-view" class="association-modal obsidian-hud hidden">
@@ -212,6 +244,9 @@
 
     <!-- 6. 左下角行动指令浮动控制条 (点击 1~5 行动卡后在行动坞正上方弹出) -->
     <div id="action-drawer" class="action-command-bar obsidian-hud hidden"></div>
+
+    <!-- 6A. 免费建造浮动指令条 (版图紫槽免费 2 格围栏 / 炫耀免费凉亭或售货亭，与 2.5D 沙盘蓝图联动) -->
+    <div id="free-build-banner" class="free-build-banner obsidian-hud hidden" role="region" aria-label="免费建造指引"></div>
 
     <!-- 6B. 地图原位建造确认浮条 (蓝图落位后紧贴地图蓝图弹出，建造菜单自动收起还空间给沙盘) -->
     <div id="map-build-popover" class="map-build-popover obsidian-hud hidden"></div>
@@ -260,7 +295,9 @@
     <!-- 待决交互弹窗 (起手6选4 / 升级行动卡 / 里程碑 / 抽牌留牌 / 机敏滑移) -->
     <div id="decision-modal" class="modal-backdrop hidden">
       <div class="modal-card obsidian-hud decision-card">
+        <div id="decision-meta-bar" class="decision-meta-bar hidden"></div>
         <h3 id="decision-title">请选择</h3>
+        <p id="decision-context-note" class="decision-context-note hidden"></p>
         <div id="decision-body" class="decision-body"></div>
         <div id="decision-footer" class="modal-footer"></div>
       </div>
@@ -280,7 +317,7 @@
         <div class="setup-hero">
           <img src="./assets/ui_redesign_concept.jpg" alt="方舟动物园 2.5D" class="setup-hero-img" />
           <div class="setup-hero-overlay">
-            <button type="button" id="btn-setup-version" class="version-badge-pill" title="查看版本与更新日志">v3.4.6</button>
+            <button type="button" id="btn-setup-version" class="version-badge-pill" title="查看版本与更新日志">v3.4.7</button>
             <div class="hero-tag">2.5D ISOMETRIC STRATEGY BOARD GAME</div>
             <h2>方舟动物园 · ARK NOVA</h2>
             <p>《文明 6》级立体六边形生态沙盘 · 全套大画幅写实物种与现代场馆图鉴</p>
@@ -321,7 +358,7 @@
           </div>
           <div class="rule-block">
             <h3 class="title-with-ico"><span class="ico-emerald" data-icon="association" data-size="15"></span> 4. 国际协会、5 选 4 升级与官方里程碑</h3>
-            <p>• <strong>协会与竞争名额</strong>：派遣员工执行强度 2(+2 声望)、3(五大洲合作园，对应动物 -3 金币)、4(合作大学)、5(<strong>支持保护项目</strong>赢取高额保护点并解锁版图奖励)。<strong>五大洲合作园与三所合作大学在协会版图上每项同时仅摆放 1 枚（不分人数，先到先得）</strong>：任一玩家抢签后本轮即空缺，直至下次<strong>咖啡休息</strong>重新补满！<br/>• <strong>原版声望轨与 5 选 4 升级 (I→II)</strong>：标准模式下全局最多升级 <strong>4 张行动卡</strong>（来源：保护 2 点、声望 5 级、第 2 座合作园、第 2 所合作大学）；<strong>声望 5 级升级行动卡、8 级招募协会员工；未升级【卡牌 II】时声望上限锁在 9 点，升级后解锁至 15 点，满 15 后每溢出 1 点转化为 +1 魅力</strong>。亦可在开局设置中勾选「爽玩模式」解锁 5 卡全升级。</p>
+            <p>• <strong>协会与竞争名额</strong>：派遣员工执行强度 2(+2 声望)、3(五大洲合作园，对应动物 -3 金币)、4(合作大学)、5(<strong>支持保护项目</strong>赢取高额保护点并解锁版图奖励)。<strong>五大洲合作园与三所合作大学在协会版图上每项同时仅摆放 1 枚（不分人数，先到先得）</strong>：任一玩家抢签后本轮即空缺，直至下次<strong>咖啡休息</strong>重新补满！<br/>• <strong>2 人局基础项目封锁与捐赠 5 格</strong>：<strong>2 人局</strong>开局按原版规则自动封锁基础保护项目左卡最高档、中卡中档、右卡最低档（<strong>单人局按官方 Solo 规则不封锁</strong>）。【协会 II】基金会捐赠区共 <strong>5 个单占方块位（2 / 5 / 7 / 10 / 12 金币）</strong>，占满前每次捐款 +1 保护点并解锁版图奖励；<strong>5 格全满后溢出捐款固定 12 金币，仅获得 +1 保护点，不再解锁版图左侧奖励</strong>。<br/>• <strong>保护轨 2 / 5 / 8 点里程碑与 7 槽位奖励</strong>：保护 2 点从升级行动卡与招募员工中二选一；<strong>保护 5 点与 8 点各自随机陈列 2 枚公共限量抢占板块（拿走即全员移除，亦可改领不限量保底 +5 金币）</strong>。支持保护项目解锁版图左侧 7 槽位，严格区分<strong>「紫色每轮休息持续奖励」</strong>与<strong>「黄色一次性即时奖励」</strong>。<br/>• <strong>原版声望轨与 5 选 4 升级 (I→II)</strong>：全局最多升级 <strong>4 张行动卡</strong>（来源：保护 2 点、声望 5 级、第 2 座合作园、第 2 所合作大学）；<strong>声望 5 级升级行动卡、8 级招募协会员工；未升级【卡牌 II】时声望上限锁在 9 点，升级后解锁至 15 点，满 15 后每溢出 1 点转化为 +1 魅力</strong>。</p>
           </div>
         </div>
       </div>
@@ -333,7 +370,7 @@
         <div class="changelog-header">
           <div class="changelog-title-group">
             <h2 id="changelog-modal-title" class="title-with-ico"><span class="ico-gold" data-icon="quill" data-size="19"></span> 版本更新日志 · CHANGELOG</h2>
-            <span id="changelog-version-meta" class="changelog-version-meta">v3.4.6 · 2026-12-24</span>
+            <span id="changelog-version-meta" class="changelog-version-meta">v3.4.7 · 2026-12-24</span>
           </div>
           <button type="button" id="btn-close-changelog" class="brass-btn">关闭</button>
         </div>
@@ -366,6 +403,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=3.4.6"></script>
+  <script type="module" src="./js/main.js?v=3.4.7"></script>
 </body>
 </html>

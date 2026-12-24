@@ -5,19 +5,20 @@
 import {
   CARDS_TABLE_L1,
   CARDS_TABLE_L2,
+  CONSERVATION_UNLOCK_BONUSES,
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.6';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.6';
-import { ArkNovaEngine } from './engine.js?v=3.4.6';
-import { ArkNovaAI } from './ai.js?v=3.4.6';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.6';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.6';
+} from './data.js?v=3.4.7';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7';
+import { ArkNovaEngine } from './engine.js?v=3.4.7';
+import { ArkNovaAI } from './ai.js?v=3.4.7';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.6';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.6';
-import { AssetCacheManager } from './assetCache.js?v=3.4.6';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -84,18 +85,22 @@ class ArkNovaApp {
     this.setupThemeId = 'real_world'; // 'real_world' | 'wizarding'
     this.setupMarineExpansion = true; // 默认启用《海洋世界与现代野化》扩展包，可自由取消回归原版
     this.seatConfigs = JSON.parse(JSON.stringify(THEME_PRESETS.real_world.defaultSeats.slice(0, 2)));
-    this.relaxedMode = false; // false = 原版标准规则 (5选4升级), true = 爽玩模式 (5卡全升级)
     this.stageMode = 'zoo'; // 'zoo' | 'association'
     this.viewingPlayerId = null;
     this.riverCollapsed = false;
     this.riverFullMode = false; // false = 等高缩略模式, true = 完整 MTG 阅读模式
     this.bannerCollapsed = { partners: false, unis: false };
     this.summaryPrefs = this._loadSummaryPrefs();
+    this.logCategoryFilter = 'all';
+    this.logPlayerFilter = null;
 
     // 当前选中的行动卡工作流状态
     this.activeAction = null; // null | { id, xBoost, ... }
+    this.pendingFreeBuild = null; // null | { decisionId, playerId, subKind, buildingType, shapeVariant, rotation, stagedAnchorKey, errorMsg }
+    this._freeBuildFlashTimer = null;
     this.decisionSelection = new Set();
     this.activeDecisionId = null;
+    this._decisionBatch = { seenIds: new Set(), completed: 0, lastHeadId: null };
     this._aiTimer = null;
     this._lastShownSummaryId = null;
     this._activeSummaryKey = null;
@@ -710,15 +715,35 @@ class ArkNovaApp {
     if (toggleDrawerBtn) {
       toggleDrawerBtn.addEventListener('click', () => {
         const sb = document.getElementById('right-sidebar');
-        const hidden = sb.classList.toggle('hidden');
-        toggleDrawerBtn.classList.toggle('active', !hidden);
+        this._setChronicleOpen(sb ? sb.classList.contains('hidden') : false);
       });
     }
     const closeDrawerBtn = document.getElementById('btn-close-drawer');
     if (closeDrawerBtn) {
       closeDrawerBtn.addEventListener('click', () => {
-        document.getElementById('right-sidebar').classList.add('hidden');
-        if (toggleDrawerBtn) toggleDrawerBtn.classList.remove('active');
+        this._setChronicleOpen(false);
+      });
+    }
+    const chronicleBackdrop = document.getElementById('right-sidebar');
+    if (chronicleBackdrop) {
+      chronicleBackdrop.addEventListener('click', e => {
+        if (e.target === chronicleBackdrop) {
+          this._setChronicleOpen(false);
+        }
+      });
+    }
+    const logCatFilters = document.getElementById('log-cat-filters');
+    if (logCatFilters) {
+      logCatFilters.addEventListener('click', e => {
+        const btn = e.target.closest('.log-filter-pill');
+        if (!btn) return;
+        this.logCategoryFilter = btn.dataset.logCat || 'all';
+        logCatFilters.querySelectorAll('.log-filter-pill').forEach(el => {
+          el.classList.toggle('active', el === btn);
+        });
+        if (this.engine.state) {
+          this._renderChronicleLogs(this.engine.state);
+        }
       });
     }
 
@@ -872,7 +897,7 @@ class ArkNovaApp {
       if (this.stageMode !== 'association') return;
       const target = e.target;
       if (!target || typeof target.closest !== 'function') return;
-      if (target.closest('#association-view, #btn-quick-assoc-hub, [data-act="association"], [data-action-id="association"], .v-pennant-wrap, #decision-modal, #inspect-modal, #rules-modal, #changelog-modal, #setup-modal, #victory-modal, #turn-summary-overlay, #settings-popover, #btn-settings')) {
+      if (target.closest('#association-view, #btn-quick-assoc-hub, [data-act="association"], [data-action-id="association"], .v-pennant-wrap, #free-build-banner, #decision-modal, #inspect-modal, #rules-modal, #changelog-modal, #setup-modal, #victory-modal, #turn-summary-overlay, #settings-popover, #btn-settings')) {
         return;
       }
       this.closeAssociationPanel({ cancelAction: true });
@@ -891,7 +916,10 @@ class ArkNovaApp {
       }
       if (isTyping) return;
       if (e.key === 'r' || e.key === 'R') {
-        if (this.activeAction && this.activeAction.id === 'build') {
+        if (
+          (this.pendingFreeBuild && this.stageMode === 'zoo' && this.viewingPlayerId === this.pendingFreeBuild.playerId) ||
+          (this.activeAction && this.activeAction.id === 'build')
+        ) {
           this.rotateBuildPreview();
         }
       } else if (e.key === 'Escape') {
@@ -908,12 +936,29 @@ class ArkNovaApp {
           this._closeChangelogModal();
           return;
         }
+        const chronicleModal = document.getElementById('right-sidebar');
+        if (chronicleModal && !chronicleModal.classList.contains('hidden')) {
+          this._setChronicleOpen(false);
+          return;
+        }
+        const inspectModal = document.getElementById('inspect-modal');
+        if (inspectModal && !inspectModal.classList.contains('hidden')) {
+          inspectModal.classList.add('hidden');
+          return;
+        }
         if (this.stageMode === 'association') {
           this.closeAssociationPanel({ cancelAction: true });
           return;
         }
-        document.getElementById('inspect-modal').classList.add('hidden');
-        document.getElementById('rules-modal').classList.add('hidden');
+        const rulesModal = document.getElementById('rules-modal');
+        if (rulesModal && !rulesModal.classList.contains('hidden')) {
+          rulesModal.classList.add('hidden');
+          return;
+        }
+        if (this.pendingFreeBuild) {
+          this._flashFreeBuildBanner();
+          return;
+        }
         if (this.activeAction) {
           this.cancelActiveAction();
         }
@@ -1242,24 +1287,6 @@ class ArkNovaApp {
         <span class="deck-tier-badge">${deckBannerIco} ${deckBannerBadge}</span>
         <span class="deck-tier-desc">${deckBannerDesc}</span>
       </div>
-
-      <div class="setup-mode-bar ${this.relaxedMode ? 'is-relaxed' : 'is-standard'}">
-        <div class="mode-info">
-          <span class="mode-badge ${this.relaxedMode ? 'relaxed' : 'standard'}">
-            ${svgIcon(this.relaxedMode ? 'bolt' : 'rules', this.relaxedMode ? 'ico-gold' : 'ico-emerald', 13)}
-            ${this.relaxedMode ? '爽玩模式' : '原版标准规则（默认）'}
-          </span>
-          <span class="mode-desc">
-            ${this.relaxedMode
-              ? '允许全部 5 张行动卡升满 II 级，声望 3 级及保护 5/8 点额外开放升级选项'
-              : '严格遵循官方 5 选 4 行动卡升级上限（来源：保护 2 点、声望 5 级、第 2 合作园、第 2 大学）'}
-          </span>
-        </div>
-        <label class="mode-toggle-label">
-          <input type="checkbox" id="chk-relaxed-mode" ${this.relaxedMode ? 'checked' : ''} />
-          <span>开启爽玩模式</span>
-        </label>
-      </div>
     `;
 
     container.querySelectorAll('.seat-avatar-btn').forEach(btn => {
@@ -1316,14 +1343,6 @@ class ArkNovaApp {
         const nextPreset = themePresets.find(p => !usedColors.has(p.color)) || themePresets[this.seatConfigs.length % themePresets.length];
         const mapId = validMapIds.has(nextPreset.mapId) ? nextPreset.mapId : setupPack.maps[0].id;
         this.seatConfigs.push({ ...nextPreset, mapId, type: 'ai' });
-        this._renderSetupSeats();
-      });
-    }
-
-    const chkRelaxed = document.getElementById('chk-relaxed-mode');
-    if (chkRelaxed) {
-      chkRelaxed.addEventListener('change', e => {
-        this.relaxedMode = Boolean(e.target.checked);
         this._renderSetupSeats();
       });
     }
@@ -1398,8 +1417,7 @@ class ArkNovaApp {
     this.engine.startNewGame({
       themeId: this.setupThemeId,
       marineExpansion: this.setupThemeId === 'real_world' ? this.setupMarineExpansion : false,
-      seats: this.seatConfigs,
-      relaxedMode: this.relaxedMode
+      seats: this.seatConfigs
     });
     setTimeout(() => this.mapRenderer.resize(), 40);
     if (this.assetCache && !this.assetCache._autoWarmPause) {
@@ -1431,16 +1449,20 @@ class ArkNovaApp {
       }
     }
 
+    const batch = this._syncDecisionBatch(state);
+    this._syncPendingFreeBuild(state);
+
     this._renderHeaderTracks(state, activePlayer);
     this._renderAlliancesHud(state, activePlayer);
     this._renderRiverDisplay(state, activePlayer);
     this._renderStageTabs(state, activePlayer);
     this._renderActionDrawer(state, activePlayer);
+    this._renderFreeBuildBanner(state, activePlayer, batch);
     this._renderMapBuildPopover();
     this._renderAssociationBoard(state, activePlayer);
     this._renderRightSidebar(state, activePlayer);
     this._renderBottomDock(state, activePlayer);
-    this._renderDecisionModal(state);
+    this._renderDecisionModal(state, batch);
     this._syncSettingsMenuUI();
     this._renderTurnSummaryToast(state);
 
@@ -1449,7 +1471,10 @@ class ArkNovaApp {
       this.mapRenderer.resize();
       this._syncRiverLayout();
       this._applyHandFanGeometry();
-      if (this.activeAction && this.activeAction.id === 'build' && this.activeAction.stagedAnchorKey) {
+      if (
+        (this.activeAction && this.activeAction.id === 'build' && this.activeAction.stagedAnchorKey) ||
+        (this.pendingFreeBuild && this.pendingFreeBuild.stagedAnchorKey && this.stageMode === 'zoo' && this.viewingPlayerId === this.pendingFreeBuild.playerId)
+      ) {
         const rect = this.mapRenderer.getStagedBlueprintAnchorScreen ? this.mapRenderer.getStagedBlueprintAnchorScreen() : null;
         this._positionMapBuildPopover(rect);
       }
@@ -1598,11 +1623,17 @@ class ArkNovaApp {
     `).join('');
 
     const breakIncomesHTML = isBreak && Array.isArray(sum.playerIncomes)
-      ? `<div class="toast-deltas-row">${sum.playerIncomes.map(inc => `
+      ? `<div class="toast-deltas-row">${sum.playerIncomes.map(inc => {
+          const recBadge = Array.isArray(inc.recurringTags) && inc.recurringTags.length > 0
+            ? `<span class="toast-rec-mini" title="已触发紫色版图每轮休息奖励">${inc.recurringTags.join(' / ')}</span>`
+            : '';
+          return `
           <span class="toast-delta tone-gold">
             <span class="toast-mini-dot" style="background:${inc.color}"></span>
             <span>${this._shortPlayerName(inc.name)} +${inc.coins}${svgIcon('ark_currency', 'inline-ico', 10)}</span>
-          </span>`).join('')}</div>`
+            ${recBadge}
+          </span>`;
+        }).join('')}</div>`
       : '';
 
     const actorPrefix = sum.actor
@@ -2294,8 +2325,7 @@ class ArkNovaApp {
       focusedPlayIndex: 0,
       selectHint: '',
       stagedTask: null,
-      assocError: '',
-      donate: false
+      assocError: ''
     };
 
     if (actionId === 'build') {
@@ -2371,6 +2401,542 @@ class ArkNovaApp {
     return fallback ? { key: fallback.key, rotation: 0 } : null;
   }
 
+  _findInitialFreeBuildAnchor(player, buildingType) {
+    const map = this.engine.getMap(player);
+    if (!map) return null;
+    const cat = this.engine.getPack().buildingCatalog.find(b => b.type === buildingType);
+    const maxRot = (cat && cat.size > 1) ? 6 : 1;
+    let best = null;
+    let bestScore = -Infinity;
+
+    for (const cell of map.cells) {
+      if (cell.terrain !== 'grass' || player.occupiedHexKeys.has(cell.key)) continue;
+      for (let rot = 0; rot < maxRot; rot++) {
+        const chk = this.engine.validateBuild(player, buildingType, cell.key, 0, rot, 5, { isFree: true });
+        if (!chk.ok) continue;
+        let score = (chk.bonuses ? chk.bonuses.length * 14 : 0);
+        if (buildingType === 'kiosk' && Array.isArray(chk.cells) && chk.cells[0]) {
+          score += this._countAdjacentBuildingsForCell(player, map, chk.cells[0]) * 6;
+        } else if (buildingType.startsWith('enc_')) {
+          score += (chk.waterAdj || 0) * 3 + (chk.rockAdj || 0) * 3;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = { key: cell.key, rotation: rot };
+        }
+      }
+    }
+    if (best) return best;
+    const fallback = map.cells.find(c => c.terrain === 'grass' && !player.occupiedHexKeys.has(c.key));
+    return fallback ? { key: fallback.key, rotation: 0 } : null;
+  }
+
+  _countAdjacentBuildingsForCell(player, map, cell) {
+    if (!player || !map || !cell || !this.engine.getNeighbors) return 0;
+    const nbs = this.engine.getNeighbors(map, cell);
+    const nbKeys = new Set(nbs.map(n => n.key));
+    let count = 0;
+    for (const b of (player.buildings || [])) {
+      const generatesKioskIncome = b.type === 'pavilion' || (Array.isArray(b.occupants) && b.occupants.length > 0);
+      if (generatesKioskIncome && Array.isArray(b.cells) && b.cells.some(k => nbKeys.has(k))) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  _getHexBonusIconKey(bonusId) {
+    const id = String(bonusId || '');
+    if (id.includes('rep')) return 'reputation';
+    if (id.includes('xtoken') || id.includes('x_')) return 'xtoken';
+    if (id.includes('coin')) return 'coin';
+    if (id.includes('draw') || id.includes('card') || id.includes('snap')) return 'cards';
+    if (id.includes('clever')) return 'rotate';
+    if (id.includes('appeal')) return 'appeal';
+    if (id.includes('dig') || id.includes('rescue')) return 'animals';
+    if (id.includes('hollywood') || id.includes('sponsor')) return 'sponsors';
+    if (id.includes('enc') || id.includes('build')) return 'build';
+    if (id.includes('worker')) return 'worker';
+    if (id.includes('cons')) return 'conservation';
+    return 'bolt';
+  }
+
+  _getBonusTileIconKey(tile) {
+    if (!tile) return 'trophy';
+    if (tile.icon && (ICONS[tile.icon] || ICON_ALIASES[tile.icon])) return tile.icon;
+    const id = String(tile.id || '');
+    if (id === 'bt_enc3') return 'build';
+    if (id === 'bt_pav_kiosk') return 'pavilion';
+    if (id === 'bt_rep2') return 'reputation';
+    if (id === 'bt_x3') return 'xtoken';
+    if (id === 'bt_snap') return 'river';
+    if (id === 'bt_clever_x1') return 'rotate';
+    if (id === 'bt_pouch2') return 'cards';
+    if (id === 'bt_draw2_appeal2') return 'appeal';
+    return 'trophy';
+  }
+
+  _getDonationInfoSafe(state) {
+    if (this.engine && typeof this.engine.getNextDonationInfo === 'function') {
+      return this.engine.getNextDonationInfo();
+    }
+    const baseCosts = Array.isArray(DONATION_COSTS) && DONATION_COSTS.length >= 5 ? DONATION_COSTS.slice(0, 5) : [2, 5, 7, 10, 12];
+    const slots = (state && Array.isArray(state.donationSlots) && state.donationSlots.length > 0)
+      ? state.donationSlots
+      : baseCosts.map((cost, idx) => ({
+          idx,
+          cost,
+          claimedBy: state && idx < (state.donationIndex || 0) ? '__legacy__' : null
+        }));
+    const open = slots.find(s => !s.claimedBy);
+    if (open) {
+      return { slotIndex: open.idx, cost: open.cost, isOverflow: false, unlocksBoardBonus: true, slots };
+    }
+    return { slotIndex: -1, cost: 12, isOverflow: true, unlocksBoardBonus: false, slots };
+  }
+
+  _renderDonationLadderHTML(dInfo) {
+    const slots = (dInfo && Array.isArray(dInfo.slots)) ? dInfo.slots : [];
+    const stepsHTML = slots.map(slot => {
+      if (slot.claimedBy) {
+        const owner = slot.claimedBy !== '__legacy__' ? this.engine.getPlayer(slot.claimedBy) : null;
+        const ownerName = owner ? owner.name : '园长';
+        const tip = `已被 ${ownerName} 占领`;
+        const dotHTML = owner
+          ? `<span class="donate-owner-dot" style="background:${owner.color}" aria-hidden="true"></span>`
+          : '';
+        return `<span class="donate-step is-spent is-owned" title="${tip}">${dotHTML}${slot.cost}${svgIcon('ark_currency', 'inline-ico', 8)}</span>`;
+      }
+      const isCur = !dInfo.isOverflow && slot.idx === dInfo.slotIndex;
+      const tip = isCur
+        ? `当前可捐款格（-${slot.cost} 金币 ➔ +1 保护点并解锁版图左侧奖励）`
+        : `待占领捐款格（-${slot.cost} 金币）`;
+      return `<span class="donate-step ${isCur ? 'is-current' : ''}" title="${tip}">${slot.cost}${svgIcon('ark_currency', 'inline-ico', 8)}</span>`;
+    }).join('');
+
+    const overflowTip = '5 个单占格全满后的溢出捐款位：每次 12 金币仅获得 +1 保护点，不再解锁版图左侧奖励';
+    const overflowHTML = `<span class="donate-step is-overflow-step ${dInfo && dInfo.isOverflow ? 'is-current' : ''}" title="${overflowTip}">12+${dInfo && dInfo.isOverflow ? ' 溢出' : ''}</span>`;
+    return `${stepsHTML}${overflowHTML}`;
+  }
+
+  _renderPopoverBonusChips(player, buildingType, check) {
+    if (!check || !check.ok) return '';
+    const chips = [];
+    const bonuses = Array.isArray(check.bonuses) ? check.bonuses : [];
+    for (const bid of bonuses) {
+      const label = this.engine.getHexBonusLabel ? this.engine.getHexBonusLabel(bid) : bid;
+      const ico = this._getHexBonusIconKey(bid);
+      chips.push(`<span class="pop-bonus-chip is-hex">${svgIcon(ico, 'ico-gold', 11)} ${formatGameText(label, 'dark', 10)}</span>`);
+    }
+    if (buildingType && buildingType.startsWith('enc_')) {
+      if ((check.waterAdj || 0) > 0) {
+        chips.push(`<span class="pop-bonus-chip is-water">${svgIcon('water', 'ico-sky', 11)} 临水 ×${check.waterAdj}</span>`);
+      }
+      if ((check.rockAdj || 0) > 0) {
+        chips.push(`<span class="pop-bonus-chip is-rock">${svgIcon('rock', 'ico-gold', 11)} 临岩 ×${check.rockAdj}</span>`);
+      }
+    } else if (buildingType === 'pavilion') {
+      chips.push(`<span class="pop-bonus-chip is-appeal">${svgIcon('appeal', 'ico-gold', 11)} 立即 +1 魅力</span>`);
+    } else if (buildingType === 'kiosk' && Array.isArray(check.cells) && check.cells.length > 0) {
+      const map = this.engine.getMap(player);
+      const adj = this._countAdjacentBuildingsForCell(player, map, check.cells[0]);
+      chips.push(`<span class="pop-bonus-chip is-coin">${svgIcon('coin', 'ico-gold', 11)} 邻接 ${adj} 座收益建筑（休息 +${adj} 金币）</span>`);
+    }
+    if (chips.length === 0) return '';
+    return `<div class="pop-bonus-strip">${chips.join('')}</div>`;
+  }
+
+  _syncDecisionBatch(state) {
+    if (!state || !Array.isArray(state.pendingQueue) || state.pendingQueue.length === 0) {
+      this._decisionBatch = { seenIds: new Set(), completed: 0, lastHeadId: null };
+      return { step: 0, total: 0, queueLen: 0 };
+    }
+    const q = state.pendingQueue;
+    const headId = q[0].id;
+    const curIds = new Set(q.map(x => x.id));
+    if (this._decisionBatch.lastHeadId && this._decisionBatch.lastHeadId !== headId && !curIds.has(this._decisionBatch.lastHeadId)) {
+      this._decisionBatch.completed += 1;
+    }
+    this._decisionBatch.lastHeadId = headId;
+    q.forEach(x => this._decisionBatch.seenIds.add(x.id));
+    const total = Math.max(this._decisionBatch.seenIds.size, this._decisionBatch.completed + q.length);
+    const step = Math.min(total, this._decisionBatch.completed + 1);
+    return { step, total, queueLen: q.length };
+  }
+
+  _getDecisionSourceMeta(item, queue = []) {
+    if (!item) return { badge: '待决事项', tone: 'gold', icon: 'bolt', shortLabel: '待决事项', contextNote: '', alwaysShowBadge: false };
+    const hasLaterUnlock = Array.isArray(queue) && queue.slice(1).some(x => x.type === 'conservation_unlock');
+    switch (item.type) {
+      case 'milestone_choice': {
+        const isPublicTileMs = item.milestoneKey === 'c5' || item.milestoneKey === 'c8';
+        return {
+          badge: isPublicTileMs ? '保护轨限量板块抢占' : '保护轨里程碑奖励',
+          tone: 'emerald',
+          icon: 'conservation',
+          shortLabel: isPublicTileMs ? '保护轨限量板块' : '保护轨里程碑奖励',
+          alwaysShowBadge: true,
+          contextNote: isPublicTileMs
+            ? `你的保护点数跨过了 ${item.milestoneKey === 'c8' ? '8' : '5'} 点里程碑！可抢占 1 枚公共限量奖励板块（先到先得、拿走即全员永久移除），或改领无限量的保底 +5 金币。${hasLaterUnlock ? '选完后将接着解锁版图左侧保护奖励。' : ''}`
+            : `你的保护点数首次跨过里程碑格，按官方规则触发独立的「保护轨里程碑」奖励（与项目版图解锁分开结算）。${hasLaterUnlock ? '选完后将接着解锁版图左侧保护奖励。' : ''}`
+        };
+      }
+      case 'conservation_unlock':
+        return {
+          badge: '支持保护项目 · 版图左侧解锁',
+          tone: 'violet',
+          icon: 'trophy',
+          shortLabel: '版图左侧保护奖励',
+          alwaysShowBadge: true,
+          contextNote: '支持保护项目成功！现在可从版图左侧 7 个保护奖励槽位中解锁 1 项（紫色每轮休息自动触发，黄色仅即时一次）。'
+        };
+      case 'assoc_donation': {
+        const isOv = item.isOverflow === true || item.unlocksBoardBonus === false;
+        return {
+          badge: isOv ? '协会 II 特权 · 溢出捐款' : '协会 II 特权 · 基金会捐款',
+          tone: 'gold',
+          icon: 'association',
+          shortLabel: '协会 II 捐款',
+          alwaysShowBadge: true,
+          contextNote: isOv
+            ? '【协会 II】基金会 5 个单占捐款格已全部占满：本次 12 金币溢出捐款仅换取 +1 保护点，不再解锁版图左侧奖励，也可直接跳过。'
+            : '【协会 II】赋予的额外捐款特权：可自愿花费金币再换 +1 保护点并解锁 1 项版图奖励，也可直接跳过。'
+        };
+      }
+      case 'upgrade_action':
+        return {
+          badge: '行动卡升级 (I → II)',
+          tone: 'crimson',
+          icon: 'upgrade',
+          shortLabel: '行动卡升级',
+          alwaysShowBadge: true,
+          contextNote: '由里程碑或声望触发的独立升级奖励：可翻转任意 1 张 I 级行动卡至 II 级（原版全局最多升级 4 张）。'
+        };
+      case 'discard_final_card':
+        return {
+          badge: '保护轨 10 点里程碑 · 终局卡锁定',
+          tone: 'gold',
+          icon: 'trophy',
+          shortLabel: '终局卡 2 选 1',
+          alwaysShowBadge: true,
+          contextNote: '本局首次有园长达到 10 点保护里程碑，按原版规则需舍弃 1 张终局计分卡，保留其余目标参与终局结算。'
+        };
+      case 'free_map_build':
+        return {
+          badge: item.sourceBadge || (item.subKind === 'free_enc3' ? '保护轨板块 · 免费建造' : item.subKind === 'posturing' ? '动物技能 · 免费建造' : '版图紫槽 · 免费建造'),
+          tone: 'violet',
+          icon: 'build',
+          shortLabel: '地图免费建造',
+          alwaysShowBadge: true,
+          contextNote: ''
+        };
+      case 'clever_slide':
+        return { badge: '机敏滑移', tone: 'gold', icon: 'rotate', shortLabel: '机敏滑移', contextNote: '', alwaysShowBadge: false };
+      case 'pouch_cards':
+        return { badge: '育儿袋垫牌', tone: 'emerald', icon: 'cards', shortLabel: '育儿袋垫牌', contextNote: '', alwaysShowBadge: false };
+      case 'sunbathing_cards':
+        return { badge: '日光浴售牌', tone: 'gold', icon: 'coin', shortLabel: '日光浴售牌', contextNote: '', alwaysShowBadge: false };
+      case 'discard_to_limit':
+        return { badge: '手牌整理', tone: 'gold', icon: 'cards', shortLabel: '手牌弃置', contextNote: '', alwaysShowBadge: false };
+      case 'initial_draft':
+        return { badge: '开局起手选牌', tone: 'gold', icon: 'cards', shortLabel: '开局选牌', contextNote: '', alwaysShowBadge: false };
+      case 'pick_drawn_cards':
+        return { badge: '抓牌留牌', tone: 'gold', icon: 'cards', shortLabel: '抓牌留牌', contextNote: '', alwaysShowBadge: false };
+      case 'place_multiplier_token':
+        return { badge: '双重行动标记 (×2)', tone: 'violet', icon: 'multiplier', shortLabel: '放置 ×2 标记', contextNote: '', alwaysShowBadge: false };
+      case 'pick_pool_cards': {
+        const subMap = {
+          snapping: '精准截胡选牌',
+          scavenging: '食腐弃牌寻回',
+          assertion: '威慑索取项目',
+          shark_attack: '鲨鱼捕食',
+          mark: '洄游标记追踪',
+          cards_l2_display_pick: '卡牌 II 混合抓牌',
+          science_lab_break: '科学实验室休息选牌',
+          rescue_station_dig: '救助站自选动物',
+          hollywood_sponsor_pick: '好莱坞赞助商选牌',
+          drawn_keep_pool: '捕食选牌'
+        };
+        const lbl = subMap[item.subKind] || '牌池选牌';
+        return { badge: lbl, tone: 'emerald', icon: 'cards', shortLabel: lbl, contextNote: '', alwaysShowBadge: false };
+      }
+      case 'generic_option_pick': {
+        const subMap = {
+          pilfer_target: '顺手牵羊目标',
+          pilfer_victim_choice: '顺手牵羊防卫抉择',
+          hypnosis_pick: '催眠借用行动',
+          resistance_pick: '坚韧追加终局卡',
+          digging_step: '挖掘刷牌换牌',
+          boost_pick: '振奋推升行动卡',
+          symbiosis_pick: '共生复制技能'
+        };
+        const lbl = subMap[item.subKind] || '技能抉择';
+        return { badge: lbl, tone: 'violet', icon: 'bolt', shortLabel: lbl, contextNote: '', alwaysShowBadge: false };
+      }
+      default:
+        return { badge: '待决事项', tone: 'gold', icon: 'bolt', shortLabel: '待决事项', contextNote: '', alwaysShowBadge: false };
+    }
+  }
+
+  _syncPendingFreeBuild(state) {
+    const head = state && Array.isArray(state.pendingQueue) ? state.pendingQueue[0] : null;
+    if (!head || head.type !== 'free_map_build') {
+      if (this.pendingFreeBuild) {
+        this.pendingFreeBuild = null;
+        if (!this.activeAction || this.activeAction.id !== 'build') {
+          this.mapRenderer.setBuildPreview(null);
+        }
+      }
+      return;
+    }
+
+    const targetPlayer = this.engine.getPlayer(head.playerId);
+    if (!targetPlayer || targetPlayer.isAI) {
+      this.pendingFreeBuild = null;
+      return;
+    }
+
+    const defaultFreeType = head.subKind === 'free_enc3' ? 'enc_3' : 'enc_2';
+    const availTypes = Array.isArray(head.availableTypes) && head.availableTypes.length > 0
+      ? head.availableTypes
+      : (Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : [defaultFreeType]);
+
+    const isNewDecision = !this.pendingFreeBuild || this.pendingFreeBuild.decisionId !== head.id;
+    if (isNewDecision) {
+      if (this.activeAction && this.activeAction.id === 'build') {
+        this.activeAction = null;
+      }
+      this.stageMode = 'zoo';
+      this.viewingPlayerId = targetPlayer.id;
+      this.mapRenderer.setViewingPlayer(targetPlayer.id);
+      this._syncStageVisibility();
+
+      const btype = availTypes[0];
+      const init = this._findInitialFreeBuildAnchor(targetPlayer, btype);
+      this.pendingFreeBuild = {
+        decisionId: head.id,
+        playerId: targetPlayer.id,
+        subKind: head.subKind || 'free_enc2',
+        buildingType: btype,
+        shapeVariant: 0,
+        rotation: init ? init.rotation : 0,
+        stagedAnchorKey: init ? init.key : null,
+        errorMsg: ''
+      };
+    } else {
+      if (!availTypes.includes(this.pendingFreeBuild.buildingType)) {
+        const nextType = availTypes[0];
+        const init = this._findInitialFreeBuildAnchor(targetPlayer, nextType);
+        this.pendingFreeBuild.buildingType = nextType;
+        this.pendingFreeBuild.rotation = init ? init.rotation : 0;
+        this.pendingFreeBuild.stagedAnchorKey = init ? init.key : null;
+        this.pendingFreeBuild.errorMsg = '';
+      } else if (!this.pendingFreeBuild.stagedAnchorKey) {
+        const init = this._findInitialFreeBuildAnchor(targetPlayer, this.pendingFreeBuild.buildingType);
+        if (init) {
+          this.pendingFreeBuild.stagedAnchorKey = init.key;
+          this.pendingFreeBuild.rotation = init.rotation;
+        }
+      }
+    }
+
+    this._updateMapBuildPreview();
+  }
+
+  _flashFreeBuildBanner() {
+    const el = document.getElementById('free-build-banner');
+    if (!el || el.classList.contains('hidden')) return;
+    el.classList.remove('is-flash-remind');
+    void el.offsetWidth;
+    el.classList.add('is-flash-remind');
+    clearTimeout(this._freeBuildFlashTimer);
+    this._freeBuildFlashTimer = setTimeout(() => {
+      el.classList.remove('is-flash-remind');
+    }, 900);
+  }
+
+  _renderFreeBuildBanner(state, activePlayer, batch) {
+    const banner = document.getElementById('free-build-banner');
+    if (!banner) return;
+    const head = state && Array.isArray(state.pendingQueue) ? state.pendingQueue[0] : null;
+    const fb = this.pendingFreeBuild;
+    if (!head || head.type !== 'free_map_build' || !fb || fb.decisionId !== head.id) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      return;
+    }
+    const targetPlayer = this.engine.getPlayer(fb.playerId);
+    if (!targetPlayer || targetPlayer.isAI) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      return;
+    }
+
+    const isViewingOwnZoo = this.stageMode === 'zoo' && this.viewingPlayerId === targetPlayer.id;
+    const isOffTurn = activePlayer && targetPlayer.id !== activePlayer.id;
+    const defaultFreeType = head.subKind === 'free_enc3' ? 'enc_3' : 'enc_2';
+    const availTypes = Array.isArray(head.availableTypes) && head.availableTypes.length > 0
+      ? head.availableTypes
+      : (Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : [defaultFreeType]);
+    const allowedTypes = Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : availTypes;
+
+    const stepChipHTML = batch && batch.total > 1
+      ? `<span class="fb-step-pill">第 ${batch.step} / ${batch.total} 步</span>`
+      : '';
+    const sourceLabel = head.sourceBadge || (head.subKind === 'free_enc3' ? '保护轨板块 · 免费建造' : head.subKind === 'posturing' ? '免费建造' : '版图紫槽 · 免费建造');
+    const actorChipHTML = isOffTurn
+      ? `<span class="fb-actor-pill">${this._renderAvatar(targetPlayer.avatar, targetPlayer.color, 'pill', targetPlayer.name)} 【${this._shortPlayerName(targetPlayer.name)}】</span>`
+      : '';
+
+    const skipLabel = head.skipLabel || (head.subKind === 'posturing' ? '放弃剩余免费建造' : '暂不建造（改领 +4 金币）');
+    let mainBodyHTML = '';
+
+    if (!isViewingOwnZoo) {
+      mainBodyHTML = `
+        <div class="fb-cross-zoo-row">
+          <span class="fb-cross-hint">${svgIcon('warn', 'ico-gold', 13)} 正在查看其他园区，免费建造蓝图已暂隐</span>
+          <button type="button" id="btn-fb-return-zoo" class="brass-btn gold-cta fb-btn">
+            ${svgIcon('map', 'ico-ivory', 13)} <span>返回我的园区继续免费建造</span>
+          </button>
+        </div>
+      `;
+    } else if (head.subKind === 'posturing') {
+      const rem = head.remaining || 1;
+      const posturingTitle = head.cardName
+        ? `${head.cardName}免费建造（剩余 <strong>${rem}</strong> 座）`
+        : `免费建造凉亭 / 售货亭（剩余 <strong>${rem}</strong> 座）`;
+      const typeCards = [
+        { type: 'pavilion', name: '凉亭', perk: '+1 魅力', blockedTip: '当前园区无可建凉亭的空位' },
+        { type: 'kiosk', name: '售货亭', perk: '休息 +邻接金币', blockedTip: '当前园区无可建售货亭的空位（售货亭不可紧邻另一座售货亭）' }
+      ].filter(t => allowedTypes.includes(t.type));
+
+      mainBodyHTML = `
+        <div class="fb-main-row">
+          <div class="fb-info-col">
+            <div class="fb-title">${posturingTitle}</div>
+            <div class="fb-sub">点击或拖动蓝图至目标草坪格并确认，零花费领取覆盖格奖励</div>
+          </div>
+          <div class="fb-type-switcher" role="group" aria-label="选择免费建筑类型">
+            ${typeCards.map(tc => {
+              const isAvail = availTypes.includes(tc.type);
+              const isActive = fb.buildingType === tc.type;
+              return `
+                <button type="button" class="fb-type-card ${isActive ? 'is-active' : ''}" data-fb-type="${tc.type}" ${isAvail ? '' : 'disabled'} title="${isAvail ? `${tc.name}（${tc.perk}）` : tc.blockedTip}">
+                  <span class="fb-type-svg">${this._renderHexFootprintSVG(tc.type, 0)}</span>
+                  <span class="fb-type-meta">
+                    <strong>${tc.name}</strong>
+                    <small>${isAvail ? tc.perk : '无合法空位'}</small>
+                  </span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${head.allowSkip !== false ? `
+            <button type="button" id="btn-fb-skip" class="brass-btn fb-skip-btn">
+              ${svgIcon('close', 'ico-ivory', 12)} <span>${skipLabel}</span>
+            </button>
+          ` : ''}
+        </div>
+      `;
+    } else {
+      const isEnc3 = head.subKind === 'free_enc3' || fb.buildingType === 'enc_3';
+      const encTitle = isEnc3 ? '免费建造 1 座 3 格标准围栏' : '免费建造 1 座 2 格标准围栏';
+      mainBodyHTML = `
+        <div class="fb-main-row">
+          <div class="fb-info-col">
+            <div class="fb-title">${encTitle}</div>
+            <div class="fb-sub">点击或拖动蓝图调位 · <code>R</code> 键 / 右键旋转 60° · 立即领取覆盖格版图奖励</div>
+          </div>
+          ${head.allowSkip !== false ? `
+            <button type="button" id="btn-fb-skip" class="brass-btn fb-skip-btn">
+              ${svgIcon('coin', 'ico-gold', 13)} <span>${skipLabel}</span>
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    banner.innerHTML = `
+      <div class="fb-meta-row">
+        ${stepChipHTML}
+        <span class="fb-source-pill">${svgIcon('build', 'ico-violet', 11)} ${sourceLabel}</span>
+        ${actorChipHTML}
+        <span class="fb-free-pill">${svgIcon('coin', 'ico-emerald', 10)} 0 金币</span>
+      </div>
+      ${mainBodyHTML}
+    `;
+    banner.classList.remove('hidden');
+
+    const retBtn = document.getElementById('btn-fb-return-zoo');
+    if (retBtn) {
+      retBtn.addEventListener('click', () => {
+        this.stageMode = 'zoo';
+        this.viewingPlayerId = targetPlayer.id;
+        this.mapRenderer.setViewingPlayer(targetPlayer.id);
+        this._syncStageVisibility();
+        this._updateMapBuildPreview();
+        this.onStateUpdated(this.engine.state);
+      });
+    }
+
+    banner.querySelectorAll('.fb-type-card:not(:disabled)').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextType = btn.dataset.fbType;
+        if (!nextType || fb.buildingType === nextType) return;
+        fb.buildingType = nextType;
+        fb.shapeVariant = 0;
+        fb.rotation = 0;
+        fb.errorMsg = '';
+        // 优先沿用当前合法锚点，不合法则自动吸附高价值合法位
+        const curOk = fb.stagedAnchorKey && this.engine.validateBuild(targetPlayer, nextType, fb.stagedAnchorKey, 0, 0, 5, { isFree: true }).ok;
+        if (!curOk) {
+          const init = this._findInitialFreeBuildAnchor(targetPlayer, nextType);
+          if (init) {
+            fb.stagedAnchorKey = init.key;
+            fb.rotation = init.rotation;
+          }
+        }
+        this._updateMapBuildPreview();
+        this._renderFreeBuildBanner(this.engine.state, this.engine.getActivePlayer(), this._syncDecisionBatch(this.engine.state));
+        this._renderMapBuildPopover();
+      });
+    });
+
+    const skipBtn = document.getElementById('btn-fb-skip');
+    if (skipBtn) {
+      skipBtn.addEventListener('click', () => {
+        this.pendingFreeBuild = null;
+        this.mapRenderer.setBuildPreview(null);
+        this.engine.resolvePendingDecision(head.id, { skipped: true });
+      });
+    }
+  }
+
+  confirmStagedFreeBuild() {
+    const state = this.engine.state;
+    const fb = this.pendingFreeBuild;
+    if (!state || state.gameOver || !fb || !fb.stagedAnchorKey) return;
+    const targetPlayer = this.engine.getPlayer(fb.playerId);
+    if (!targetPlayer || targetPlayer.isAI) return;
+    const check = this.engine.validateBuild(targetPlayer, fb.buildingType, fb.stagedAnchorKey, fb.shapeVariant, fb.rotation, 5, { isFree: true });
+    if (!check.ok) {
+      fb.errorMsg = check.reason || '当前位置无法建造';
+      this._renderMapBuildPopover();
+      return;
+    }
+    const res = this.engine.resolvePendingDecision(fb.decisionId, {
+      buildingType: fb.buildingType,
+      anchorKey: fb.stagedAnchorKey,
+      shapeVariant: fb.shapeVariant || 0,
+      rotation: fb.rotation || 0,
+      skipped: false
+    });
+    if (res && res.ok === false) {
+      fb.errorMsg = res.reason || '当前位置无法建造';
+      this._renderMapBuildPopover();
+    }
+  }
+
   _renderHexFootprintSVG(buildingType, shapeVariant = 0) {
     const shapes = this.engine.getPack().buildingShapes;
     const variants = shapes[buildingType] || [[[0, 0]]];
@@ -2432,6 +2998,22 @@ class ArkNovaApp {
   }
 
   _updateMapBuildPreview() {
+    if (this.pendingFreeBuild) {
+      const fb = this.pendingFreeBuild;
+      if (this.stageMode !== 'zoo' || this.viewingPlayerId !== fb.playerId) {
+        this.mapRenderer.setBuildPreview(null);
+        return;
+      }
+      this.mapRenderer.setBuildPreview({
+        buildingType: fb.buildingType,
+        shapeVariant: fb.shapeVariant || 0,
+        rotation: fb.rotation || 0,
+        maxStrength: 5,
+        stagedAnchorKey: fb.stagedAnchorKey || null,
+        isFree: true
+      });
+      return;
+    }
     if (!this.activeAction || this.activeAction.id !== 'build') {
       this.mapRenderer.setBuildPreview(null);
       return;
@@ -2444,13 +3026,25 @@ class ArkNovaApp {
       shapeVariant: this.activeAction.shapeVariant,
       rotation: this.activeAction.rotation,
       maxStrength: remStr,
-      stagedAnchorKey: this.activeAction.stagedAnchorKey || null
+      stagedAnchorKey: this.activeAction.stagedAnchorKey || null,
+      isFree: false
     });
   }
 
   handleBuildStageChange(anchorKey) {
     const state = this.engine.state;
     if (!state || state.gameOver) return;
+    if (this.pendingFreeBuild) {
+      const fb = this.pendingFreeBuild;
+      const fbPlayer = this.engine.getPlayer(fb.playerId);
+      if (!fbPlayer || fbPlayer.isAI || this.stageMode !== 'zoo' || this.viewingPlayerId !== fb.playerId) return;
+      const nextKey = anchorKey || null;
+      fb.stagedAnchorKey = nextKey;
+      fb.errorMsg = '';
+      this._updateMapBuildPreview();
+      this._renderMapBuildPopover();
+      return;
+    }
     const player = this.engine.getActivePlayer();
     if (player.isAI || !this.activeAction || this.activeAction.id !== 'build') return;
 
@@ -2469,6 +3063,15 @@ class ArkNovaApp {
   }
 
   rotateBuildPreview() {
+    if (this.pendingFreeBuild) {
+      const fb = this.pendingFreeBuild;
+      if (this.stageMode !== 'zoo' || this.viewingPlayerId !== fb.playerId) return;
+      fb.rotation = (fb.rotation + 1) % 6;
+      fb.errorMsg = '';
+      this._updateMapBuildPreview();
+      this._renderMapBuildPopover();
+      return;
+    }
     if (!this.activeAction || this.activeAction.id !== 'build') return;
     this.activeAction.rotation = (this.activeAction.rotation + 1) % 6;
     this._updateMapBuildPreview();
@@ -2494,11 +3097,81 @@ class ArkNovaApp {
     }
   }
 
-  // 地图原位浮动建造确认条 (#map-build-popover)
+  // 地图原位浮动建造确认条 (#map-build-popover — 同时服务常规建造与原生 2.5D 免费建造)
   _renderMapBuildPopover() {
     const pop = document.getElementById('map-build-popover');
     if (!pop) return;
     const state = this.engine.state;
+    const fb = this.pendingFreeBuild;
+    const head = state && Array.isArray(state.pendingQueue) ? state.pendingQueue[0] : null;
+    const isFreeMode = Boolean(
+      state &&
+      fb &&
+      head &&
+      head.type === 'free_map_build' &&
+      head.id === fb.decisionId &&
+      fb.stagedAnchorKey &&
+      this.stageMode === 'zoo' &&
+      this.viewingPlayerId === fb.playerId &&
+      !this._isExternalDraggingBuild
+    );
+
+    if (isFreeMode) {
+      const targetPlayer = this.engine.getPlayer(fb.playerId);
+      if (!targetPlayer || targetPlayer.isAI) {
+        pop.classList.add('hidden');
+        return;
+      }
+      const check = this.engine.validateBuild(
+        targetPlayer,
+        fb.buildingType,
+        fb.stagedAnchorKey,
+        fb.shapeVariant || 0,
+        fb.rotation || 0,
+        5,
+        { isFree: true }
+      );
+      const pack = this.engine.getPack();
+      const curCat = pack.buildingCatalog.find(b => b.type === fb.buildingType);
+      const canRotate = (curCat ? curCat.size : 1) > 1;
+      const bonusStripHTML = this._renderPopoverBonusChips(targetPlayer, fb.buildingType, check);
+      const errTxt = !check.ok ? check.reason : fb.errorMsg;
+
+      pop.classList.add('is-free-mode');
+      pop.innerHTML = `
+        <div class="pop-header">
+          <span class="title-with-ico pop-title">
+            ${tagIcon(fb.buildingType, 'ico-gold', 13)} ${curCat ? curCat.name : '建筑'}
+            <span class="pop-free-tag">免费</span>
+          </span>
+          ${check.ok && !fb.errorMsg
+            ? `<span class="pop-status ok">${svgIcon('check', 'ico-emerald', 11)} 可落位 · 拖动微调</span>`
+            : `<span class="pop-status err">${svgIcon('warn', 'ico-rose', 11)} ${formatGameText(errTxt || '无法建造', 'dark', 10)}</span>`}
+        </div>
+        ${bonusStripHTML}
+        <div class="pop-actions">
+          <button type="button" id="btn-pop-confirm" class="brass-btn gold-cta pop-btn" ${check.ok ? '' : 'disabled'}>
+            ${svgIcon('check', 'ico-ivory', 14)} 确认免费建造 (0${svgIcon('ark_currency', 'inline-ico ico-ivory', 10)})
+          </button>
+          ${canRotate ? `
+            <button type="button" id="btn-pop-rotate" class="brass-btn pop-btn" title="旋转 60° (R)">
+              ${svgIcon('rotate', 'ico-gold', 14)} 旋转 60°
+            </button>
+          ` : ''}
+        </div>
+      `;
+      pop.classList.remove('hidden');
+
+      document.getElementById('btn-pop-confirm').addEventListener('click', () => this.confirmStagedFreeBuild());
+      const btnRot = document.getElementById('btn-pop-rotate');
+      if (btnRot) btnRot.addEventListener('click', () => this.rotateBuildPreview());
+
+      const rect = this.mapRenderer.getStagedBlueprintAnchorScreen ? this.mapRenderer.getStagedBlueprintAnchorScreen() : null;
+      this._positionMapBuildPopover(rect);
+      return;
+    }
+
+    pop.classList.remove('is-free-mode');
     const player = state ? this.engine.getActivePlayer() : null;
     const act = this.activeAction;
 
@@ -2519,6 +3192,7 @@ class ArkNovaApp {
     const curCat = pack.buildingCatalog.find(b => b.type === act.buildingType);
     const curCost = curCat ? this.engine.getBuildCost(player, curCat.size) : 0;
     const canRotate = (curCat ? curCat.size : 1) > 1;
+    const bonusStripHTML = this._renderPopoverBonusChips(player, act.buildingType, check);
 
     pop.innerHTML = `
       <div class="pop-header">
@@ -2527,6 +3201,7 @@ class ArkNovaApp {
           ? `<span class="pop-status ok">${svgIcon('check', 'ico-emerald', 11)} 可建造 · 拖动微调</span>`
           : `<span class="pop-status err">${svgIcon('warn', 'ico-rose', 11)} ${formatGameText(check.reason, 'dark', 10)}</span>`}
       </div>
+      ${bonusStripHTML}
       <div class="pop-actions">
         <button type="button" id="btn-pop-confirm" class="brass-btn gold-cta pop-btn" ${check.ok ? '' : 'disabled'}>
           ${svgIcon('check', 'ico-ivory', 14)} 确认建造 (-${curCost}${svgIcon('ark_currency', 'inline-ico ico-ivory', 10)})
@@ -2562,8 +3237,15 @@ class ArkNovaApp {
     const pw = pop.offsetWidth || 320;
     const ph = pop.offsetHeight || 78;
 
+    let bottomGuard = 160;
+    if (this.pendingFreeBuild) {
+      const fbEl = document.getElementById('free-build-banner');
+      const fbH = (fbEl && !fbEl.classList.contains('hidden')) ? fbEl.offsetHeight : 88;
+      bottomGuard = Math.max(220, 196 + fbH);
+    }
+
     let left = Math.round((vw - pw) / 2);
-    let top = Math.round(vh - ph - 176);
+    let top = Math.round(vh - ph - Math.max(176, bottomGuard));
 
     if (rect && (typeof rect.clientX === 'number' || typeof rect.cx === 'number')) {
       const anchorX = typeof rect.clientX === 'number' ? rect.clientX : rect.cx;
@@ -2571,15 +3253,15 @@ class ArkNovaApp {
       const anchorBottom = typeof rect.clientBottomY === 'number' ? rect.clientBottomY : (rect.bottomY ?? rect.cy);
 
       left = Math.round(anchorX - pw / 2);
-      // 优先紧贴蓝图正下方，若下方会撞到底部行动坞/手牌则自动翻转到蓝图正上方
+      // 优先紧贴蓝图正下方，若下方会撞到底部行动坞/免费建造横幅则自动翻转到蓝图正上方
       const belowY = Math.round(anchorBottom + 14);
       const aboveY = Math.round(anchorTop - ph - 14);
-      if (belowY + ph <= vh - 160) {
+      if (belowY + ph <= vh - bottomGuard) {
         top = belowY;
       } else if (aboveY >= 72) {
         top = aboveY;
       } else {
-        top = Math.max(72, Math.min(vh - ph - 160, belowY));
+        top = Math.max(72, Math.min(vh - ph - bottomGuard, belowY));
       }
     }
 
@@ -2592,7 +3274,7 @@ class ArkNovaApp {
 
   _renderActionDrawer(state, player) {
     const drawer = document.getElementById('action-drawer');
-    if (!this.activeAction || player.isAI) {
+    if (this.pendingFreeBuild || !this.activeAction || player.isAI) {
       drawer.classList.add('hidden');
       return;
     }
@@ -2615,6 +3297,8 @@ class ArkNovaApp {
     const baseStr = this.engine.getActionStrength(player, act.id, 0);
     const totalStr = baseStr + act.xBoost;
     const tok = (player.actionTokens && player.actionTokens[act.id]) || {};
+    const actArtPath = upgraded ? def.lvl2Art : def.lvl1Art;
+    const actArtUrl = actArtPath ? resolveArtUrl(actArtPath) : '';
     const chain = state.multiplierChain;
     const inChain = Boolean(chain && chain.playerId === player.id && chain.actionId === act.id);
     const bChain = state.bonusActionChain;
@@ -2634,6 +3318,12 @@ class ArkNovaApp {
     const topBar = `
       <div class="drawer-top">
         <div class="drawer-title">
+          ${actArtUrl ? `
+            <span class="drawer-act-thumb ${upgraded ? 'is-l2' : 'is-l1'}">
+              <img src="${actArtUrl}" alt="${def.name}" draggable="false" />
+              <span class="drawer-act-lvl">${upgraded ? 'II' : 'I'}</span>
+            </span>
+          ` : ''}
           <span class="title-with-ico">${svgIcon(act.id, 'ico-gold', 16)} 【${def.name} ${upgraded ? 'II 级' : 'I 级'}】</span>
           <span class="brass-pill ${lowStrBlocked ? 'is-low-str' : ''}">有效强度 ${totalStr} ${act.xBoost > 0 ? `(基础 ${baseStr} + X ${act.xBoost})` : `(基础 ${baseStr})`}</span>
           ${statusTagsHTML}
@@ -2836,7 +3526,11 @@ class ArkNovaApp {
 
     // 4. ASSOCIATION 抽屉
     else if (act.id === 'association') {
-      const dCost = DONATION_COSTS[Math.min(state.donationIndex, DONATION_COSTS.length - 1)];
+      const dInfo = this._getDonationInfoSafe(state);
+      const dCost = dInfo.cost;
+      const donateDrawerDesc = dInfo.isOverflow
+        ? `（${dCost} ${svgIcon('coin', 'inline-ico ico-gold', 11)} 溢出仅换 +1 保护）`
+        : `（${dCost} ${svgIcon('coin', 'inline-ico ico-gold', 11)} 换 +1 保护与版图奖励）`;
       bodyHTML = `
         <div class="drawer-options" style="justify-content:space-between;">
           <span class="title-with-ico" style="font-size:12px;color:var(--emerald-bright);">
@@ -2844,10 +3538,10 @@ class ArkNovaApp {
             <span>可用协会员工：<strong>${player.availableWorkers} / ${player.totalWorkers}</strong> · 请在上方【国际动物园协会版图】点击要执行的任务（强度 ≤ <strong>${totalStr}</strong>）</span>
           </span>
           ${upgraded ? `
-            <label class="title-with-ico" style="font-size:11.5px;cursor:pointer;color:var(--brass-bright);">
-              <input type="checkbox" id="chk-assoc-donate" ${act.donate ? 'checked' : ''} ${player.coins < dCost ? 'disabled' : ''} />
-              <span>顺带向基金会捐款 ${dCost} ${svgIcon('coin', 'inline-ico ico-gold', 12)} 换取 +1 ${svgIcon('conservation', 'inline-ico ico-emerald', 12)} 保护点</span>
-            </label>
+            <span class="title-with-ico" style="font-size:11px;color:var(--brass-bright);">
+              ${svgIcon('conservation', 'ico-emerald', 12)}
+              <span>协会 II：任务完成后可弹出捐款选择${donateDrawerDesc}</span>
+            </span>
           ` : ''}
         </div>
       `;
@@ -3120,13 +3814,6 @@ class ArkNovaApp {
           this.onStateUpdated(this.engine.state);
         }
       });
-    } else if (act.id === 'association') {
-      const chkDonate = document.getElementById('chk-assoc-donate');
-      if (chkDonate) {
-        chkDonate.addEventListener('change', e => {
-          act.donate = e.target.checked;
-        });
-      }
     } else if (act.id === 'sponsors') {
       document.getElementById('btn-sponsor-break').addEventListener('click', () => {
         const boost = act.xBoost;
@@ -3382,13 +4069,16 @@ class ArkNovaApp {
 
       const tiersBtns = prj.tiers.map(t => {
         const claims = (prj.tierClaims && prj.tierClaims[t.id]) || [];
-        const claimChips = claims.map(pid => {
-          const pl = this.engine.getPlayer(pid);
-          return pl
-            ? `<span class="tier-owner-dot" style="background:${pl.color}" title="${this._shortPlayerName(pl.name)} 已支持"></span>`
-            : '';
-        }).join('');
-        const ok = canSend('project') && availIds.has(t.id);
+        const isNeutralBlocked = claims.includes('__neutral__');
+        const claimChips = claims
+          .filter(pid => pid !== '__neutral__')
+          .map(pid => {
+            const pl = this.engine.getPlayer(pid);
+            return pl
+              ? `<span class="tier-owner-dot" style="background:${pl.color}" title="${this._shortPlayerName(pl.name)} 已支持"></span>`
+              : '';
+          }).join('');
+        const ok = !isNeutralBlocked && canSend('project') && availIds.has(t.id);
         const isSelected = Boolean(
           staged &&
           staged.taskType === 'project' &&
@@ -3399,74 +4089,124 @@ class ArkNovaApp {
         return `
           <button
             type="button"
-            class="tier-action-btn btn-assoc-proj ${ok ? 'is-unlockable' : ''} ${isSelected ? 'is-selected' : ''}"
+            class="tier-action-btn btn-assoc-proj ${ok ? 'is-unlockable' : ''} ${isSelected ? 'is-selected' : ''} ${isNeutralBlocked ? 'is-neutral-blocked' : ''}"
             data-pid="${prj.id}"
             data-tid="${t.id}"
             data-hand="${prj._fromHand ? '1' : '0'}"
             data-release="${isReleasePrj ? '1' : '0'}"
             data-label="${prj.name} (${t.label} ➔ +${t.conservation}保护${t.rep ? ` +${t.rep}${terms.reputation}` : ''})"
+            title="${isNeutralBlocked ? '2 人局官方中立封锁档位（不可支持）' : ''}"
             ${ok ? '' : 'disabled'}
           >
             <span class="tier-req-txt">${t.label}</span>
             <span class="tier-rwd-txt">${svgIcon('arrow_right', 'inline-ico ico-gold', 9)} ${svgIcon('conservation', 'inline-ico ico-emerald', 11)} +${t.conservation}${rwdRepTxt}</span>
+            ${isNeutralBlocked ? `<span class="tier-neutral-lock">${svgIcon('lock', '', 9)} 2人局封锁</span>` : ''}
             ${claimChips ? `<span class="tier-owners">${claimChips}</span>` : ''}
           </button>
         `;
       }).join('');
 
+      const fallbackPrjImg = isWiz
+        ? resolveArtUrl('./assets/cards_wizarding/wprj_base_species.jpg')
+        : './assets/cards/prj_base_species.jpg';
+      const prjArtUrl = resolveArtUrl(prj.photoUrl || fallbackPrjImg);
+      const hasLivingArt = isWiz && Boolean(prj.animSpriteUrl);
+      const livingFrameCls = hasLivingArt ? ` has-living-art living-style-${prj.animStyle || 'gold'}` : '';
+      const livingArtHTML = renderLivingArtOverlay(prj, isWiz);
+
       return `
         <div class="project-board-card ${prj._fromHand ? 'is-hand-proj' : ''} ${isReleasePrj ? 'is-release-proj' : ''} ${isBreedingPrj ? 'is-breeding-proj' : ''}">
-          <div class="project-plaque-head">
-            <strong class="title-with-ico project-plaque-title">${svgIcon(prjKey, 'ico-emerald', 14)} ${prj.name}</strong>
-            <div class="project-plaque-badges">
-              ${isReleasePrj ? `<span class="proj-release-badge">野化放归</span>` : ''}
-              ${isBreedingPrj ? `<span class="proj-breeding-badge">合作繁育</span>` : ''}
-              <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}" title="${prj._fromHand ? `从手牌打出后置入公共区 1 号槽（满 ${maxPubSlots} 槽时最右侧旧项目移回游戏盒）` : `公共保护项目区第 ${prj._slotIdx}/${maxPubSlots} 槽`}">${prj._fromHand ? '手牌 · 打出入1号槽' : `公共 #${prj._slotIdx}/${maxPubSlots}`}</span>
+          <div class="project-art-banner${livingFrameCls}" data-inspect-proj="${prj.id}" data-inspect-hand="${prj._fromHand ? '1' : '0'}" title="点击放大检视完整项目卡">
+            <img class="project-art-img" src="${prjArtUrl}" alt="${prj.name}" loading="lazy" draggable="false" />
+            ${livingArtHTML}
+            <div class="project-art-scrim" aria-hidden="true"></div>
+            <div class="project-art-top-bar">
+              <div class="project-art-badges-left">
+                ${isReleasePrj ? `<span class="proj-release-badge">野化放归</span>` : ''}
+                ${isBreedingPrj ? `<span class="proj-breeding-badge">合作繁育</span>` : ''}
+                <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}" title="${prj._fromHand ? `从手牌打出后置入公共区 1 号槽（满 ${maxPubSlots} 槽时最右侧旧项目移回游戏盒）` : `公共保护项目区第 ${prj._slotIdx}/${maxPubSlots} 槽`}">${prj._fromHand ? '手牌 · 入1号槽' : `公共 #${prj._slotIdx}/${maxPubSlots}`}</span>
+              </div>
               <span class="proj-metric-tag ${availIds.size > 0 ? 'is-ready' : ''}">${isReleasePrj ? `可放归 ${myMetric} 只` : isBreedingPrj ? `已结盟 ${player.partners.length} 园` : `当前 ${myMetric}`}</span>
             </div>
           </div>
-          <p class="project-plaque-desc">${formatGameText(prj.desc, 'dark', 11)}</p>
-          <div class="project-tiers-row">${tiersBtns}</div>
-          ${stagedReleasePickerHTML}
+          <div class="project-plaque-body">
+            <strong class="title-with-ico project-plaque-title">${svgIcon(prjKey, 'ico-emerald', 14)} ${prj.name}</strong>
+            <p class="project-plaque-desc">${formatGameText(prj.desc, 'dark', 11)}</p>
+            <div class="project-tiers-row">${tiersBtns}</div>
+            ${stagedReleasePickerHTML}
+          </div>
         </div>
       `;
     }).join('');
 
-    // 协会 II 基金会捐款价格阶梯轨道
-    const dIdx = Math.min(state.donationIndex, DONATION_COSTS.length - 1);
-    const dCost = DONATION_COSTS[dIdx];
+    // 协会 II 基金会捐款 5 格单占归属轨道 + 溢出提示
+    const dInfo = this._getDonationInfoSafe(state);
+    const dCost = dInfo.cost;
     const canAffordDonate = player.coins >= dCost;
-    const donateActive = Boolean(isAssocMode && upgraded && act.donate && canAffordDonate);
-    if (act && act.donate && !canAffordDonate) {
-      act.donate = false;
-    }
-    const ladderStepsHTML = DONATION_COSTS.slice(0, 6).map((cost, idx) => {
-      const cls = idx < state.donationIndex ? 'is-spent' : idx === dIdx ? 'is-current' : '';
-      return `<span class="donate-step ${cls}">${cost}${svgIcon('ark_currency', 'inline-ico', 8)}</span>`;
-    }).join('');
+    const ladderStepsHTML = this._renderDonationLadderHTML(dInfo);
+
+    const donateHintText = !upgraded
+      ? (dInfo.isOverflow
+          ? `升级【${terms.association} II】后可溢出捐款 12 金币换 +1 保护（5 格已满，不再解锁版图）`
+          : `升级【${terms.association} II】后，每次行动后可捐款 +1 保护并解锁版图奖励`)
+      : canAffordDonate
+        ? (dInfo.isOverflow
+            ? `协会 II 溢出捐款就绪：5 格已满，行动后可捐 -${dCost} 仅获 +1 保护（不解锁版图）`
+            : `协会 II 已就绪：执行任务后弹出捐款与版图奖励选择（-${dCost} ➔ +1 保护 + 解锁版图）`)
+        : `当前捐款需 ${dCost}${dInfo.isOverflow ? '（溢出 · 仅+1保护）' : ''}（持有 ${player.coins}，金币满足时行动后自动弹出）`;
 
     const donateStripHTML = `
-      <div class="assoc-donate-strip ${upgraded ? 'is-unlocked' : ''}">
+      <div class="assoc-donate-strip ${upgraded ? 'is-unlocked' : ''} ${dInfo.isOverflow ? 'is-overflow' : ''}">
         <div class="donate-ladder-wrap">
           <span class="title-with-ico donate-title">${svgIcon('conservation', 'ico-emerald', 13)} ${isWiz ? '魔法部保护基金捐款轨' : '基金会捐款阶梯'}</span>
           <div class="donate-ladder">${ladderStepsHTML}</div>
         </div>
-        ${isAssocMode && upgraded ? `
-          <button
-            type="button"
-            id="btn-assoc-donate-toggle"
-            class="brass-btn donate-toggle-btn ${donateActive ? 'active' : ''}"
-            ${canAffordDonate ? '' : 'disabled'}
-            title="${canAffordDonate ? `本次行动顺带捐款 ${dCost} 金币换取 +1 保护点` : `金币不足（需要 ${dCost}，当前 ${player.coins}）`}"
-          >
-            ${svgIcon(donateActive ? 'check' : 'coin', donateActive ? 'ico-emerald' : 'ico-gold', 13)}
-            <span>${donateActive ? `已勾选捐款 -${dCost} ➔ +1 保护` : `顺带捐款 ${dCost} ➔ +1 保护点`}</span>
-          </button>
-        ` : `
-          <span class="donate-locked-hint">${upgraded ? `当前最低捐款 ${dCost} 换 +1 保护点` : `升级【${terms.association} II】后每次行动可顺带捐款 +1 保护`}</span>
-        `}
+        <span class="donate-locked-hint ${upgraded && canAffordDonate ? 'is-ready' : ''}">${donateHintText}</span>
       </div>
     `;
+
+    // 保护轨 5 / 8 点公共抢占奖励板块看板
+    const btPool = state.conservationBonusTiles;
+    const renderBonusTileGroup = (pts, list) => {
+      const chips = (list || []).map(tile => {
+        const label = tile.name || tile.title || tile.id;
+        const owner = tile.claimedBy ? this.engine.getPlayer(tile.claimedBy) : null;
+        if (tile.claimedBy) {
+          const ownerShort = owner ? this._shortPlayerName(owner.name).slice(0, 3) : '已抢';
+          const ownerFull = owner ? owner.name : '对手';
+          return `
+            <span class="assoc-bt-chip is-claimed" title="${stripEmojisPlain(tile.desc || label)} · 已被 ${ownerFull} 抢走">
+              ${owner ? `<span class="bt-owner-dot" style="background:${owner.color}"></span>` : ''}
+              <span class="bt-chip-name">${label}</span>
+              <small>${ownerShort}</small>
+            </span>
+          `;
+        }
+        return `
+          <span class="assoc-bt-chip is-open" title="保护轨 ${pts} 点公共抢占板块（先到先得，拿走即移除）：${stripEmojisPlain(tile.desc || label)}">
+            ${svgIcon(this._getBonusTileIconKey(tile), 'ico-emerald', 10)}
+            <span class="bt-chip-name">${label}</span>
+          </span>
+        `;
+      }).join('');
+      return `
+        <div class="assoc-bt-group">
+          <span class="assoc-bt-pts">${svgIcon('conservation', 'ico-emerald', 10)} ${pts} 保护点</span>
+          <div class="assoc-bt-chips">${chips}</div>
+        </div>
+      `;
+    };
+    const bonusTilesStripHTML = (btPool && ((btPool.c5 && btPool.c5.length) || (btPool.c8 && btPool.c8.length)))
+      ? `
+        <div class="assoc-bonus-tiles-strip">
+          <span class="assoc-bt-heading">${svgIcon('trophy', 'ico-gold', 12)} 保护轨限量抢占板块</span>
+          <div class="assoc-bt-groups">
+            ${renderBonusTileGroup(5, btPool.c5)}
+            ${renderBonusTileGroup(8, btPool.c8)}
+          </div>
+        </div>
+      `
+      : '';
 
     // 底部吸底黄金确认栏
     let confirmBarHTML = '';
@@ -3478,7 +4218,7 @@ class ArkNovaApp {
         ? `<span class="assoc-staged-summary">
              ${svgIcon('check', 'ico-emerald', 13)}
              <span>已预选：<strong>${staged.label}</strong></span>
-             <small>· 消耗 ${staged.needWorkers} 名员工${donateActive ? ` · 顺带捐款 -${dCost}` : ''}</small>
+             <small>· 消耗 ${staged.needWorkers} 名员工</small>
            </span>`
         : `<span class="assoc-idle-hint">${svgIcon('bolt', 'ico-gold', 12)} 点击上方亮起任务卡片预选，再点右侧「确认派遣执行」（再次点击同一卡片可快捷执行）</span>`;
 
@@ -3539,6 +4279,7 @@ class ArkNovaApp {
       </div>
 
       ${donateStripHTML}
+      ${bonusTilesStripHTML}
 
       <div class="assoc-scroll-body">
         <div class="assoc-top-grid">
@@ -3621,14 +4362,6 @@ class ArkNovaApp {
           this.engine.executeGainXToken('association');
         });
       }
-      const btnDonate = document.getElementById('btn-assoc-donate-toggle');
-      if (btnDonate) {
-        btnDonate.addEventListener('click', () => {
-          act.donate = !act.donate;
-          act.assocError = '';
-          this.onStateUpdated(this.engine.state);
-        });
-      }
       const btnConfirm = document.getElementById('btn-assoc-confirm');
       if (btnConfirm) {
         btnConfirm.addEventListener('click', () => {
@@ -3707,16 +4440,26 @@ class ArkNovaApp {
         });
       });
     }
+
+    // 点击项目卡图横幅放大检视完整卡牌（行动模式与预览模式均可用）
+    view.querySelectorAll('.project-art-banner').forEach(banner => {
+      banner.addEventListener('click', () => {
+        const pid = banner.dataset.inspectProj;
+        const fromHand = banner.dataset.inspectHand === '1';
+        const prj = allProjects.find(p => p.id === pid && Boolean(p._fromHand) === fromHand);
+        if (prj) {
+          this.openCardInspector(prj, null);
+        }
+      });
+    });
   }
 
   _runAssocTask(params) {
     if (!this.activeAction || this.activeAction.id !== 'association') return;
     const act = this.activeAction;
     const xBoost = act.xBoost;
-    const donate = act.donate;
     const res = this.engine.executeAssociationAction({
       xBoost,
-      donate,
       taskType: params.taskType,
       targetId: params.targetId ?? null,
       fromHandCardId: params.fromHandCardId ?? null,
@@ -3735,18 +4478,80 @@ class ArkNovaApp {
   }
 
   // ==========================================================================
-  // 右侧仪表盘、生态标签与日志渲染
+  // 弹出式园长态势、生态档案与编年日志弹窗
   // ==========================================================================
+  _setChronicleOpen(open) {
+    const sb = document.getElementById('right-sidebar');
+    const toggleBtn = document.getElementById('btn-toggle-drawer');
+    if (sb) sb.classList.toggle('hidden', !open);
+    if (toggleBtn) toggleBtn.classList.toggle('active', open);
+    if (open && this.engine.state) {
+      this._renderRightSidebar(this.engine.state, this.engine.getActivePlayer());
+    }
+  }
+
+  _renderChronicleLogs(state) {
+    const logBox = document.getElementById('game-log');
+    if (!logBox) return;
+    const allLogs = Array.isArray(state.logs) ? state.logs : [];
+    const cat = this.logCategoryFilter || 'all';
+    const filterPlayer = this.logPlayerFilter
+      ? state.players.find(p => p.id === this.logPlayerFilter) || null
+      : null;
+
+    const filtered = allLogs.filter(item => {
+      if (cat !== 'all' && (item.category || '') !== cat) return false;
+      if (filterPlayer) {
+        const text = String(item.text || '');
+        const shortName = this._shortPlayerName(filterPlayer.name);
+        if (!text.includes(filterPlayer.name) && !(shortName && text.includes(shortName))) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const countPill = document.getElementById('log-count-pill');
+    if (countPill) {
+      countPill.textContent = filtered.length === allLogs.length
+        ? `共 ${allLogs.length} 条`
+        : `${filtered.length} / ${allLogs.length} 条`;
+    }
+
+    if (filtered.length === 0) {
+      logBox.innerHTML = `<div class="log-empty-state">当前筛选条件下暂无日志记录</div>`;
+      return;
+    }
+
+    logBox.innerHTML = filtered.slice(0, 120).map(item => `
+      <div class="log-entry ${item.category || ''}">
+        <span class="log-round-badge">R${item.round}</span>
+        <span class="log-entry-text">${formatGameText(item.text, 'dark', 11)}</span>
+      </div>
+    `).join('');
+  }
+
   _renderRightSidebar(state, activePlayer) {
+    const metaPill = document.getElementById('chronicle-meta-pill');
+    if (metaPill) {
+      metaPill.textContent = `第 ${state.round} 轮 · ${state.players.length} 人局`;
+    }
+
+    if (this.logPlayerFilter && !state.players.some(p => p.id === this.logPlayerFilter)) {
+      this.logPlayerFilter = null;
+    }
+
+    const viewed = this.engine.getPlayer(this.viewingPlayerId) || activePlayer;
     const roster = document.getElementById('players-roster');
     roster.innerHTML = state.players.map(p => {
       const isTurn = p.id === activePlayer.id;
+      const isViewing = p.id === viewed.id;
       const inc = this.engine.calculateBreakIncome(p).totalCoins;
       const cross = getCrossoverAppeal(p.conservation);
       return `
-        <div class="player-card ${isTurn ? 'active-turn' : ''}" data-pid="${p.id}" style="border-left-color:${p.color}">
+        <div class="player-card ${isTurn ? 'active-turn' : ''} ${isViewing ? 'is-viewing' : ''}" data-pid="${p.id}" style="border-left-color:${p.color}">
           <div class="p-head">
-            <span class="title-with-ico">${this._renderAvatar(p.avatar, p.color, 'roster', p.name)} ${p.name} ${p.isAI ? svgIcon('ai', 'ico-sky', 12) : ''}</span>
+            <span class="title-with-ico">${this._renderAvatar(p.avatar, p.color, 'roster', p.name)} ${p.name} ${p.isAI ? svgIcon('ai', 'ico-sky', 12) : ''} ${isViewing ? '<span class="p-viewing-chip">查看中</span>' : ''}</span>
             <span class="title-with-ico" style="font-size:11px;color:var(--brass-bright);">${svgIcon('coin', 'ico-gold', 12)} ${p.coins} <small style="color:var(--emerald-bright)">(+${inc})</small></span>
           </div>
           <div class="p-stats">
@@ -3770,7 +4575,6 @@ class ArkNovaApp {
       });
     });
 
-    const viewed = this.engine.getPlayer(this.viewingPlayerId) || activePlayer;
     document.getElementById('active-zoo-owner').textContent = viewed.name;
 
     const pack = this.engine.getPack();
@@ -3786,9 +4590,34 @@ class ArkNovaApp {
         chips.push(`<span class="eco-tag-chip" style="background:${info.color}">${tagIcon(k, '', 11)} ${info.name.slice(0, 2)} ×${counts[k]}</span>`);
       }
     });
-    document.getElementById('tag-counters').innerHTML = chips.length
+    const tagCountersEl = document.getElementById('tag-counters');
+    tagCountersEl.innerHTML = chips.length
       ? chips.join('')
       : `<span style="font-size:11px;color:var(--text-muted)">暂无物种与科研标识，建造围栏或签约合作园来积累生态标识。</span>`;
+
+    // 已解锁版图左侧「紫色每轮休息持续奖励」常驻状态条
+    const recUnlocked = (viewed.unlockedBonuses || [])
+      .map(id => CONSERVATION_UNLOCK_BONUSES.find(b => b.id === id && b.timing === 'recurring'))
+      .filter(Boolean);
+    let recStripEl = document.getElementById('board-recurring-strip');
+    if (recUnlocked.length > 0) {
+      if (!recStripEl && tagCountersEl && tagCountersEl.parentNode) {
+        recStripEl = document.createElement('div');
+        recStripEl.id = 'board-recurring-strip';
+        recStripEl.className = 'board-recurring-strip';
+        tagCountersEl.parentNode.insertBefore(recStripEl, tagCountersEl.nextSibling);
+      }
+      if (recStripEl) {
+        recStripEl.classList.remove('hidden');
+        recStripEl.innerHTML = `
+          <span class="rec-strip-label">${svgIcon('coffee', '', 10)} 每轮紫槽:</span>
+          ${recUnlocked.map(b => `<span class="board-rec-pill" title="${stripEmojisPlain(b.desc)}">${b.shortLabel || b.name}</span>`).join('')}
+        `;
+      }
+    } else if (recStripEl) {
+      recStripEl.classList.add('hidden');
+      recStripEl.innerHTML = '';
+    }
 
     // 终局计分卡实时预测（支持开局 2 张待舍弃双卡预览与锁定后单卡展示）
     const fCards = (viewed.finalCards && viewed.finalCards.length)
@@ -3844,13 +4673,36 @@ class ArkNovaApp {
       }
     }
 
-    // 编年日志
-    const logBox = document.getElementById('game-log');
-    logBox.innerHTML = state.logs.slice(0, 35).map(item => `
-      <div class="log-entry ${item.category || ''}">
-        <small style="color:var(--brass-gold)">[R${item.round}]</small> ${formatGameText(item.text, 'dark', 11)}
-      </div>
-    `).join('');
+    // 园长筛选胶囊（仅在多人局显示）
+    const pFilterHost = document.getElementById('log-player-filters');
+    if (pFilterHost) {
+      if (state.players.length > 1) {
+        pFilterHost.innerHTML = state.players.map(p => {
+          const isAct = this.logPlayerFilter === p.id;
+          return `
+            <button type="button" class="log-player-chip ${isAct ? 'active' : ''}" data-pid="${p.id}" title="仅看 ${p.name} 相关日志">
+              <span class="log-player-av" style="border-color:${p.color}"><img src="${resolveArtUrl(p.avatar)}" alt="${p.name}" /></span>
+              <span>${this._shortPlayerName(p.name)}</span>
+            </button>
+          `;
+        }).join('');
+        pFilterHost.querySelectorAll('.log-player-chip').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const pid = btn.dataset.pid;
+            this.logPlayerFilter = (this.logPlayerFilter === pid) ? null : pid;
+            pFilterHost.querySelectorAll('.log-player-chip').forEach(el => {
+              el.classList.toggle('active', el.dataset.pid === this.logPlayerFilter);
+            });
+            this._renderChronicleLogs(this.engine.state);
+          });
+        });
+      } else {
+        pFilterHost.innerHTML = '';
+      }
+    }
+
+    // 编年日志（支持类别/园长双维度筛选）
+    this._renderChronicleLogs(state);
   }
 
   // ==========================================================================
@@ -4008,18 +4860,29 @@ class ArkNovaApp {
       if (tok.constriction) tipParts.push(`【缠绕】有效强度 -2（当前 ${effStr}）`);
       if (tok.venom) tipParts.push('【毒液】本回合若未使用带毒液的行动卡将在回合末损失 2 金币；休息时清空');
 
+      const artPath = upg ? def.lvl2Art : def.lvl1Art;
+      const artUrl = artPath ? resolveArtUrl(artPath) : '';
+
       return `
         <div class="action-slot">
           <div class="${tileClasses}" data-act="${actId}" data-action-id="${actId}" data-slot="${slot}" title="${tipParts.join(' · ')}">
-            <div class="act-head">
-              <span class="slot-corner-badge ${cornerCls}">${cornerText}</span>
-              <span class="act-lvl">${upg ? 'II' : 'I'}</span>
+            <div class="act-art-hero">
+              ${artUrl
+                ? `<img class="act-art-img" src="${artUrl}" alt="${def.name}" loading="eager" draggable="false" />`
+                : `<span class="act-icon">${svgIcon(actId, '', 30)}</span>`}
+              <div class="act-art-scrim" aria-hidden="true"></div>
+              <div class="act-head">
+                <span class="slot-corner-badge ${cornerCls}">${cornerText}</span>
+                <span class="act-lvl">${upg ? 'II' : 'I'}</span>
+              </div>
+              ${tokenBadges.length ? `<div class="act-token-bar">${tokenBadges.join('')}</div>` : ''}
+              <span class="act-art-emblem" aria-hidden="true">${svgIcon(actId, '', 11)}</span>
             </div>
-            ${tokenBadges.length ? `<div class="act-token-bar">${tokenBadges.join('')}</div>` : ''}
-            <span class="act-icon">${svgIcon(actId, '', 31)}</span>
-            <div class="act-name">${def.name}</div>
-            <div class="act-summary">${shortHint}</div>
-            <div class="slot-power-pips" aria-label="强度 ${effStr}/5">${pipsHTML}</div>
+            <div class="act-plate">
+              <div class="act-name">${def.name}</div>
+              <div class="act-summary">${shortHint}</div>
+              <div class="slot-power-pips" aria-label="强度 ${effStr}/5">${pipsHTML}</div>
+            </div>
           </div>
         </div>
       `;
@@ -4124,6 +4987,13 @@ class ArkNovaApp {
   handleHexClick(cell) {
     const state = this.engine.state;
     if (!state || state.gameOver) return;
+    if (this.pendingFreeBuild) {
+      const fbPlayer = this.engine.getPlayer(this.pendingFreeBuild.playerId);
+      if (fbPlayer && !fbPlayer.isAI && this.stageMode === 'zoo' && this.viewingPlayerId === fbPlayer.id) {
+        this.handleBuildStageChange(cell.key);
+      }
+      return;
+    }
     const player = this.engine.getActivePlayer();
     if (player.isAI) return;
 
@@ -4232,6 +5102,7 @@ class ArkNovaApp {
   }
 
   handleBuildingInspect(bld, clickedAnimal = null, candidateAnimals = null) {
+    if (this.pendingFreeBuild && this.stageMode === 'zoo' && this.viewingPlayerId === this.pendingFreeBuild.playerId) return;
     if (this.activeAction && (this.activeAction.id === 'build' || this.activeAction.id === 'animals')) return;
     const rawList = Array.isArray(candidateAnimals) && candidateAnimals.length > 0
       ? candidateAnimals
@@ -4765,7 +5636,7 @@ class ArkNovaApp {
   // ==========================================================================
   // 人类玩家待决交互弹窗 (起手6选4 / 升级行动卡 / 里程碑 / 抽牌留牌 / 机敏)
   // ==========================================================================
-  _renderDecisionModal(state) {
+  _renderDecisionModal(state, batchInfo = null) {
     const modal = document.getElementById('decision-modal');
     if (!state.pendingQueue || state.pendingQueue.length === 0) {
       modal.classList.add('hidden');
@@ -4774,8 +5645,15 @@ class ArkNovaApp {
     }
 
     const item = state.pendingQueue[0];
+    // 原生 2.5D 沙盘免费建造绝不弹出 #decision-modal，交由 #free-build-banner + 沙盘蓝图原位处理
+    if (!item || item.type === 'free_map_build') {
+      modal.classList.add('hidden');
+      this.activeDecisionId = null;
+      return;
+    }
+
     const player = this.engine.getPlayer(item.playerId);
-    if (!item || !player) {
+    if (!player) {
       modal.classList.add('hidden');
       this.activeDecisionId = null;
       return;
@@ -4789,6 +5667,42 @@ class ArkNovaApp {
     if (!isSameDecision) {
       this.activeDecisionId = item.id;
       this.decisionSelection = new Set();
+    }
+
+    // 连续待决队列元信息条 (#decision-meta-bar) + 一句话白话来源说明 (#decision-context-note)
+    const batch = batchInfo || this._syncDecisionBatch(state);
+    const srcMeta = this._getDecisionSourceMeta(item, state.pendingQueue);
+    const metaBar = document.getElementById('decision-meta-bar');
+    const contextNoteEl = document.getElementById('decision-context-note');
+    if (metaBar) {
+      const showQueueStep = batch.total > 1 || state.pendingQueue.length > 1;
+      const showBar = srcMeta.alwaysShowBadge || showQueueStep;
+      if (showBar) {
+        const nextItem = state.pendingQueue.length > 1 ? state.pendingQueue[1] : null;
+        const nextShort = nextItem ? this._getDecisionSourceMeta(nextItem, state.pendingQueue).shortLabel : '';
+        metaBar.innerHTML = `
+          <span class="decision-source-pill is-${srcMeta.tone}">${svgIcon(srcMeta.icon, '', 11)} ${srcMeta.badge}</span>
+          ${showQueueStep ? `
+            <span class="decision-step-pill">
+              <span>连续结算 · 第 <strong>${batch.step} / ${batch.total}</strong> 步</span>
+              ${nextShort ? `<span class="decision-next-hint">下一步：${nextShort}</span>` : ''}
+            </span>
+          ` : ''}
+        `;
+        metaBar.classList.remove('hidden');
+      } else {
+        metaBar.classList.add('hidden');
+        metaBar.innerHTML = '';
+      }
+    }
+    if (contextNoteEl) {
+      if (srcMeta.contextNote) {
+        contextNoteEl.innerHTML = formatGameText(srcMeta.contextNote, 'dark', 11);
+        contextNoteEl.classList.remove('hidden');
+      } else {
+        contextNoteEl.classList.add('hidden');
+        contextNoteEl.innerHTML = '';
+      }
     }
 
     document.getElementById('decision-title').innerHTML = formatGameText(item.title || '请选择', 'dark', 16);
@@ -5012,7 +5926,7 @@ class ArkNovaApp {
         body.innerHTML = `
           <div class="upg-status-bar">
             <div class="upg-status-left">
-              <span class="upg-quota-pill">第 ${player.upgradeCount + 1} / ${maxUpg} 张升级 · ${state.relaxedMode ? '爽玩 5选5' : '标准 5选4'}</span>
+              <span class="upg-quota-pill">第 ${player.upgradeCount + 1} / ${maxUpg} 张升级 · 原版 5 选 4</span>
               <span class="upg-done-group"><span class="upg-done-label">已升 II 级：</span>${upgradedChipsHTML}</span>
             </div>
             <span class="upg-hint-txt">点击行选中对比 · 在该行右侧直接确认</span>
@@ -5065,39 +5979,147 @@ class ArkNovaApp {
       }
     }
 
-    // 类型C：保护轨里程碑三选一 (原版标准 2/5/8 选项 + 满级/满员自动标注 +4 金币补偿)
+    // 类型C：保护轨里程碑选择（2 点二选一 / 5 & 8 点公共抢占限量板块 + 保底 +5 金币）
     else if (item.type === 'milestone_choice') {
       const canUpg = this.engine.canUpgradeMore(player);
       const maxUpg = this.engine.getMaxUpgrades();
       const workersFull = player.totalWorkers >= 4;
-      const labels = {
-        upgrade: !canUpg
-          ? { icon: 'coin', tone: 'ico-gold', title: `升级已达上限 (${player.upgradeCount}/${maxUpg})：改为 +4 金币`, sub: `当前规则最多升级 ${maxUpg} 张行动卡，点击立即领取 +4 金币补偿` }
-          : { icon: 'upgrade', tone: 'ico-gold', title: '升级 1 张行动卡 (I → II)', sub: `翻转任意 1 张行动卡解锁强力 II 级能力（当前 ${player.upgradeCount}/${maxUpg}）` },
-        worker: workersFull
-          ? { icon: 'coin', tone: 'ico-gold', title: '员工已满 4 名：改为领取 +4 金币', sub: '协会员工已达上限 4 名，点击立即领取 +4 金币补偿' }
-          : { icon: 'worker', tone: 'ico-gold', title: '招募 1 名新协会员工', sub: '永久增加 1 名立即可用的协会员工' },
-        coins5:         { icon: 'coin',       tone: 'ico-gold',   title: '领取 +5 金币赞助',          sub: '立即补充 5 枚金币' },
-        coins5_x:       { icon: 'xtoken',     tone: 'ico-violet', title: '领取 +5 金币与 +1 X 标记',  sub: '立即获得 5 金币与 1 枚 X 增强标记' },
-        rep2_draw1:     { icon: 'reputation', tone: 'ico-sky',    title: '获得 +2 声望并抽 1 张牌',   sub: '立即提升 2 级国际声望并从牌库抽 1 张牌' },
-        appeal3_coins3: { icon: 'appeal',     tone: 'ico-gold',   title: '获得 +3 魅力与 +3 金币',    sub: '立即提升 3 点魅力值并补充 3 枚金币' }
-      };
-      const opts = (item.options || []).filter(opt => labels[opt]);
-      body.innerHTML = `
-        <div class="decision-choice-list">
-          ${opts.map(opt => {
-            const info = labels[opt];
+      const msMatch = String(item.title || '').match(/(2|5|8)\s*点/);
+      const msKey = item.milestoneKey || (msMatch ? `c${msMatch[1]}` : null);
+      const msThreshold = item.milestone || (msKey === 'c8' ? 8 : msKey === 'c5' ? 5 : msKey === 'c2' ? 2 : (msMatch ? Number(msMatch[1]) : (player.conservation >= 8 ? 8 : player.conservation >= 5 ? 5 : 2)));
+      const publicTiles = (msKey === 'c5' || msKey === 'c8')
+        ? (Array.isArray(item.tiles) ? item.tiles : (state.conservationBonusTiles && state.conservationBonusTiles[msKey]) || null)
+        : null;
+
+      if (publicTiles && publicTiles.length > 0) {
+        const tilesHTML = publicTiles.map(tile => {
+          const isClaimed = Boolean(tile.claimedBy);
+          const owner = isClaimed ? this.engine.getPlayer(tile.claimedBy) : null;
+          const ownerShort = owner ? this._shortPlayerName(owner.name) : '对手';
+          const titleTxt = tile.name || tile.title || tile.id;
+          const descTxt = formatGameText(tile.desc || '', 'dark', 11);
+          const icoKey = this._getBonusTileIconKey(tile);
+          if (isClaimed) {
             return `
-              <button class="assoc-token-btn btn-ms-pick" data-opt="${opt}" style="flex:1;min-width:200px;">
-                <div class="title-with-ico" style="font-size:14px;color:var(--brass-bright);margin-bottom:3px;">
-                  ${svgIcon(info.icon, info.tone, 15)} ${info.title}
+              <button type="button" class="assoc-token-btn milestone-opt-card is-claimed-tile" disabled>
+                <div class="ms-card-top">
+                  <span class="ms-cat-pill is-claimed">已被抢走</span>
+                  <span class="ms-quota-tag ms-claimed-owner">
+                    ${owner ? `<span class="bt-owner-dot" style="background:${owner.color}"></span>` : ''}
+                    <span>已被 ${ownerShort} 抢走</span>
+                  </span>
                 </div>
-                <small style="color:var(--text-muted)">${info.sub}</small>
+                <div class="ms-card-hero">
+                  <span class="ms-ico-medallion is-claimed">${svgIcon(icoKey, '', 18)}</span>
+                  <strong class="ms-card-title is-struck">${titleTxt}</strong>
+                </div>
+                <p class="ms-card-desc">${descTxt}</p>
+                <div class="ms-card-cta is-disabled">
+                  <span>${svgIcon('lock', '', 10)} 已被对手领走</span>
+                </div>
               </button>
             `;
-          }).join('')}
-        </div>
-      `;
+          }
+          return `
+            <button type="button" class="assoc-token-btn milestone-opt-card is-perm btn-ms-pick" data-opt="${tile.id}">
+              <div class="ms-card-top">
+                <span class="ms-cat-pill is-perm">抢占 · 拿走即移除</span>
+                <span class="ms-quota-tag">限量 1 枚</span>
+              </div>
+              <div class="ms-card-hero">
+                <span class="ms-ico-medallion is-perm">${svgIcon(icoKey, 'ico-gold', 18)}</span>
+                <strong class="ms-card-title">${titleTxt}</strong>
+              </div>
+              <p class="ms-card-desc">${descTxt}</p>
+              <div class="ms-card-cta">
+                <span>点击立即抢占</span>
+                ${svgIcon('arrow_right', 'ico-gold', 10)}
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        const coinsFallbackHTML = `
+          <button type="button" class="assoc-token-btn milestone-opt-card is-instant btn-ms-pick" data-opt="coins5">
+            <div class="ms-card-top">
+              <span class="ms-cat-pill is-instant">保底 · 不限量</span>
+              <span class="ms-quota-tag">始终可用</span>
+            </div>
+            <div class="ms-card-hero">
+              <span class="ms-ico-medallion is-instant">${svgIcon('coin', 'ico-gold', 18)}</span>
+              <strong class="ms-card-title">领取 +5 金币赞助</strong>
+            </div>
+            <p class="ms-card-desc">不抢占公共板块，直接领取 +5 枚金币保底奖励（任何时候均可选）</p>
+            <div class="ms-card-cta">
+              <span>点击立即领取</span>
+              ${svgIcon('arrow_right', 'ico-gold', 10)}
+            </div>
+          </button>
+        `;
+
+        body.innerHTML = `
+          <div class="unlock-progress-bar milestone-progress-bar">
+            <span class="title-with-ico">
+              ${svgIcon('conservation', 'ico-emerald', 13)}
+              <span>当前保护点数 <strong>${player.conservation}</strong></span>
+              <span class="ms-threshold-pill">${msThreshold} 点里程碑</span>
+            </span>
+            <span class="unlock-progress-hint">公共板块先到先得（拿走即全员移除），亦可改领 +5 金币</span>
+          </div>
+          <div class="milestone-choice-grid">
+            ${tilesHTML}
+            ${coinsFallbackHTML}
+          </div>
+        `;
+      } else {
+        const labels = {
+          upgrade: !canUpg
+            ? { icon: 'coin', tone: 'ico-gold', cat: '即时收益', catTone: 'is-instant', quota: `已满 ${player.upgradeCount}/${maxUpg}`, title: `升级已达上限：改领 +4 金币`, sub: `原版全局最多升级 ${maxUpg} 张行动卡，点击立即领取 +4 金币补偿` }
+            : { icon: 'upgrade', tone: 'ico-gold', cat: '永久强化', catTone: 'is-perm', quota: `配额 ${player.upgradeCount}/${maxUpg}`, title: '升级 1 张行动卡 (I → II)', sub: `翻转任意 1 张行动卡解锁强力 II 级能力，永久提升后续行动效率` },
+          worker: workersFull
+            ? { icon: 'coin', tone: 'ico-gold', cat: '即时收益', catTone: 'is-instant', quota: '已满 4/4', title: '员工已满 4 名：改领 +4 金币', sub: '协会员工已达上限 4 名，点击立即领取 +4 金币补偿' }
+            : { icon: 'worker', tone: 'ico-emerald', cat: '永久人力', catTone: 'is-worker', quota: `当前 ${player.totalWorkers}/4`, title: '招募 1 名新协会员工', sub: '永久增加 1 名立即可用的协会员工，拓展单轮协会执行次数' },
+          coins5:         { icon: 'coin',       tone: 'ico-gold',   cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '领取 +5 金币赞助',          sub: '立即补充 5 枚金币，缓解建造与引进动物资金压力' },
+          coins5_x:       { icon: 'xtoken',     tone: 'ico-violet', cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '领取 +5 金币与 +1 X 标记',  sub: '立即获得 5 金币与 1 枚 X 增强标记，灵活拉升关键行动强度' },
+          rep2_draw1:     { icon: 'reputation', tone: 'ico-sky',    cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '获得 +2 声望并抽 1 张牌',   sub: '立即提升 2 级国际声望并从牌库抽 1 张牌，扩大收藏夹触及范围' },
+          appeal3_coins3: { icon: 'appeal',     tone: 'ico-gold',   cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '获得 +3 魅力与 +3 金币',    sub: '立即提升 3 点魅力值并补充 3 枚金币，提高咖啡休息门票收入' }
+        };
+        const opts = (item.options || []).filter(opt => labels[opt]);
+        const isTwoCol = msKey === 'c2' || opts.length === 2;
+        body.innerHTML = `
+          <div class="unlock-progress-bar milestone-progress-bar">
+            <span class="title-with-ico">
+              ${svgIcon('conservation', 'ico-emerald', 13)}
+              <span>当前保护点数 <strong>${player.conservation}</strong></span>
+              <span class="ms-threshold-pill">${msThreshold} 点里程碑</span>
+            </span>
+            <span class="unlock-progress-hint">点击任意 1 项立即领取（${isTwoCol ? '二选一' : '三选一'}）</span>
+          </div>
+          <div class="milestone-choice-grid ${isTwoCol ? 'is-two-col' : ''}">
+            ${opts.map(opt => {
+              const info = labels[opt];
+              return `
+                <button type="button" class="assoc-token-btn milestone-opt-card ${info.catTone} btn-ms-pick" data-opt="${opt}">
+                  <div class="ms-card-top">
+                    <span class="ms-cat-pill ${info.catTone}">${info.cat}</span>
+                    <span class="ms-quota-tag">${info.quota}</span>
+                  </div>
+                  <div class="ms-card-hero">
+                    <span class="ms-ico-medallion ${info.catTone}">${svgIcon(info.icon, info.tone, 18)}</span>
+                    <strong class="ms-card-title">${info.title}</strong>
+                  </div>
+                  <p class="ms-card-desc">${info.sub}</p>
+                  <div class="ms-card-cta">
+                    <span>点击立即领取</span>
+                    ${svgIcon('arrow_right', 'ico-gold', 10)}
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
       body.querySelectorAll('.btn-ms-pick').forEach(btn => {
         btn.addEventListener('click', () => {
           this.engine.resolvePendingDecision(item.id, { choice: btn.dataset.opt });
@@ -5105,23 +6127,48 @@ class ArkNovaApp {
       });
     }
 
-    // 类型D：支持保护项目解锁奖励
+    // 类型D：支持保护项目解锁版图左侧 7 槽位奖励（紫色每轮休息持续奖励 4 格 + 黄色一次性即时奖励 3 格）
     else if (item.type === 'conservation_unlock') {
       const availOpts = (item.options || []).filter(b => !player.unlockedBonuses.includes(b.id));
       if (availOpts.length === 0) {
         body.innerHTML = `<p style="font-size:12.5px;color:var(--text-cream);">版图保护奖励已全部解锁，点击下方按钮领取 +4 金币补偿并继续。</p>`;
       } else {
+        const recurringOpts = availOpts.filter(b => b.timing === 'recurring');
+        const instantOpts = availOpts.filter(b => b.timing !== 'recurring');
+        const renderBonusCard = b => {
+          const isRec = b.timing === 'recurring';
+          return `
+            <button type="button" class="assoc-token-btn unlock-slot-card ${isRec ? 'is-recurring' : 'is-instant'} btn-unl-pick" data-bid="${b.id}">
+              <div class="unlock-slot-head">
+                <span class="unlock-timing-pill ${isRec ? 'is-recurring' : 'is-instant'}">
+                  ${svgIcon(isRec ? 'coffee' : 'bolt', '', 10)}
+                  <span>${isRec ? '每轮休息' : '即时一次'}</span>
+                </span>
+              </div>
+              <div class="title-with-ico unlock-slot-title">
+                ${formatGameText(b.icon, 'dark', 15)} <span>${formatGameText(b.name, 'dark', 13)}</span>
+              </div>
+              <small class="unlock-slot-desc">${formatGameText(b.desc, 'dark', 11)}</small>
+            </button>
+          `;
+        };
         body.innerHTML = `
-          <div class="decision-choice-list">
-            ${availOpts.map(b => `
-              <button class="assoc-token-btn btn-unl-pick" data-bid="${b.id}" style="flex:1;min-width:200px;">
-                <div class="title-with-ico" style="font-size:14px;color:var(--emerald-bright);margin-bottom:3px;">
-                  ${formatGameText(b.icon, 'dark', 15)} ${formatGameText(b.name, 'dark', 13)}
-                </div>
-                <small style="color:var(--text-muted)">${formatGameText(b.desc, 'dark', 11)}</small>
-              </button>
-            `).join('')}
+          <div class="unlock-progress-bar">
+            <span>已解锁版图左侧槽位 <strong>${player.unlockedBonuses.length} / 7</strong></span>
+            <span class="unlock-progress-hint">紫色槽位在解锁当下与今后每次咖啡休息都会自动触发；黄色槽位仅即时生效一次</span>
           </div>
+          ${recurringOpts.length > 0 ? `
+            <div class="unlock-tier-section is-recurring">
+              <div class="unlock-tier-head">${svgIcon('coffee', '', 12)} <span>紫色收入槽 · 每轮休息持续奖励（解锁即得 + 每次休息重复）</span></div>
+              <div class="unlock-cards-grid">${recurringOpts.map(renderBonusCard).join('')}</div>
+            </div>
+          ` : ''}
+          ${instantOpts.length > 0 ? `
+            <div class="unlock-tier-section is-instant">
+              <div class="unlock-tier-head">${svgIcon('bolt', '', 12)} <span>黄色爆发槽 · 一次性即时奖励（仅本次立即生效）</span></div>
+              <div class="unlock-cards-grid">${instantOpts.map(renderBonusCard).join('')}</div>
+            </div>
+          ` : ''}
         `;
         body.querySelectorAll('.btn-unl-pick').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -5129,6 +6176,120 @@ class ArkNovaApp {
           });
         });
       }
+    }
+
+    // 类型D2：协会 II 捐款多步弹出选择（5 格单占归属 + 溢出 12 金币不解锁版图左侧奖励）
+    else if (item.type === 'assoc_donation') {
+      const dInfo = this._getDonationInfoSafe(state);
+      const isOverflow = item.isOverflow !== undefined ? Boolean(item.isOverflow) : Boolean(dInfo.isOverflow);
+      const unlocksBoardBonus = item.unlocksBoardBonus !== undefined ? Boolean(item.unlocksBoardBonus) : Boolean(dInfo.unlocksBoardBonus);
+      const dCost = item.cost || dInfo.cost;
+      const availOpts = unlocksBoardBonus
+        ? (item.options || []).filter(b => !player.unlockedBonuses.includes(b.id))
+        : [];
+      const validIds = new Set(availOpts.map(b => b.id));
+      let curSel = [...this.decisionSelection][0] || null;
+      if (curSel && !validIds.has(curSel)) {
+        this.decisionSelection.clear();
+        curSel = null;
+      }
+
+      const ladderHTML = this._renderDonationLadderHTML(dInfo);
+
+      const recurringOpts = availOpts.filter(b => b.timing === 'recurring');
+      const instantOpts = availOpts.filter(b => b.timing !== 'recurring');
+      const renderDonateBonusCard = b => {
+        const isRec = b.timing === 'recurring';
+        const isSel = curSel === b.id;
+        return `
+          <button type="button" class="assoc-token-btn unlock-slot-card ${isRec ? 'is-recurring' : 'is-instant'} ${isSel ? 'is-selected' : ''} btn-donate-bonus-pick" data-bid="${b.id}">
+            <div class="unlock-slot-head">
+              <span class="unlock-timing-pill ${isRec ? 'is-recurring' : 'is-instant'}">
+                ${svgIcon(isRec ? 'coffee' : 'bolt', '', 10)}
+                <span>${isRec ? '每轮休息' : '即时一次'}</span>
+              </span>
+              ${isSel ? `<span class="unlock-picked-badge">${svgIcon('check', '', 10)} 已选</span>` : ''}
+            </div>
+            <div class="title-with-ico unlock-slot-title">
+              ${formatGameText(b.icon, 'dark', 15)} <span>${formatGameText(b.name, 'dark', 13)}</span>
+            </div>
+            <small class="unlock-slot-desc">${formatGameText(b.desc, 'dark', 11)}</small>
+          </button>
+        `;
+      };
+
+      const bonusSectionHTML = (isOverflow || !unlocksBoardBonus)
+        ? `<div class="donate-overflow-notice">
+             ${svgIcon('warn', 'ico-gold', 16)}
+             <span>捐赠区 5 个单占方块位已全部占满：本次 <strong>${dCost} 金币</strong>溢出捐款仅获得 <strong>+1 保护点</strong>，不再解锁版图左侧奖励。</span>
+           </div>`
+        : availOpts.length > 0
+          ? `
+            <div class="unlock-progress-bar">
+              <span>已解锁版图左侧槽位 <strong>${player.unlockedBonuses.length} / 7</strong></span>
+              <span class="unlock-progress-hint">若选择捐款，请先点选下方 1 项「紫色每轮休息」或「黄色一次性即时」奖励</span>
+            </div>
+            ${recurringOpts.length > 0 ? `
+              <div class="unlock-tier-section is-recurring">
+                <div class="unlock-tier-head">${svgIcon('coffee', '', 12)} <span>紫色收入槽 · 每轮休息持续奖励（解锁即得 + 每次休息重复）</span></div>
+                <div class="unlock-cards-grid">${recurringOpts.map(renderDonateBonusCard).join('')}</div>
+              </div>
+            ` : ''}
+            ${instantOpts.length > 0 ? `
+              <div class="unlock-tier-section is-instant">
+                <div class="unlock-tier-head">${svgIcon('bolt', '', 12)} <span>黄色爆发槽 · 一次性即时奖励（仅本次立即生效）</span></div>
+                <div class="unlock-cards-grid">${instantOpts.map(renderDonateBonusCard).join('')}</div>
+              </div>
+            ` : ''}
+          `
+          : `<div class="donate-modal-note">${svgIcon('check', 'ico-emerald', 13)} 版图左侧 7 个奖励槽位已全部解锁；本次捐款仍可花费 <strong>${dCost} 金币</strong> 换取 <strong>+1 保护点</strong>。</div>`;
+
+      body.innerHTML = `
+        <div class="donate-modal-banner">
+          <div class="donate-modal-top">
+            <span class="title-with-ico donate-title">${svgIcon('conservation', 'ico-emerald', 13)} 基金会捐款阶梯</span>
+            <div class="donate-ladder">${ladderHTML}</div>
+          </div>
+          <div class="donate-modal-pills">
+            <span class="donate-meta-pill is-wallet">${svgIcon('coin', 'ico-gold', 11)} 当前持有 <strong>${player.coins}</strong></span>
+            <span class="donate-meta-pill is-cost">${svgIcon('coin', 'ico-gold', 11)} 本次捐款 <strong>-${dCost}</strong></span>
+            <span class="donate-meta-pill is-reward">${svgIcon('conservation', 'ico-emerald', 11)} 立即 <strong>+1 保护点</strong>${unlocksBoardBonus && availOpts.length > 0 ? ' · 并解锁 1 项版图奖励' : (isOverflow || !unlocksBoardBonus ? ' · 溢出不解锁版图' : '')}</span>
+          </div>
+        </div>
+        ${bonusSectionHTML}
+      `;
+
+      body.querySelectorAll('.btn-donate-bonus-pick').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const bid = btn.dataset.bid;
+          if (this.decisionSelection.has(bid)) {
+            this.decisionSelection.delete(bid);
+          } else {
+            this.decisionSelection.clear();
+            this.decisionSelection.add(bid);
+          }
+          this._renderDecisionModal(this.engine.state);
+        });
+      });
+
+      const needsPickBonus = unlocksBoardBonus && availOpts.length > 0;
+      const confirmLabel = needsPickBonus
+        ? (curSel ? `确认捐款 -${dCost}（+1 保护 + 解锁所选）` : `请先选择 1 项每轮或即时奖励`)
+        : `确认捐款 -${dCost}（+1 保护点）`;
+
+      footer.innerHTML = `
+        <button type="button" id="btn-donate-skip" class="brass-btn">暂不捐款，跳过</button>
+        <button type="button" id="btn-donate-confirm" class="brass-btn gold-cta" ${needsPickBonus && !curSel ? 'disabled' : ''}>
+          ${svgIcon('conservation', 'ico-ivory', 14)} <span>${confirmLabel}</span>
+        </button>
+      `;
+      document.getElementById('btn-donate-skip').addEventListener('click', () => {
+        this.engine.resolvePendingDecision(item.id, { donate: false });
+      });
+      document.getElementById('btn-donate-confirm').addEventListener('click', () => {
+        const picked = needsPickBonus ? ([...this.decisionSelection][0] || null) : null;
+        this.engine.resolvePendingDecision(item.id, { donate: true, bonusId: picked });
+      });
     }
 
     // 类型E：机敏滑移任意行动卡到 1 号槽位
@@ -5140,10 +6301,15 @@ class ArkNovaApp {
         <div class="decision-choice-list">
           ${player.actionOrder.map((actId, idx) => {
             const d = this.engine.getPack().actionDefs[actId] || { name: actId };
+            const isUpg = this.engine.isActionUpgraded(player, actId);
+            const artUrl = (isUpg ? d.lvl2Art : d.lvl1Art) ? resolveArtUrl(isUpg ? d.lvl2Art : d.lvl1Art) : '';
             return `
-              <button class="assoc-token-btn btn-clv-pick" data-act="${actId}" ${idx === 0 ? 'disabled' : ''}>
-                <div class="title-with-ico">槽位 ${idx + 1}：${svgIcon(actId, 'ico-gold', 14)} <strong>${d.name}</strong></div>
-                <small style="color:var(--text-muted)">${idx === 0 ? '已在 1 号位' : '点击滑移至 1 号槽位'}</small>
+              <button class="assoc-token-btn btn-clv-pick btn-act-art-choice" data-act="${actId}" ${idx === 0 ? 'disabled' : ''}>
+                ${artUrl ? `<span class="decision-act-thumb ${isUpg ? 'is-l2' : 'is-l1'}"><img src="${artUrl}" alt="${d.name}" draggable="false" /><span class="decision-act-lvl">${isUpg ? 'II' : 'I'}</span></span>` : ''}
+                <div class="decision-act-meta">
+                  <div class="title-with-ico">槽位 ${idx + 1}：${svgIcon(actId, 'ico-gold', 14)} <strong>${d.name}</strong></div>
+                  <small style="color:var(--text-muted)">${idx === 0 ? '已在 1 号位' : '点击滑移至 1 号槽位'}</small>
+                </div>
               </button>
             `;
           }).join('')}
@@ -5231,6 +6397,7 @@ class ArkNovaApp {
     else if (item.type === 'place_multiplier_token') {
       const opts = Array.isArray(item.options) ? item.options : [];
       const curSel = [...this.decisionSelection][0] || null;
+      const pack = this.engine.getPack();
       body.innerHTML = `
         <p style="font-size:12.5px;color:var(--text-cream);margin-bottom:8px;">
           选择 1 张无标记的行动卡放置 <strong>${svgIcon('multiplier', 'inline-ico ico-gold', 12)} 双重 (×2)</strong> 标记：下次执行该行动时将以相同强度连续发动 2 次！
@@ -5238,12 +6405,18 @@ class ArkNovaApp {
         <div class="decision-choice-list">
           ${opts.map(opt => {
             const isSel = curSel === opt.id;
+            const d = pack.actionDefs[opt.id] || { name: opt.name };
+            const isUpg = this.engine.isActionUpgraded(player, opt.id);
+            const artUrl = (isUpg ? d.lvl2Art : d.lvl1Art) ? resolveArtUrl(isUpg ? d.lvl2Art : d.lvl1Art) : '';
             return `
-              <button type="button" class="assoc-token-btn btn-mult-pick ${isSel ? 'is-selected' : ''}" data-opt-id="${opt.id}" style="flex:1;min-width:155px;">
-                <div class="title-with-ico" style="font-size:13.5px;color:var(--brass-bright);margin-bottom:3px;">
-                  ${svgIcon(opt.id, 'ico-gold', 15)} <strong>${opt.name}</strong>
+              <button type="button" class="assoc-token-btn btn-mult-pick btn-act-art-choice ${isSel ? 'is-selected' : ''}" data-opt-id="${opt.id}" style="flex:1;min-width:155px;">
+                ${artUrl ? `<span class="decision-act-thumb ${isUpg ? 'is-l2' : 'is-l1'}"><img src="${artUrl}" alt="${d.name}" draggable="false" /><span class="decision-act-lvl">${isUpg ? 'II' : 'I'}</span></span>` : ''}
+                <div class="decision-act-meta">
+                  <div class="title-with-ico" style="font-size:13.5px;color:var(--brass-bright);margin-bottom:1px;">
+                    ${svgIcon(opt.id, 'ico-gold', 15)} <strong>${opt.name}</strong>
+                  </div>
+                  <small style="color:var(--text-muted)">${opt.desc || '放置 ×2 双重标记'}</small>
                 </div>
-                <small style="color:var(--text-muted)">${opt.desc || '放置 ×2 双重标记'}</small>
               </button>
             `;
           }).join('')}
