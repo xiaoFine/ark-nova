@@ -1589,11 +1589,62 @@ export const FINAL_SCORING_CARDS = [
   }
 ];
 
-// 支持保护项目时可解锁的版图左侧永久/即时奖励池（原版标准 5 选 4 规则）
+// 支持保护项目时可解锁的玩家版图左侧 7 槽位奖励（原版区分：紫色每轮休息持续奖励 4 格 + 黄色一次性即时奖励 3 格）
 export const CONSERVATION_UNLOCK_BONUSES = [
-  { id: 'gain_worker',  name: '招募 1 名新协会员工',       icon: '👷', desc: '立即获得 1 名立即可用的协会员工（上限4名）！' },
-  { id: 'coins_5',      name: '获得 +5 金币赞助',         icon: '💰', desc: '立即获得 +5 💰 金币与 +1 ✖️ 标记。' },
-  { id: 'snap_card',    name: '免费拿取 1 张展示区牌',     icon: '🃏', desc: '无视声望范围限制，立即从收藏夹任意 1~6 号槽位免费自选拿取 1 张牌，并获得 +1 📖 声望！' },
-  { id: 'free_enc2',    name: '获赠 +3 魅力与 +3 金币',    icon: '🎟️', desc: '立即获得 +3 🎟️ 魅力值与 +3 💰 金币。' },
-  { id: 'x2_coins3',    name: '强化物资补给 (+2 ✖️ 与 +3 💰)', icon: '✖️', desc: '立即获得 +2 ✖️ 增强标记与 +3 💰 金币！' }
+  {
+    id: 'rec_coins_5',
+    timing: 'recurring',
+    shortLabel: '休息 +5¤',
+    name: '每轮 +5 金币',
+    icon: '💰',
+    desc: '解锁当下立即 +5 💰，且此后每次咖啡休息自动再获 +5 💰！'
+  },
+  {
+    id: 'rec_snap',
+    timing: 'recurring',
+    shortLabel: '休息截胡',
+    name: '每轮免费截胡 1 牌',
+    icon: '🃏',
+    desc: '解锁当下无视声望从收藏夹免费自选 1 张牌，且此后每次咖啡休息再触发 1 次！'
+  },
+  {
+    id: 'rec_enc_2',
+    timing: 'recurring',
+    shortLabel: '休息2格围栏',
+    name: '每轮免费 2 格围栏',
+    icon: '🏗️',
+    desc: '解锁当下免费建造 1 座 2 格标准围栏（无空地改领 +4 💰），且此后每次咖啡休息再触发 1 次！'
+  },
+  {
+    id: 'rec_pouch_appeal',
+    timing: 'recurring',
+    shortLabel: '休息育儿袋',
+    name: '每轮育儿袋 +2 魅力',
+    icon: '🎟️',
+    desc: '解锁当下可选 1 张手牌塞入育儿袋换 +2 🎟️ 魅力（放弃或无牌改领 +2 💰），此后每次休息再触发 1 次！'
+  },
+  {
+    id: 'gain_worker',
+    timing: 'instant',
+    shortLabel: '+1 员工',
+    name: '招募 1 名协会员工',
+    icon: '👷',
+    desc: '立即永久获得 1 名立即可用的协会员工（上限 4 名；满员改领 +4 💰）。'
+  },
+  {
+    id: 'coins_12',
+    timing: 'instant',
+    shortLabel: '+12¤',
+    name: '一次性 +12 金币',
+    icon: '💰',
+    desc: '立即获得 +12 💰 高额现金爆发（仅生效本次，休息阶段不重复）。'
+  },
+  {
+    id: 'x_tokens_3',
+    timing: 'instant',
+    shortLabel: '+3 X',
+    name: '一次性 +3 枚 X 标记',
+    icon: '✖️',
+    desc: '立即获得 +3 ✖️ 增强标记大幅提升后续回合爆发（仅生效本次，休息不重复）。'
+  }
 ];

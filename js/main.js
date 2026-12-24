@@ -5,19 +5,20 @@
 import {
   CARDS_TABLE_L1,
   CARDS_TABLE_L2,
+  CONSERVATION_UNLOCK_BONUSES,
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.7';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7';
-import { ArkNovaEngine } from './engine.js?v=3.4.7';
-import { ArkNovaAI } from './ai.js?v=3.4.7';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.7';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7';
+} from './data.js?v=3.4.7-2';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-2';
+import { ArkNovaEngine } from './engine.js?v=3.4.7-2';
+import { ArkNovaAI } from './ai.js?v=3.4.7-2';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.7-2';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-2';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7';
-import { AssetCacheManager } from './assetCache.js?v=3.4.7';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-2';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-2';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7-2';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -1570,11 +1571,17 @@ class ArkNovaApp {
     `).join('');
 
     const breakIncomesHTML = isBreak && Array.isArray(sum.playerIncomes)
-      ? `<div class="toast-deltas-row">${sum.playerIncomes.map(inc => `
+      ? `<div class="toast-deltas-row">${sum.playerIncomes.map(inc => {
+          const recBadge = Array.isArray(inc.recurringTags) && inc.recurringTags.length > 0
+            ? `<span class="toast-rec-mini" title="已触发紫色版图每轮休息奖励">${inc.recurringTags.join(' / ')}</span>`
+            : '';
+          return `
           <span class="toast-delta tone-gold">
             <span class="toast-mini-dot" style="background:${inc.color}"></span>
             <span>${this._shortPlayerName(inc.name)} +${inc.coins}${svgIcon('ark_currency', 'inline-ico', 10)}</span>
-          </span>`).join('')}</div>`
+            ${recBadge}
+          </span>`;
+        }).join('')}</div>`
       : '';
 
     const actorPrefix = sum.actor
@@ -3758,9 +3765,34 @@ class ArkNovaApp {
         chips.push(`<span class="eco-tag-chip" style="background:${info.color}">${tagIcon(k, '', 11)} ${info.name.slice(0, 2)} ×${counts[k]}</span>`);
       }
     });
-    document.getElementById('tag-counters').innerHTML = chips.length
+    const tagCountersEl = document.getElementById('tag-counters');
+    tagCountersEl.innerHTML = chips.length
       ? chips.join('')
       : `<span style="font-size:11px;color:var(--text-muted)">暂无物种与科研标识，建造围栏或签约合作园来积累生态标识。</span>`;
+
+    // 已解锁版图左侧「紫色每轮休息持续奖励」常驻状态条
+    const recUnlocked = (viewed.unlockedBonuses || [])
+      .map(id => CONSERVATION_UNLOCK_BONUSES.find(b => b.id === id && b.timing === 'recurring'))
+      .filter(Boolean);
+    let recStripEl = document.getElementById('board-recurring-strip');
+    if (recUnlocked.length > 0) {
+      if (!recStripEl && tagCountersEl && tagCountersEl.parentNode) {
+        recStripEl = document.createElement('div');
+        recStripEl.id = 'board-recurring-strip';
+        recStripEl.className = 'board-recurring-strip';
+        tagCountersEl.parentNode.insertBefore(recStripEl, tagCountersEl.nextSibling);
+      }
+      if (recStripEl) {
+        recStripEl.classList.remove('hidden');
+        recStripEl.innerHTML = `
+          <span class="rec-strip-label">${svgIcon('coffee', '', 10)} 每轮紫槽:</span>
+          ${recUnlocked.map(b => `<span class="board-rec-pill" title="${stripEmojisPlain(b.desc)}">${b.shortLabel || b.name}</span>`).join('')}
+        `;
+      }
+    } else if (recStripEl) {
+      recStripEl.classList.add('hidden');
+      recStripEl.innerHTML = '';
+    }
 
     // 终局计分卡实时预测（支持开局 2 张待舍弃双卡预览与锁定后单卡展示）
     const fCards = (viewed.finalCards && viewed.finalCards.length)
@@ -5077,23 +5109,48 @@ class ArkNovaApp {
       });
     }
 
-    // 类型D：支持保护项目解锁奖励
+    // 类型D：支持保护项目解锁版图左侧 7 槽位奖励（紫色每轮休息持续奖励 4 格 + 黄色一次性即时奖励 3 格）
     else if (item.type === 'conservation_unlock') {
       const availOpts = (item.options || []).filter(b => !player.unlockedBonuses.includes(b.id));
       if (availOpts.length === 0) {
         body.innerHTML = `<p style="font-size:12.5px;color:var(--text-cream);">版图保护奖励已全部解锁，点击下方按钮领取 +4 金币补偿并继续。</p>`;
       } else {
+        const recurringOpts = availOpts.filter(b => b.timing === 'recurring');
+        const instantOpts = availOpts.filter(b => b.timing !== 'recurring');
+        const renderBonusCard = b => {
+          const isRec = b.timing === 'recurring';
+          return `
+            <button type="button" class="assoc-token-btn unlock-slot-card ${isRec ? 'is-recurring' : 'is-instant'} btn-unl-pick" data-bid="${b.id}">
+              <div class="unlock-slot-head">
+                <span class="unlock-timing-pill ${isRec ? 'is-recurring' : 'is-instant'}">
+                  ${svgIcon(isRec ? 'coffee' : 'bolt', '', 10)}
+                  <span>${isRec ? '每轮休息' : '即时一次'}</span>
+                </span>
+              </div>
+              <div class="title-with-ico unlock-slot-title">
+                ${formatGameText(b.icon, 'dark', 15)} <span>${formatGameText(b.name, 'dark', 13)}</span>
+              </div>
+              <small class="unlock-slot-desc">${formatGameText(b.desc, 'dark', 11)}</small>
+            </button>
+          `;
+        };
         body.innerHTML = `
-          <div class="decision-choice-list">
-            ${availOpts.map(b => `
-              <button class="assoc-token-btn btn-unl-pick" data-bid="${b.id}" style="flex:1;min-width:200px;">
-                <div class="title-with-ico" style="font-size:14px;color:var(--emerald-bright);margin-bottom:3px;">
-                  ${formatGameText(b.icon, 'dark', 15)} ${formatGameText(b.name, 'dark', 13)}
-                </div>
-                <small style="color:var(--text-muted)">${formatGameText(b.desc, 'dark', 11)}</small>
-              </button>
-            `).join('')}
+          <div class="unlock-progress-bar">
+            <span>已解锁版图左侧槽位 <strong>${player.unlockedBonuses.length} / 7</strong></span>
+            <span class="unlock-progress-hint">紫色槽位在解锁当下与今后每次咖啡休息都会自动触发；黄色槽位仅即时生效一次</span>
           </div>
+          ${recurringOpts.length > 0 ? `
+            <div class="unlock-tier-section is-recurring">
+              <div class="unlock-tier-head">${svgIcon('coffee', '', 12)} <span>紫色收入槽 · 每轮休息持续奖励（解锁即得 + 每次休息重复）</span></div>
+              <div class="unlock-cards-grid">${recurringOpts.map(renderBonusCard).join('')}</div>
+            </div>
+          ` : ''}
+          ${instantOpts.length > 0 ? `
+            <div class="unlock-tier-section is-instant">
+              <div class="unlock-tier-head">${svgIcon('bolt', '', 12)} <span>黄色爆发槽 · 一次性即时奖励（仅本次立即生效）</span></div>
+              <div class="unlock-cards-grid">${instantOpts.map(renderBonusCard).join('')}</div>
+            </div>
+          ` : ''}
         `;
         body.querySelectorAll('.btn-unl-pick').forEach(btn => {
           btn.addEventListener('click', () => {

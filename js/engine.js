@@ -11,11 +11,19 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-2';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
 export const AUTOSAVE_KEY = 'ark_nova_autosave_v1';
+
+// 历史旧存档保护奖励 ID 平滑迁移映射
+const LEGACY_UNLOCK_BONUS_ALIASES = {
+  coins_5: 'rec_coins_5',
+  snap_card: 'rec_snap',
+  free_enc2: 'rec_enc_2',
+  x2_coins3: 'x_tokens_3'
+};
 
 const DEFAULT_AVATARS = [
   './assets/avatars/darwin.jpg',
@@ -849,6 +857,11 @@ export class ArkNovaEngine {
         zooAnimals: hydrateList(p.zooAnimals) || [],
         sponsors: hydrateList(p.sponsors) || [],
         rescuedCards: hydrateList(p.rescuedCards) || [],
+        unlockedBonuses: [...new Set(
+          (Array.isArray(p.unlockedBonuses) ? p.unlockedBonuses : [])
+            .map(id => LEGACY_UNLOCK_BONUS_ALIASES[id] || id)
+            .filter(Boolean)
+        )],
         buildings,
         finalCards: boundFinals,
         finalCard: boundFinals[0] || null,
@@ -1081,10 +1094,23 @@ export class ArkNovaEngine {
         }
       } else if (item.type === 'pouch_cards' || item.type === 'sunbathing_cards') {
         if (player.hand.length === 0) {
+          if (item.type === 'pouch_cards' && item.fallbackCoinsOnSkip > 0) {
+            player.coins += item.fallbackCoinsOnSkip;
+            this.log(`💰 ${player.name} 无手牌可塞入育儿袋，改为领取 +${item.fallbackCoinsOnSkip} 💰！`);
+          }
           this.state.pendingQueue.shift();
           continue;
         }
         item.maxCount = Math.min(item.rawMaxCount || item.maxCount || 1, player.hand.length);
+      } else if (item.type === 'generic_option_pick' && item.subKind === 'free_enc2_pick') {
+        const spots = this._getFreeSize2Placements(player);
+        if (spots.length === 0) {
+          player.coins += 4;
+          this.log(`💰 ${player.name} 园区暂无合法 2 格空地，免费 2 格围栏改为领取 +4 💰 补偿！`);
+          this.state.pendingQueue.shift();
+          continue;
+        }
+        item.options = this._buildFreeSize2Options(spots);
       } else if (item.type === 'pick_pool_cards') {
         if (item.subKind === 'snapping') {
           item.candidates = this.state.display.filter(Boolean).map(c => ({ ...c }));
@@ -1648,18 +1674,27 @@ export class ArkNovaEngine {
         }
       }
 
+      const unlocked = Array.isArray(p.unlockedBonuses) ? p.unlockedBonuses : [];
+      const recurringTags = [];
+      if (unlocked.includes('rec_coins_5')) {
+        recurringTags.push('紫槽+5¤');
+      }
+
       breakIncomes.push({
         id: p.id,
         name: p.name,
         avatar: p.avatar,
         color: p.color,
         coins: breakdown.totalCoins,
+        boardIncome: breakdown.boardIncome,
         rep: breakdown.rep,
-        draw: breakdown.draw + (hasSciLab ? 1 : 0)
+        draw: breakdown.draw + (hasSciLab ? 1 : 0),
+        recurringTags
       });
 
+      const boardNote = breakdown.boardIncome > 0 ? ` + 版图紫槽 ${breakdown.boardIncome}` : '';
       this.log(
-        `💰 ${p.name} 休息收入 +${breakdown.totalCoins}💰（魅力基础 ${breakdown.appealIncome} + 售货亭 ${breakdown.kioskIncome} + 赞助商 ${breakdown.sponsorIncome}）`,
+        `💰 ${p.name} 休息收入 +${breakdown.totalCoins}💰（魅力基础 ${breakdown.appealIncome} + 售货亭 ${breakdown.kioskIncome} + 赞助商 ${breakdown.sponsorIncome}${boardNote}）`,
         'info'
       );
 
@@ -1683,6 +1718,25 @@ export class ArkNovaEngine {
             });
           }
         }
+      }
+
+      // 版图左侧紫色每轮休息持续奖励（按官方休息顺序在手牌上限检查之后结算，新截胡牌可保留至下轮）
+      if (unlocked.includes('rec_snap')) {
+        recurringTags.push('紫槽截胡');
+        if (this.state.display.length > 0) {
+          this._enqueueSnappingStep(p, 1, '休息紫槽【每轮免费截胡】', false);
+        } else {
+          p.hand.push(...this.drawFromDeck(1));
+          this.log(`🃏 ${p.name}（休息紫槽截胡）收藏夹为空，改为从牌库抽 1 张牌。`);
+        }
+      }
+      if (unlocked.includes('rec_enc_2')) {
+        recurringTags.push('紫槽2格栏');
+        this._enqueueFreeSize2EnclosureStep(p, '休息紫槽【每轮免费 2 格围栏】');
+      }
+      if (unlocked.includes('rec_pouch_appeal')) {
+        recurringTags.push('紫槽育儿袋');
+        this._triggerRecurringPouchStep(p, '休息紫槽【每轮育儿袋 +2 魅力】');
       }
     }
 
@@ -1815,11 +1869,15 @@ export class ArkNovaEngine {
       }
     }
 
+    // 玩家版图左侧紫色每轮休息持续收益（+5 金币）
+    const boardIncome = (player.unlockedBonuses || []).includes('rec_coins_5') ? 5 : 0;
+
     return {
       appealIncome,
       kioskIncome,
       sponsorIncome,
-      totalCoins: appealIncome + kioskIncome + sponsorIncome,
+      boardIncome,
+      totalCoins: appealIncome + kioskIncome + sponsorIncome + boardIncome,
       rep,
       draw
     };
@@ -3568,7 +3626,7 @@ export class ArkNovaEngine {
     return results;
   }
 
-  _placeFreeBuilding(player, buildingType, anchorKey) {
+  _placeFreeBuilding(player, buildingType, anchorKey, rotation = 0) {
     const pack = this.getPack();
     const cat = pack.buildingCatalog.find(b => b.type === buildingType);
     if (!cat) return { ok: false, reason: '未知建筑类型' };
@@ -3579,7 +3637,7 @@ export class ArkNovaEngine {
     // 临时补足金币避免 validateBuild 资金校验拦住免费建造，建完恢复原有金币并额外退还花费
     player.coins += cost;
     try {
-      const res = this.placeBuilding(player, buildingType, anchorKey, 0, 0);
+      const res = this.placeBuilding(player, buildingType, anchorKey, 0, rotation);
       if (!res.ok) {
         player.coins = prevCoins;
         return res;
@@ -3588,6 +3646,124 @@ export class ArkNovaEngine {
     } finally {
       this._inExecuteBuild = savedInExec;
     }
+  }
+
+  _getFreeSize2Placements(player) {
+    const map = this.getMap(player);
+    const prevCoins = player.coins;
+    const cost = this.getBuildCost(player, 2);
+    const savedInExec = this._inExecuteBuild;
+    this._inExecuteBuild = true;
+    player.coins += cost;
+    const seen = new Set();
+    const results = [];
+    try {
+      for (const c of map.cells) {
+        if (c.terrain !== 'grass' || player.occupiedHexKeys.has(c.key)) continue;
+        for (let rot = 0; rot < 6; rot++) {
+          const chk = this.validateBuild(player, 'enc_2', c.key, 0, rot, 5);
+          if (!chk.ok || !Array.isArray(chk.cells) || chk.cells.length < 2) continue;
+          const sig = chk.cells.map(x => x.key).sort().join('|');
+          if (seen.has(sig)) continue;
+          seen.add(sig);
+
+          const bonuses = chk.cells.map(x => x.bonus).filter(Boolean);
+          const waterAdj = chk.waterAdj || 0;
+          const rockAdj = chk.rockAdj || 0;
+          let adjKiosk = 0;
+          for (const cellObj of chk.cells) {
+            if (this.getNeighbors(map, cellObj).some(nb => player.buildings.some(b => b.type === 'kiosk' && b.cells.includes(nb.key)))) {
+              adjKiosk += 1;
+            }
+          }
+          const score = bonuses.length * 10 + (waterAdj > 0 ? 4 : 0) + (rockAdj > 0 ? 4 : 0) + (adjKiosk > 0 ? 3 : 0);
+          results.push({ anchorKey: c.key, rotation: rot, cells: chk.cells, bonuses, waterAdj, rockAdj, score });
+        }
+      }
+    } finally {
+      player.coins = prevCoins;
+      this._inExecuteBuild = savedInExec;
+    }
+    results.sort((a, b) => b.score - a.score);
+    return results;
+  }
+
+  _buildFreeSize2Options(spots) {
+    return spots.slice(0, 6).map(s => {
+      const notes = [];
+      if (s.waterAdj > 0) notes.push('临水');
+      if (s.rockAdj > 0) notes.push('临岩');
+      if (s.bonuses.length > 0) notes.push(`含奖励 [${s.bonuses.join('/')}]`);
+      return {
+        id: `${s.anchorKey}@${s.rotation}`,
+        name: `免费建 2 格围栏于 (${s.cells.map(x => x.key).join(' + ')})`,
+        desc: notes.length > 0 ? `零花费落位 · ${notes.join(' · ')}` : '零花费落位 · 标准空围栏（可后续入驻动物）',
+        icon: 'hex'
+      };
+    });
+  }
+
+  _enqueueFreeSize2EnclosureStep(player, reason = '版图紫槽每轮免费 2 格围栏') {
+    const spots = this._getFreeSize2Placements(player);
+    if (spots.length === 0) {
+      player.coins += 4;
+      this.log(`🏗️ ${player.name}（${reason}）园区暂无合法 2 格空地，自动折算为 +4 💰 补偿！`);
+      return;
+    }
+    if (player.isAI) {
+      const r = this._placeFreeBuilding(player, 'enc_2', spots[0].anchorKey, spots[0].rotation);
+      if (r && r.ok) {
+        this.log(`🏗️ ${player.name}（${reason}）免费建造了 1 座 2 格标准围栏！`, 'highlight');
+      } else {
+        player.coins += 4;
+      }
+      return;
+    }
+    this.state.pendingQueue.push({
+      id: this._nextDecisionId('free_enc2'),
+      playerId: player.id,
+      type: 'generic_option_pick',
+      subKind: 'free_enc2_pick',
+      title: `🟣 ${reason}：选择免费建造 1 座 2 格标准围栏`,
+      subtitle: '零花费落位并领取覆盖格版图奖励；若跳过则改为领取 +4 金币',
+      options: this._buildFreeSize2Options(spots),
+      allowSkip: true,
+      skipLabel: '暂不建造（改领 +4 金币）',
+      ctaLabel: '免费落位建造'
+    });
+  }
+
+  _triggerRecurringPouchStep(player, reason = '版图紫槽每轮育儿袋 +2 魅力') {
+    if (player.hand.length === 0) {
+      player.coins += 2;
+      this.log(`🎟️ ${player.name}（${reason}）当前无手牌可塞入育儿袋，改为领取 +2 💰！`);
+      return;
+    }
+    if (player.isAI) {
+      if (player.hand.length >= 2) {
+        const sorted = [...player.hand].sort((a, b) => this._scoreCardForAI(a) - this._scoreCardForAI(b));
+        const dropCard = sorted[0];
+        const dIdx = player.hand.findIndex(c => c.id === dropCard.id);
+        if (dIdx >= 0) {
+          player.hand.splice(dIdx, 1);
+          player.pouchedCards = (player.pouchedCards || 0) + 1;
+          this.gainAppeal(player, 2, reason);
+          return;
+        }
+      }
+      player.coins += 2;
+      this.log(`💰 ${player.name}（${reason}）选择保留手牌，改为领取 +2 💰！`);
+      return;
+    }
+    this.state.pendingQueue.push({
+      id: this._nextDecisionId('rec_pouch'),
+      playerId: player.id,
+      type: 'pouch_cards',
+      rawMaxCount: 1,
+      maxCount: 1,
+      fallbackCoinsOnSkip: 2,
+      title: `🟣 ${reason}：可选 1 张手牌塞入育儿袋换 +2 🎟️ 魅力（跳过则改为领取 +2 💰）`
+    });
   }
 
   _enqueuePosturingStep(player, remaining, cardName = '') {
@@ -4706,56 +4882,72 @@ export class ArkNovaEngine {
       this.log(`💰 ${player.name} 触发世界自然保护信托返还 +3 💰！`);
     }
 
-    // 解锁版图左侧保护奖励 (标准模式隐藏 upgrade_card，改用强化物资补给)
+    // 解锁版图左侧 7 槽位保护奖励（4 格紫色每轮休息持续奖励 + 3 格黄色一次性即时奖励）
     const availableBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
     if (availableBonuses.length > 0) {
       if (player.isAI) {
-        const pick = availableBonuses[0];
-        this._applyConservationUnlockBonus(player, pick.id);
+        let pickId = availableBonuses[0].id;
+        if (player.totalWorkers < 3 && availableBonuses.some(b => b.id === 'gain_worker')) {
+          pickId = 'gain_worker';
+        } else {
+          const isLate = this.state.breaksCount >= 2 || this.state.finalRoundTriggered;
+          const pref = isLate
+            ? ['coins_12', 'x_tokens_3', 'rec_pouch_appeal', 'rec_snap', 'rec_coins_5', 'gain_worker', 'rec_enc_2']
+            : ['rec_coins_5', 'rec_enc_2', 'rec_snap', 'rec_pouch_appeal', 'gain_worker', 'coins_12', 'x_tokens_3'];
+          pickId = pref.find(id => availableBonuses.some(b => b.id === id)) || availableBonuses[0].id;
+        }
+        this._applyConservationUnlockBonus(player, pickId);
       } else {
         this.state.pendingQueue.push({
           id: this._nextDecisionId('cons_unl'),
           playerId: player.id,
           type: 'conservation_unlock',
           options: availableBonuses,
-          title: `🛡️ 支持保护项目成功！请选择解锁 1 项动物园版图保护奖励`
+          title: `🛡️ 支持保护项目成功！请选择解锁 1 项版图左侧保护奖励`
         });
       }
     }
   }
 
   _applyConservationUnlockBonus(player, bonusId) {
-    if (player.unlockedBonuses.includes(bonusId)) return;
-    player.unlockedBonuses.push(bonusId);
-    switch (bonusId) {
-      case 'upgrade_card':
-        this._enqueueUpgradeCard(player, '保护项目版图解锁奖励');
-        break;
-      case 'gain_worker':
-        this._grantWorker(player, '保护项目版图解锁奖励');
-        break;
-      case 'coins_5':
+    const canonicalId = LEGACY_UNLOCK_BONUS_ALIASES[bonusId] || bonusId;
+    if (player.unlockedBonuses.includes(canonicalId)) return;
+    player.unlockedBonuses.push(canonicalId);
+    switch (canonicalId) {
+      case 'rec_coins_5':
         player.coins += 5;
-        player.xTokens += 1;
-        this.log(`💰 ${player.name} 解锁版图奖励：+5 💰 与 +1 ✖️ 标记！`);
+        this.log(`🟣 ${player.name} 解锁版图每轮奖励【每轮 +5 💰】：立即获得 +5 💰，此后每次休息重复领取！`, 'highlight');
         break;
-      case 'snap_card':
-        this.gainReputation(player, 1, '保护项目版图解锁奖励');
+      case 'rec_snap':
+        this.log(`🟣 ${player.name} 解锁版图每轮奖励【每轮免费截胡 1 牌】：立即触发 1 次，此后每次休息重复触发！`, 'highlight');
         if (this.state.display.length === 0) {
-          player.hand.push(...this.drawFromDeck(2));
-          this.log(`🃏 ${player.name} 收藏夹为空，改为从牌库抽取 2 张牌。`);
+          player.hand.push(...this.drawFromDeck(1));
+          this.log(`🃏 ${player.name} 收藏夹为空，改为从牌库抽取 1 张牌。`);
         } else {
-          this._enqueueSnappingStep(player, 1, '版图保护奖励【免费拿取展示区牌】', false);
+          this._enqueueSnappingStep(player, 1, '版图紫槽【每轮免费截胡】', false);
         }
         break;
-      case 'free_enc2':
-        this.gainAppeal(player, 3, '保护项目版图解锁奖励');
-        player.coins += 3;
+      case 'rec_enc_2':
+        this.log(`🟣 ${player.name} 解锁版图每轮奖励【每轮免费 2 格围栏】：立即触发 1 次，此后每次休息重复触发！`, 'highlight');
+        this._enqueueFreeSize2EnclosureStep(player, '版图紫槽【每轮免费 2 格围栏】');
         break;
-      case 'x2_coins3':
-        player.xTokens += 2;
-        player.coins += 3;
-        this.log(`✖️ ${player.name} 解锁版图奖励：+2 ✖️ 增强标记与 +3 💰 金币！`, 'highlight');
+      case 'rec_pouch_appeal':
+        this.log(`🟣 ${player.name} 解锁版图每轮奖励【每轮育儿袋 +2 魅力】：立即触发 1 次，此后每次休息重复触发！`, 'highlight');
+        this._triggerRecurringPouchStep(player, '版图紫槽【每轮育儿袋 +2 魅力】');
+        break;
+      case 'gain_worker':
+        this._grantWorker(player, '保护项目版图即时奖励');
+        break;
+      case 'coins_12':
+        player.coins += 12;
+        this.log(`⚡ ${player.name} 解锁版图即时奖励【一次性 +12 💰】！`, 'highlight');
+        break;
+      case 'x_tokens_3':
+        player.xTokens += 3;
+        this.log(`⚡ ${player.name} 解锁版图即时奖励【一次性 +3 ✖️ 标记】！`, 'highlight');
+        break;
+      case 'upgrade_card':
+        this._enqueueUpgradeCard(player, '保护项目版图解锁奖励');
         break;
       default:
         break;
@@ -5172,11 +5364,24 @@ export class ArkNovaEngine {
     } else if (item.type === 'generic_option_pick') {
       const skipped = Boolean(safePayload.skipped);
       const optId = safePayload.optionId;
+      if (skipped && item.subKind === 'free_enc2_pick') {
+        player.coins += 4;
+        this.log(`💰 ${player.name} 跳过免费 2 格围栏建造，改为领取 +4 💰 补偿！`);
+      }
       if (!skipped) {
         if (!optId && !item.allowSkip) {
           return { ok: false, reason: '请选择 1 个选项' };
         }
-        if (item.subKind === 'pilfer_target') {
+        if (item.subKind === 'free_enc2_pick' && optId) {
+          const [anchorKey, rotStr] = String(optId).split('@');
+          const r = this._placeFreeBuilding(player, 'enc_2', anchorKey, Number(rotStr) || 0);
+          if (r && r.ok) {
+            this.log(`🏗️ ${player.name} 免费落位建造了 1 座 2 格标准围栏！`, 'highlight');
+          } else {
+            player.coins += 4;
+            this.log(`💰 ${player.name} 选定位置已不可建，免费 2 格围栏自动折算为 +4 💰 补偿！`);
+          }
+        } else if (item.subKind === 'pilfer_target') {
           const victim = this.getPlayer(optId);
           this.state.pendingQueue.splice(idx, 1);
           if (victim) {
@@ -5330,6 +5535,9 @@ export class ArkNovaEngine {
         player.hand = player.hand.filter(c => !selectedIds.includes(c.id));
         player.pouchedCards += selectedIds.length;
         this.gainAppeal(player, selectedIds.length * 2, `育儿袋收纳 ${selectedIds.length} 张牌`);
+      } else if (item.fallbackCoinsOnSkip > 0) {
+        player.coins += item.fallbackCoinsOnSkip;
+        this.log(`💰 ${player.name} 选择保留手牌，改为领取 +${item.fallbackCoinsOnSkip} 💰！`);
       }
     } else if (item.type === 'sunbathing_cards') {
       const selectedIds = safePayload.selectedIds || [];

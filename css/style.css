@@ -7842,3 +7842,245 @@ body.theme-wizarding .turn-summary-toast {
     min-width: 84px;
   }
 }
+
+/* ==========================================================================
+   v3.4.7 版图左侧 7 槽位：紫色每轮休息持续奖励 vs 黄色一次性即时奖励 + 赞助商时序色标
+   ========================================================================== */
+.unlock-progress-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(7, 14, 17, 0.78);
+  border: 1px solid rgba(201, 164, 92, 0.28);
+  font-size: 11.5px;
+  color: var(--text-cream);
+  margin-bottom: 10px;
+}
+
+.unlock-progress-bar strong {
+  color: #fde68a;
+}
+
+.unlock-progress-hint {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.unlock-tier-section {
+  border-radius: 10px;
+  padding: 9px 10px 10px;
+  margin-bottom: 10px;
+}
+
+.unlock-tier-section.is-recurring {
+  background: linear-gradient(165deg, rgba(88, 28, 135, 0.26), rgba(30, 14, 48, 0.56));
+  border: 1px solid rgba(192, 132, 252, 0.44);
+}
+
+.unlock-tier-section.is-instant {
+  background: linear-gradient(165deg, rgba(161, 98, 7, 0.24), rgba(42, 26, 8, 0.56));
+  border: 1px solid rgba(251, 191, 36, 0.44);
+}
+
+.unlock-tier-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.unlock-tier-section.is-recurring .unlock-tier-head {
+  color: #e9d5ff;
+}
+
+.unlock-tier-section.is-instant .unlock-tier-head {
+  color: #fef3c7;
+}
+
+.unlock-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 8px;
+}
+
+.unlock-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.unlock-slot-card.is-recurring {
+  border-color: rgba(192, 132, 252, 0.54);
+  background: linear-gradient(180deg, rgba(59, 20, 92, 0.86), rgba(24, 12, 38, 0.94));
+}
+
+.unlock-slot-card.is-recurring:hover:not(:disabled) {
+  border-color: #e9d5ff;
+  box-shadow: 0 6px 16px rgba(147, 51, 234, 0.3);
+}
+
+.unlock-slot-card.is-instant {
+  border-color: rgba(251, 191, 36, 0.54);
+  background: linear-gradient(180deg, rgba(78, 48, 12, 0.82), rgba(30, 20, 8, 0.94));
+}
+
+.unlock-slot-card.is-instant:hover:not(:disabled) {
+  border-color: #fef08a;
+  box-shadow: 0 6px 16px rgba(217, 119, 6, 0.28);
+}
+
+.unlock-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.unlock-timing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9.8px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.unlock-timing-pill.is-recurring {
+  color: #f3e8ff;
+  background: rgba(147, 51, 234, 0.56);
+  border: 1px solid rgba(216, 180, 254, 0.72);
+}
+
+.unlock-timing-pill.is-instant {
+  color: #fef9c3;
+  background: rgba(180, 83, 9, 0.62);
+  border: 1px solid rgba(253, 224, 71, 0.72);
+}
+
+.unlock-slot-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fffbeb;
+}
+
+.unlock-slot-card.is-recurring .unlock-slot-title {
+  color: #f5d0fe;
+}
+
+.unlock-slot-desc {
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--text-cream);
+}
+
+.board-recurring-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(88, 28, 135, 0.26);
+  border: 1px solid rgba(192, 132, 252, 0.36);
+}
+
+.rec-strip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #e9d5ff;
+  margin-right: 2px;
+}
+
+.board-rec-pill {
+  font-size: 9.8px;
+  font-weight: 800;
+  color: #f3e8ff;
+  background: rgba(126, 34, 206, 0.48);
+  border: 1px solid rgba(216, 180, 254, 0.56);
+  padding: 0.5px 6px;
+  border-radius: 999px;
+}
+
+.toast-rec-mini {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #f3e8ff;
+  background: rgba(126, 34, 206, 0.58);
+  border: 1px solid rgba(216, 180, 254, 0.6);
+  padding: 0 5px;
+  border-radius: 999px;
+  margin-left: 3px;
+}
+
+/* 赞助商卡面时序色标（每次休息 / 常驻被动 / 即时 / 终局） */
+.spo-structured-rules .mtg-rules-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.spo-rule-line {
+  display: block;
+  line-height: 1.3;
+}
+
+.spo-timing-badge {
+  display: inline-block;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1.15;
+  padding: 0.5px 4.5px;
+  border-radius: 4px;
+  margin-right: 3px;
+  vertical-align: middle;
+  letter-spacing: 0.2px;
+}
+
+.spo-timing-badge.is-recurring {
+  color: #f5f3ff;
+  background: #7e22ce;
+  border: 1px solid #c084fc;
+}
+
+.spo-timing-badge.is-passive {
+  color: #e0f2fe;
+  background: #0369a1;
+  border: 1px solid #7dd3fc;
+}
+
+.spo-timing-badge.is-instant {
+  color: #fef3c7;
+  background: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+.spo-timing-badge.is-endgame {
+  color: #ecfdf5;
+  background: #15803d;
+  border: 1px solid #6ee7b7;
+}
+
+.rwd-badge.recurring-inc {
+  background: linear-gradient(135deg, #6d28d9, #4c1d95);
+  border: 1px solid rgba(216, 180, 254, 0.72);
+  color: #f5f3ff;
+}
+
+.rwd-badge.xtok {
+  background: linear-gradient(135deg, #a16207, #713f12);
+  border: 1px solid rgba(253, 224, 71, 0.65);
+  color: #fef9c3;
+}
