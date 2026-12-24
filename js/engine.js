@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.4';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.5';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
@@ -171,15 +171,17 @@ export class ArkNovaEngine {
       if (rawDeck.length) display.push(rawDeck.pop());
     }
 
-    // 协会/魔法部版图公共供应区
+    // 协会/魔法部版图公共供应区（原版规则：无论 1~4 人局，每项大洲与每所大学在协会版图上同时仅摆放 1 枚，盒内总库存各 4 枚；本轮被抢签后即空缺，直至下次咖啡休息从备用库补回 1 枚，全员均已拥有时不再补回）
     const partnerPool = {};
     Object.keys(pack.continents).forEach(cid => {
-      partnerPool[cid] = Math.max(2, playerCount);
+      partnerPool[cid] = 1;
     });
     const uniPool = {};
     pack.universities.forEach(u => {
-      uniPool[u.id] = Math.max(2, playerCount);
+      uniPool[u.id] = 1;
     });
+    const partnerTakenThisBreak = {};
+    const uniTakenThisBreak = {};
 
     const defaultSeats = pack.preset.defaultSeats || [];
     const players = activeSeats.map((seat, idx) => {
@@ -317,6 +319,8 @@ export class ArkNovaEngine {
       markedDisplayCards: {},
       partnerPool,
       uniPool,
+      partnerTakenThisBreak,
+      uniTakenThisBreak,
       donationIndex: 0,
       breakMax,
       breakCounter: breakMax,
@@ -905,6 +909,27 @@ export class ArkNovaEngine {
         })
       : [];
 
+    const restoredPartnerTaken = (raw.partnerTakenThisBreak && typeof raw.partnerTakenThisBreak === 'object')
+      ? { ...raw.partnerTakenThisBreak }
+      : {};
+    const restoredUniTaken = (raw.uniTakenThisBreak && typeof raw.uniTakenThisBreak === 'object')
+      ? { ...raw.uniTakenThisBreak }
+      : {};
+    const restoredPartnerPool = {};
+    Object.keys(pack.continents).forEach(cid => {
+      const ownedCount = players.filter(p => Array.isArray(p.partners) && p.partners.includes(cid)).length;
+      const allDone = players.length > 0 && (ownedCount >= players.length || ownedCount >= 4);
+      const wasZero = raw.partnerPool && raw.partnerPool[cid] === 0;
+      restoredPartnerPool[cid] = (allDone || wasZero || Boolean(restoredPartnerTaken[cid])) ? 0 : 1;
+    });
+    const restoredUniPool = {};
+    pack.universities.forEach(u => {
+      const ownedCount = players.filter(p => Array.isArray(p.universities) && p.universities.includes(u.id)).length;
+      const allDone = players.length > 0 && (ownedCount >= players.length || ownedCount >= 4);
+      const wasZero = raw.uniPool && raw.uniPool[u.id] === 0;
+      restoredUniPool[u.id] = (allDone || wasZero || Boolean(restoredUniTaken[u.id])) ? 0 : 1;
+    });
+
     const restored = {
       ...raw,
       themeId,
@@ -919,6 +944,10 @@ export class ArkNovaEngine {
       finalCardsDeck: restoredFinalDeck,
       unselectedBaseProjects: restoredUnselectedBase,
       markedDisplayCards: (raw.markedDisplayCards && typeof raw.markedDisplayCards === 'object') ? { ...raw.markedDisplayCards } : {},
+      partnerPool: restoredPartnerPool,
+      uniPool: restoredUniPool,
+      partnerTakenThisBreak: restoredPartnerTaken,
+      uniTakenThisBreak: restoredUniTaken,
       deck: hydrateList(raw.deck) || [],
       display: hydrateList(raw.display) || [],
       discardPile: hydrateList(raw.discardPile) || [],
@@ -1678,19 +1707,66 @@ export class ArkNovaEngine {
       }
     }
 
-    // 3. 重置咖啡标记并记录休息艺术结算浮卡
+    // 3. 原版协会版图补满：从备用库将空缺的合作动物园与合作大学各补回 1 枚（若全场所有玩家均已拥有该项，或盒内 4 枚耗尽则不再补回）
+    const refilledAlliances = this._replenishAssociationAlliancesOnBreak();
+
+    // 4. 重置咖啡标记并记录休息艺术结算浮卡
     const terms = this.getPack().preset.terms;
     this.state.breakCounter = this.state.breakMax;
+    const refillNote = refilledAlliances.length > 0
+      ? ` · 补齐${refilledAlliances.length}项协会合作名额`
+      : '';
     this._recordTurnSummary({
       kind: 'break',
       actor: null,
       title: `第 ${this.state.breaksCount} 次${terms.breakName}阶段结算`,
-      subtitle: `全体${terms.association}员工归队 · ${terms.folder}刷新 · 领取基础与场馆${terms.coin}`,
+      subtitle: `全体${terms.association}员工归队${refillNote} · ${terms.folder}刷新 · 领取基础与场馆${terms.coin}`,
       visualType: 'coffee',
       visualIcon: 'coffee',
       playerIncomes: breakIncomes,
       deltas: []
     });
+  }
+
+  isAllianceExhaustedForAll(kind, id) {
+    if (!this.state || !Array.isArray(this.state.players) || this.state.players.length === 0) {
+      return false;
+    }
+    const listKey = kind === 'partner' ? 'partners' : 'universities';
+    const ownedCount = this.state.players.filter(p => Array.isArray(p[listKey]) && p[listKey].includes(id)).length;
+    return ownedCount >= this.state.players.length || ownedCount >= 4;
+  }
+
+  _replenishAssociationAlliancesOnBreak() {
+    if (!this.state) return [];
+    const pack = this.getPack();
+    this.state.partnerTakenThisBreak = {};
+    this.state.uniTakenThisBreak = {};
+    if (!this.state.partnerPool) this.state.partnerPool = {};
+    if (!this.state.uniPool) this.state.uniPool = {};
+
+    const refilledNames = [];
+    for (const [cid, cDef] of Object.entries(pack.continents)) {
+      const exhausted = this.isAllianceExhaustedForAll('partner', cid);
+      const nextVal = exhausted ? 0 : 1;
+      if (nextVal === 1 && (this.state.partnerPool[cid] || 0) < 1) {
+        refilledNames.push(cDef.name);
+      }
+      this.state.partnerPool[cid] = nextVal;
+    }
+    for (const u of pack.universities) {
+      const exhausted = this.isAllianceExhaustedForAll('university', u.id);
+      const nextVal = exhausted ? 0 : 1;
+      if (nextVal === 1 && (this.state.uniPool[u.id] || 0) < 1) {
+        refilledNames.push(u.name);
+      }
+      this.state.uniPool[u.id] = nextVal;
+    }
+
+    if (refilledNames.length > 0) {
+      this.log(`🏛️ 协会版图休息补货：【${refilledNames.join('、')}】已重新补回各 1 个在场竞争名额！`, 'info');
+    }
+    return refilledNames;
   }
 
   calculateBreakIncome(player) {
@@ -4403,7 +4479,14 @@ export class ArkNovaEngine {
       return { ok: false, reason: `该协会任务需要强度 ≥ ${reqStr}（当前 ${strength}）` };
     }
 
-    const repeatPenalty = player.assocTasksUsedThisBreak.includes(taskType) ? 2 : 1;
+    const sameTaskCount = player.assocTasksUsedThisBreak.filter(t => t === taskType).length;
+    if (sameTaskCount >= 2) {
+      return {
+        ok: false,
+        reason: '同一休息周期内同一项协会任务最多执行 2 次（第 1 次 1 名员工，第 2 次 2 名员工）'
+      };
+    }
+    const repeatPenalty = sameTaskCount >= 1 ? 2 : 1;
     if (player.availableWorkers < repeatPenalty) {
       return {
         ok: false,
@@ -4445,16 +4528,26 @@ export class ArkNovaEngine {
       if (!targetId || !partnerDef) return { ok: false, reason: `请选择${terms.partners}` };
       if (player.partners.includes(targetId)) return { ok: false, reason: `你已拥有该${terms.partners}` };
       if (player.partners.length >= 4) return { ok: false, reason: `${terms.partners}槽位已满 (4/4)` };
-      if ((this.state.partnerPool[targetId] || 0) <= 0) return { ok: false, reason: `该${terms.partners}名额已被抢光` };
+      if ((this.state.partnerPool[targetId] || 0) <= 0) {
+        const taken = this.state.partnerTakenThisBreak && this.state.partnerTakenThisBreak[targetId];
+        return {
+          ok: false,
+          reason: taken
+            ? `本轮【${partnerDef.name}】已被 ${taken.name} 抢先缔结，需等下次${terms.breakName}阶段补回`
+            : `该${terms.partners}名额已全部签满`
+        };
+      }
       if (player.partners.length === 2 && !Object.values(player.actionUpgrades).some(Boolean)) {
         return { ok: false, reason: `签订第 3 座${terms.partners}前，需至少已升级 1 张行动卡` };
       }
 
-      this.state.partnerPool[targetId] -= 1;
+      this.state.partnerPool[targetId] = 0;
+      if (!this.state.partnerTakenThisBreak) this.state.partnerTakenThisBreak = {};
+      this.state.partnerTakenThisBreak[targetId] = { id: player.id, name: player.name, color: player.color };
       player.availableWorkers -= repeatPenalty;
       player.assocTasksUsedThisBreak.push('partner');
       player.partners.push(targetId);
-      this.log(`🌍 ${player.name} 与【${partnerDef.name}】缔结${terms.partners}！（今后${partnerDef.name}${terms.animalUnit}减免 3💰）`, 'highlight');
+      this.log(`🌍 ${player.name} 抢先与【${partnerDef.name}】缔结${terms.partners}！（今后${partnerDef.name}${terms.animalUnit}减免 3💰；本轮版图名额空缺，下次${terms.breakName}补回）`, 'highlight');
 
       if (player.partners.length === 2) {
         this._enqueueUpgradeCard(player, `缔结第 2 座${terms.partners}奖励：升级 1 张行动卡`);
@@ -4472,14 +4565,24 @@ export class ArkNovaEngine {
       if (!uni) return { ok: false, reason: `请选择${terms.universities}` };
       if (player.universities.includes(uni.id)) return { ok: false, reason: `你已与该${terms.universities}建立合作` };
       if (player.universities.length >= 3) return { ok: false, reason: `${terms.universities}槽位已满 (3/3)` };
-      if ((this.state.uniPool[uni.id] || 0) <= 0) return { ok: false, reason: `该${terms.universities}名额已满` };
+      if ((this.state.uniPool[uni.id] || 0) <= 0) {
+        const taken = this.state.uniTakenThisBreak && this.state.uniTakenThisBreak[uni.id];
+        return {
+          ok: false,
+          reason: taken
+            ? `本轮【${uni.name}】已被 ${taken.name} 抢先签约，需等下次${terms.breakName}阶段补回`
+            : `该${terms.universities}名额已全部签满`
+        };
+      }
 
-      this.state.uniPool[uni.id] -= 1;
+      this.state.uniPool[uni.id] = 0;
+      if (!this.state.uniTakenThisBreak) this.state.uniTakenThisBreak = {};
+      this.state.uniTakenThisBreak[uni.id] = { id: player.id, name: player.name, color: player.color };
       player.availableWorkers -= repeatPenalty;
       player.assocTasksUsedThisBreak.push('university');
       player.universities.push(uni.id);
       if (uni.handLimit > player.handLimit) player.handLimit = uni.handLimit;
-      this.log(`🎓 ${player.name} 与【${uni.name}】签署科研合作协议！`, 'highlight');
+      this.log(`🎓 ${player.name} 抢先与【${uni.name}】签署科研合作协议！（本轮版图名额空缺，下次${terms.breakName}补回）`, 'highlight');
       if (uni.rep > 0) this.gainReputation(player, uni.rep, uni.name);
 
       if (player.universities.length === 2) {

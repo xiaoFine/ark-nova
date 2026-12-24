@@ -8,16 +8,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.4';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.4';
-import { ArkNovaEngine } from './engine.js?v=3.4.4';
-import { ArkNovaAI } from './ai.js?v=3.4.4';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.4';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.4';
+} from './data.js?v=3.4.5';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.5';
+import { ArkNovaEngine } from './engine.js?v=3.4.5';
+import { ArkNovaAI } from './ai.js?v=3.4.5';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.5';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.5';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.4';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.4';
-import { AssetCacheManager } from './assetCache.js?v=3.4.4';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.5';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.5';
+import { AssetCacheManager } from './assetCache.js?v=3.4.5';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -1948,21 +1948,31 @@ class ArkNovaApp {
 
     const partnerFlags = Object.values(pack.continents).map(c => {
       const achieved = ownedPartners.has(c.id);
+      const left = (state.partnerPool && state.partnerPool[c.id]) || 0;
+      const allExh = this.engine.isAllianceExhaustedForAll ? this.engine.isAllianceExhaustedForAll('partner', c.id) : false;
+      const snatched = !achieved && left <= 0 && !allExh;
+      const takenBy = snatched && state.partnerTakenThisBreak ? state.partnerTakenThisBreak[c.id] : null;
       const tone = partnerBgMap[c.id] || { top: '#c9881d', mid: '#8c560d', bot: '#543205' };
       const tip = achieved
         ? `${c.name}【已达成】· ${c.name}${terms.animalUnit}费用 -3 ${terms.coin}（点击打开${terms.association}版图）`
-        : `${c.name}【未达成】· 执行强度 3 ${terms.association}行动缔结，${c.name}${terms.animalUnit}费用 -3 ${terms.coin}`;
+        : snatched
+          ? `${c.name}【本轮已被${takenBy ? ` ${takenBy.name} ` : ''}抢占】· 协会版图本轮空缺，下次${terms.breakName}阶段自动补回 1 枚`
+          : `${c.name}【本轮在场可抢 · 1枚】· 执行强度 3 ${terms.association}行动先到先得，${c.name}${terms.animalUnit}费用 -3 ${terms.coin}`;
       const flagLabel = isWiz ? c.name.slice(0, 4) : c.name.slice(0, 2);
       return `
         <button
-          class="v-pennant-wrap partner-pennant ${achieved ? 'is-achieved' : 'is-locked'}"
+          class="v-pennant-wrap partner-pennant ${achieved ? 'is-achieved' : 'is-locked'} ${snatched ? 'is-snatched-break' : ''}"
           data-alliance-kind="partner"
           data-alliance-id="${c.id}"
           style="--flag-top:${tone.top};--flag-mid:${tone.mid};--flag-bot:${tone.bot};"
           title="${tip}"
         >
           <span class="v-pennant-loops"><i></i><i></i></span>
-          ${achieved ? `<span class="pennant-crown v-crown">${svgIcon('check', '', 8)}</span>` : ''}
+          ${achieved
+            ? `<span class="pennant-crown v-crown">${svgIcon('check', '', 8)}</span>`
+            : snatched
+              ? `<span class="pennant-snatched-badge v-crown">${svgIcon('coffee', '', 7)}</span>`
+              : ''}
           <span class="v-pennant-cloth h-shield-shape">
             ${H_SHIELD_STITCH_SVG}
             <span class="pennant-crest">${tagIcon(c.id, '', 13)}</span>
@@ -1974,23 +1984,33 @@ class ArkNovaApp {
 
     const uniFlags = pack.universities.map(u => {
       const achieved = ownedUnis.has(u.id);
+      const left = (state.uniPool && state.uniPool[u.id]) || 0;
+      const allExh = this.engine.isAllianceExhaustedForAll ? this.engine.isAllianceExhaustedForAll('university', u.id) : false;
+      const snatched = !achieved && left <= 0 && !allExh;
+      const takenBy = snatched && state.uniTakenThisBreak ? state.uniTakenThisBreak[u.id] : null;
       const baseMeta = UNI_HUD_META[u.id] || { short: u.name.slice(0, 4), perk: '', top: '#2a62cf', mid: '#1a3f8f', bot: '#0e2457' };
       const shortTxt = u.short || baseMeta.short;
       const perkTxt = u.sub || baseMeta.perk;
       const plainDesc = stripEmojisPlain(u.desc);
       const tip = achieved
         ? `${u.name}【已达成】· ${plainDesc}（点击打开${terms.association}版图）`
-        : `${u.name}【未达成】· 执行强度 4 ${terms.association}行动签署：${plainDesc}`;
+        : snatched
+          ? `${u.name}【本轮已被${takenBy ? ` ${takenBy.name} ` : ''}抢占】· 协会版图本轮空缺，下次${terms.breakName}阶段自动补回 1 枚（${plainDesc}）`
+          : `${u.name}【本轮在场可抢 · 1枚】· 执行强度 4 ${terms.association}行动先到先得：${plainDesc}`;
       return `
         <button
-          class="v-pennant-wrap uni-pennant ${achieved ? 'is-achieved' : 'is-locked'}"
+          class="v-pennant-wrap uni-pennant ${achieved ? 'is-achieved' : 'is-locked'} ${snatched ? 'is-snatched-break' : ''}"
           data-alliance-kind="university"
           data-alliance-id="${u.id}"
           style="--flag-top:${baseMeta.top};--flag-mid:${baseMeta.mid};--flag-bot:${baseMeta.bot};"
           title="${tip}"
         >
           <span class="v-pennant-loops"><i></i><i></i></span>
-          ${achieved ? `<span class="pennant-crown v-crown">${svgIcon('check', '', 8)}</span>` : ''}
+          ${achieved
+            ? `<span class="pennant-crown v-crown">${svgIcon('check', '', 8)}</span>`
+            : snatched
+              ? `<span class="pennant-snatched-badge v-crown">${svgIcon('coffee', '', 7)}</span>`
+              : ''}
           <span class="v-pennant-cloth h-swallow-shape">
             ${H_SWALLOW_STITCH_SVG}
             <span class="v-uni-head">
@@ -2008,12 +2028,18 @@ class ArkNovaApp {
 
     const partnerPips = Object.values(pack.continents).map(c => {
       const lit = ownedPartners.has(c.id);
-      return `<span class="collapsed-dot ${lit ? 'lit' : ''}" style="--dot-c:${c.color}" title="${c.name}：${lit ? '已达成' : '未达成'}"></span>`;
+      const left = (state.partnerPool && state.partnerPool[c.id]) || 0;
+      const allExh = this.engine.isAllianceExhaustedForAll ? this.engine.isAllianceExhaustedForAll('partner', c.id) : false;
+      const snatched = !lit && left <= 0 && !allExh;
+      return `<span class="collapsed-dot ${lit ? 'lit' : ''} ${snatched ? 'snatched' : ''}" style="--dot-c:${c.color}" title="${c.name}：${lit ? '已达成' : snatched ? '本轮已被抢占（休息补满）' : '在场可抢'}"></span>`;
     }).join('');
 
     const uniPips = pack.universities.map(u => {
       const lit = ownedUnis.has(u.id);
-      return `<span class="collapsed-dot ${lit ? 'lit' : ''}" style="--dot-c:${u.color}" title="${u.name}：${lit ? '已达成' : '未达成'}"></span>`;
+      const left = (state.uniPool && state.uniPool[u.id]) || 0;
+      const allExh = this.engine.isAllianceExhaustedForAll ? this.engine.isAllianceExhaustedForAll('university', u.id) : false;
+      const snatched = !lit && left <= 0 && !allExh;
+      return `<span class="collapsed-dot ${lit ? 'lit' : ''} ${snatched ? 'snatched' : ''}" style="--dot-c:${u.color}" title="${u.name}：${lit ? '已达成' : snatched ? '本轮已被抢占（休息补满）' : '在场可抢'}"></span>`;
     }).join('');
 
     hud.innerHTML = `
@@ -3149,10 +3175,12 @@ class ArkNovaApp {
     const cardsName = (pack.actionDefs.cards && pack.actionDefs.cards.name) || '卡牌';
     const cardsUp = this.engine.isActionUpgraded(player, 'cards');
     const reqMap = { rep2: 2, partner: 3, university: 4, project: 5 };
-    const workersNeeded = task => (player.assocTasksUsedThisBreak.includes(task) ? 2 : 1);
+    const usedTimes = task => player.assocTasksUsedThisBreak.filter(t => t === task).length;
+    const workersNeeded = task => (usedTimes(task) >= 1 ? 2 : 1);
     const canSend = task => {
       if (!isAssocMode) return false;
       if (str < (reqMap[task] || 99)) return false;
+      if (usedTimes(task) >= 2) return false;
       if (task === 'rep2' && !cardsUp && player.reputation >= 9) return false;
       return player.availableWorkers >= workersNeeded(task);
     };
@@ -3203,25 +3231,36 @@ class ArkNovaApp {
       </button>
     `;
 
-    // 2. 强度 3 · 五大洲合作园（竖形纹章盾牌锦旗卡片）
+    // 2. 强度 3 · 五大洲合作园（竖形纹章盾牌锦旗卡片：原版每项同时仅 1 枚在场，休息补回）
     const partnerNeedW = workersNeeded('partner');
     const needUpgFor2ndPartner = player.partners.length === 2 && !Object.values(player.actionUpgrades).some(Boolean);
     const partnersHTML = Object.values(pack.continents).map(c => {
       const owned = player.partners.includes(c.id);
       const left = state.partnerPool[c.id] || 0;
+      const allExhausted = this.engine.isAllianceExhaustedForAll ? this.engine.isAllianceExhaustedForAll('partner', c.id) : false;
+      const isSnatched = !owned && left <= 0 && !allExhausted;
+      const takenBy = isSnatched && state.partnerTakenThisBreak ? state.partnerTakenThisBreak[c.id] : null;
+      const takenShort = takenBy ? this._shortPlayerName(takenBy.name).slice(0, 3) : '';
       const disabled = !canSend('partner') || owned || left <= 0 || player.partners.length >= 4 || needUpgFor2ndPartner;
       const selected = Boolean(staged && staged.taskType === 'partner' && staged.targetId === c.id);
       const tone = partnerBgMap[c.id] || { top: '#c9881d', mid: '#8c560d', bot: '#543205' };
       const label = `${c.name}${isWiz ? '' : '合作园'}`;
+      const cardTip = owned
+        ? `${label}（你已缔结生效）`
+        : allExhausted
+          ? `${label}（全场园长均已缔结）`
+          : isSnatched
+            ? `${label}：本轮唯一在场名额已被【${takenBy ? takenBy.name : '对手'}】抢先缔结！下次${terms.breakName}阶段自动补回 1 枚`
+            : `${label}：本轮在场 1 枚（先到先得，${terms.breakName}补满），对应${terms.animalUnit}费用永久 -3`;
       return `
         <button
           type="button"
-          class="assoc-token-btn assoc-vflag-card btn-assoc-partner ${owned ? 'is-achieved' : ''} ${selected ? 'is-selected' : ''}"
+          class="assoc-token-btn assoc-vflag-card btn-assoc-partner ${owned ? 'is-achieved' : ''} ${isSnatched ? 'is-snatched' : ''} ${selected ? 'is-selected' : ''}"
           data-cid="${c.id}"
           data-label="${label}"
           ${disabled ? 'disabled' : ''}
           style="--flag-top:${tone.top};--flag-mid:${tone.mid};--flag-bot:${tone.bot};"
-          title="${owned ? `${label}（已升旗生效）` : `${label}：余 ${left}，对应${terms.animalUnit}费用 -3`}"
+          title="${cardTip}"
         >
           <span class="assoc-mini-pennant shield-shape ${owned ? 'is-achieved' : 'is-locked'}">
             ${SHIELD_STITCH_SVG}
@@ -3231,24 +3270,43 @@ class ArkNovaApp {
           <small class="assoc-vflag-sub">
             ${owned
               ? `<span class="assoc-achieved-tag">${svgIcon('check', 'inline-ico ico-emerald', 10)} 已签</span>`
-              : `-3${svgIcon('ark_currency', 'inline-ico ico-gold', 9)} · 余${left}`}
+              : allExhausted
+                ? `<span class="assoc-exhaust-tag">全员已签</span>`
+                : isSnatched
+                  ? `<span class="assoc-snatched-tag">${svgIcon('coffee', 'inline-ico', 9)} ${takenShort ? `${takenShort}抢` : '待休息'}</span>`
+                  : `<span class="assoc-open-tag">-3${svgIcon('ark_currency', 'inline-ico ico-gold', 9)} · 在场1</span>`}
           </small>
         </button>
       `;
     }).join('');
 
-    // 3. 强度 4 · 合作大学（燕尾旗卡片）
+    // 3. 强度 4 · 合作大学（燕尾旗卡片：原版每所同时仅 1 枚在场，休息补回）
     const uniNeedW = workersNeeded('university');
     const unisHTML = pack.universities.map(u => {
       const owned = player.universities.includes(u.id);
       const left = state.uniPool[u.id] || 0;
+      const allExhausted = this.engine.isAllianceExhaustedForAll ? this.engine.isAllianceExhaustedForAll('university', u.id) : false;
+      const isSnatched = !owned && left <= 0 && !allExhausted;
+      const takenBy = isSnatched && state.uniTakenThisBreak ? state.uniTakenThisBreak[u.id] : null;
       const disabled = !canSend('university') || owned || left <= 0 || player.universities.length >= 3;
       const selected = Boolean(staged && staged.taskType === 'university' && staged.targetId === u.id);
       const meta = UNI_HUD_META[u.id] || { top: '#2a62cf', mid: '#1a3f8f', bot: '#0e2457' };
+      const statusTagHTML = owned
+        ? `<small class="assoc-left-tag is-owned">已签约</small>`
+        : allExhausted
+          ? `<small class="assoc-left-tag">全员已签</small>`
+          : isSnatched
+            ? `<small class="assoc-left-tag is-snatched">${svgIcon('coffee', 'inline-ico', 9)} 本轮已抢</small>`
+            : `<small class="assoc-left-tag is-open">在场 · 1</small>`;
+      const perkHTML = owned
+        ? `<span class="assoc-achieved-tag">${svgIcon('check', 'inline-ico ico-emerald', 10)} 已缔结生效</span>`
+        : isSnatched
+          ? `<span class="assoc-snatched-sub">已被【${takenBy ? this._shortPlayerName(takenBy.name) : '对手'}】抢签 · 下次${terms.breakName}补回</span> · ${formatGameText(u.desc, 'dark', 10)}`
+          : formatGameText(u.desc, 'dark', 11);
       return `
         <button
           type="button"
-          class="assoc-token-btn assoc-flag-card btn-assoc-uni ${owned ? 'is-achieved' : ''} ${selected ? 'is-selected' : ''}"
+          class="assoc-token-btn assoc-flag-card btn-assoc-uni ${owned ? 'is-achieved' : ''} ${isSnatched ? 'is-snatched' : ''} ${selected ? 'is-selected' : ''}"
           data-uid="${u.id}"
           data-label="${u.name}"
           ${disabled ? 'disabled' : ''}
@@ -3259,8 +3317,8 @@ class ArkNovaApp {
             ${svgIcon(isWiz ? 'wand' : 'university', '', 13)}
           </span>
           <div class="assoc-flag-info">
-            <div class="title-with-ico"><strong>${u.name}</strong> <small class="assoc-left-tag">余 ${left}</small></div>
-            <small class="assoc-flag-perk">${owned ? `<span class="assoc-achieved-tag">${svgIcon('check', 'inline-ico ico-emerald', 10)} 已缔结生效</span>` : formatGameText(u.desc, 'dark', 11)}</small>
+            <div class="title-with-ico"><strong>${u.name}</strong> ${statusTagHTML}</div>
+            <small class="assoc-flag-perk">${perkHTML}</small>
           </div>
         </button>
       `;
@@ -3495,7 +3553,7 @@ class ArkNovaApp {
           <div class="assoc-box assoc-tier-box ${canSend('partner') ? 'is-ready' : ''}">
             <h4>
               <span class="title-with-ico"><span class="assoc-str-tag">3</span> ${isWiz ? '五大魔法学院' : '五大洲合作园'}</span>
-              <span class="assoc-sub-count">已签 ${player.partners.length}/4 · ${svgIcon('worker', 'ico-gold', 10)} ${partnerNeedW}</span>
+              <span class="assoc-sub-count">各 1 在场·休补 · 已签 ${player.partners.length}/4 · ${svgIcon('worker', 'ico-gold', 10)} ${partnerNeedW}</span>
             </h4>
             ${needUpgFor2ndPartner ? `<div class="assoc-upg-lock-tip">${svgIcon('lock', 'ico-rose', 11)} 第 3 座合作园需先升级至少 1 张行动卡</div>` : ''}
             <div class="partner-vflags-row">${partnersHTML}</div>
@@ -3504,7 +3562,7 @@ class ArkNovaApp {
           <div class="assoc-box assoc-tier-box ${canSend('university') ? 'is-ready' : ''}">
             <h4>
               <span class="title-with-ico"><span class="assoc-str-tag">4</span> 缔结${terms.universities}</span>
-              <span class="assoc-sub-count">已签 ${player.universities.length}/3 · ${svgIcon('worker', 'ico-gold', 10)} ${uniNeedW}</span>
+              <span class="assoc-sub-count">各 1 在场·休补 · 已签 ${player.universities.length}/3 · ${svgIcon('worker', 'ico-gold', 10)} ${uniNeedW}</span>
             </h4>
             <div class="uni-badges-stack">${unisHTML}</div>
           </div>

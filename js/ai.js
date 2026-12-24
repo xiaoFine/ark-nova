@@ -432,43 +432,94 @@ export class ArkNovaAI {
   _tryAssociationGrowth(player) {
     if (player.availableWorkers < 1) return false;
     const pack = this.engine.getPack();
+    const state = this.engine.state;
     const baseStr = this.engine.getActionStrength(player, 'association', 0);
 
-    // 优先考虑强度 4 拿合作大学/魔法机构
+    // 优先考虑强度 4 抢占在场合作大学/魔法机构（按手牌容量、科研前置与声望里程碑动态评分）
+    const uniUsedCount = player.assocTasksUsedThisBreak.filter(t => t === 'university').length;
+    const uniNeedWorkers = uniUsedCount >= 1 ? 2 : 1;
     if (
       baseStr >= 4 &&
       player.universities.length < 3 &&
-      !player.assocTasksUsedThisBreak.includes('university')
+      uniUsedCount < 2 &&
+      player.availableWorkers >= uniNeedWorkers
     ) {
-      const availUni = pack.universities.find(u =>
-        !player.universities.includes(u.id) && (this.engine.state.uniPool[u.id] || 0) > 0
-      );
-      if (availUni) {
+      const needSciInHand = player.hand.filter(c =>
+        Array.isArray(c.prereqTags) && c.prereqTags.includes('science')
+      ).length;
+      const availUnis = pack.universities
+        .filter(u => !player.universities.includes(u.id) && (state.uniPool[u.id] || 0) > 0)
+        .map(u => {
+          let score = 10;
+          if ((u.handLimit || 0) > player.handLimit) {
+            score += player.hand.length >= player.handLimit ? 10 : 6;
+          }
+          if ((u.science || 0) > 0) {
+            score += (u.science * 2.5) + (needSciInHand * 4);
+          }
+          if ((u.rep || 0) > 0) {
+            const nextRep = player.reputation + u.rep;
+            score += u.rep * 2;
+            if ((player.reputation < 5 && nextRep >= 5) || (player.reputation < 8 && nextRep >= 8)) {
+              score += 7;
+            }
+          }
+          if (player.universities.length === 1) score += 5; // 第 2 所大学解锁行动卡升级
+          return { u, score };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      if (availUnis.length > 0) {
         const res = this.engine.executeAssociationAction({
           xBoost: 0,
           taskType: 'university',
-          targetId: availUni.id
+          targetId: availUnis[0].u.id
         });
         if (res.ok) return true;
       }
     }
 
-    // 强度 3 拿合作动物园/魔法学院 (匹配手牌大洲)
+    // 强度 3 抢占在场合作动物园/魔法学院（匹配手牌大洲、强制大洲前置与繁育计划需求）
+    const partnerUsedCount = player.assocTasksUsedThisBreak.filter(t => t === 'partner').length;
+    const partnerNeedWorkers = partnerUsedCount >= 1 ? 2 : 1;
+    const blocked3rdPartner = player.partners.length === 2 && !Object.values(player.actionUpgrades).some(Boolean);
     if (
       baseStr >= 3 &&
       player.partners.length < 4 &&
-      !player.assocTasksUsedThisBreak.includes('partner')
+      !blocked3rdPartner &&
+      partnerUsedCount < 2 &&
+      player.availableWorkers >= partnerNeedWorkers
     ) {
-      const handConts = player.hand.map(c => c.continent).filter(Boolean);
-      const allConts = [...new Set([...handConts, ...Object.keys(pack.continents)])];
-      const pick = allConts.find(cid =>
-        !player.partners.includes(cid) && (this.engine.state.partnerPool[cid] || 0) > 0
-      );
-      if (pick) {
+      const activeProjects = state.activeProjects || [];
+      const availConts = Object.keys(pack.continents)
+        .filter(cid => !player.partners.includes(cid) && (state.partnerPool[cid] || 0) > 0)
+        .map(cid => {
+          let score = 4;
+          for (const c of player.hand) {
+            if (c.continent === cid) {
+              score += 8;
+              if (c.reqPartner) score += 7;
+            }
+            if (c.type === 'project' && c.targetTag === cid) score += 6;
+          }
+          for (const prj of activeProjects) {
+            if (prj.targetTag === cid) score += 5;
+            if (prj.checkMode === 'breeding_program' && Array.isArray(prj.tiers)) {
+              if (prj.tiers.some(t => t.partnerReq === cid && ((prj.tierClaims?.[t.id] || []).length === 0))) {
+                score += 6;
+              }
+            }
+          }
+          if (player.partners.length === 1) score += 4; // 第 2 座合作园解锁行动卡升级
+          return { cid, score };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      if (availConts.length > 0) {
         const res = this.engine.executeAssociationAction({
           xBoost: 0,
           taskType: 'partner',
-          targetId: pick
+          targetId: availConts[0].cid
         });
         if (res.ok) return true;
       }
