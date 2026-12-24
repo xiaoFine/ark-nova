@@ -99,7 +99,7 @@ export const ACTION_DEFS = {
     lvl1Art: './assets/actions/act_association_l1.jpg',
     lvl2Art: './assets/actions/act_association_l2.jpg',
     lvl1Desc: '派遣1名协会员工执行强度 ≤ X 的协会任务：2(+2声望) / 3(合作动物园) / 4(合作大学) / 5(支持保护项目)。',
-    lvl2Desc: '可执行多个不同任务(总等级 ≤ X)，可直接从手牌打出并支持保护项目，且每次行动可额外捐款1次换取 +1🛡️ 保护点数！',
+    lvl2Desc: '可执行多个不同任务(总等级 ≤ X)，可直接从手牌打出并支持保护项目，且每次行动后若金币充足可弹出捐款选择，换取 +1🛡️ 保护点数并解锁 1 项版图每轮/即时奖励！',
     upgradeBadges: ['手牌直出并支持保护项目', '每次行动可捐款换 +1 保护']
   },
   sponsors: {

@@ -8540,6 +8540,95 @@ body.theme-wizarding .chronicle-card {
   box-shadow: 0 6px 16px rgba(217, 119, 6, 0.28);
 }
 
+.unlock-slot-card.is-selected {
+  border-color: #fde047 !important;
+  box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.72), 0 0 18px rgba(250, 204, 21, 0.36) !important;
+}
+
+.unlock-picked-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #2e0914;
+  background: linear-gradient(180deg, #fef08a 0%, #eab308 100%);
+  border: 1px solid #fef9c3;
+  border-radius: 999px;
+  padding: 0.5px 6px;
+}
+
+.donate-locked-hint.is-ready {
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+.donate-modal-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: linear-gradient(165deg, rgba(16, 46, 36, 0.72), rgba(8, 22, 20, 0.9));
+  border: 1px solid rgba(92, 224, 160, 0.42);
+}
+
+.donate-modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.donate-modal-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.donate-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(6, 13, 15, 0.78);
+  border: 1px solid rgba(201, 164, 92, 0.34);
+  color: var(--text-cream);
+}
+
+.donate-meta-pill strong {
+  color: #fffbeb;
+}
+
+.donate-meta-pill.is-cost {
+  border-color: rgba(251, 191, 36, 0.56);
+  color: #fde68a;
+}
+
+.donate-meta-pill.is-reward {
+  background: rgba(16, 78, 52, 0.56);
+  border-color: rgba(110, 231, 183, 0.62);
+  color: #d1fae5;
+}
+
+.donate-modal-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(16, 62, 42, 0.38);
+  border: 1px solid rgba(92, 224, 160, 0.42);
+  font-size: 12px;
+  color: var(--text-cream);
+}
+
 .unlock-slot-head {
   display: flex;
   align-items: center;

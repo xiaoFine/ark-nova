@@ -9,16 +9,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.7-5';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-5';
-import { ArkNovaEngine } from './engine.js?v=3.4.7-5';
-import { ArkNovaAI } from './ai.js?v=3.4.7-5';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7-5';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-5';
+} from './data.js?v=3.4.7-6';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-6';
+import { ArkNovaEngine } from './engine.js?v=3.4.7-6';
+import { ArkNovaAI } from './ai.js?v=3.4.7-6';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7-6';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-6';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-5';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-5';
-import { AssetCacheManager } from './assetCache.js?v=3.4.7-5';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-6';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-6';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7-6';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -2304,8 +2304,7 @@ class ArkNovaApp {
       focusedPlayIndex: 0,
       selectHint: '',
       stagedTask: null,
-      assocError: '',
-      donate: false
+      assocError: ''
     };
 
     if (actionId === 'build') {
@@ -2862,10 +2861,10 @@ class ArkNovaApp {
             <span>可用协会员工：<strong>${player.availableWorkers} / ${player.totalWorkers}</strong> · 请在上方【国际动物园协会版图】点击要执行的任务（强度 ≤ <strong>${totalStr}</strong>）</span>
           </span>
           ${upgraded ? `
-            <label class="title-with-ico" style="font-size:11.5px;cursor:pointer;color:var(--brass-bright);">
-              <input type="checkbox" id="chk-assoc-donate" ${act.donate ? 'checked' : ''} ${player.coins < dCost ? 'disabled' : ''} />
-              <span>顺带向基金会捐款 ${dCost} ${svgIcon('coin', 'inline-ico ico-gold', 12)} 换取 +1 ${svgIcon('conservation', 'inline-ico ico-emerald', 12)} 保护点</span>
-            </label>
+            <span class="title-with-ico" style="font-size:11px;color:var(--brass-bright);">
+              ${svgIcon('conservation', 'ico-emerald', 12)}
+              <span>协会 II：任务完成后可弹出捐款选择（${dCost} ${svgIcon('coin', 'inline-ico ico-gold', 11)} 换 +1 保护与版图奖励）</span>
+            </span>
           ` : ''}
         </div>
       `;
@@ -3138,13 +3137,6 @@ class ArkNovaApp {
           this.onStateUpdated(this.engine.state);
         }
       });
-    } else if (act.id === 'association') {
-      const chkDonate = document.getElementById('chk-assoc-donate');
-      if (chkDonate) {
-        chkDonate.addEventListener('change', e => {
-          act.donate = e.target.checked;
-        });
-      }
     } else if (act.id === 'sponsors') {
       document.getElementById('btn-sponsor-break').addEventListener('click', () => {
         const boost = act.xBoost;
@@ -3465,18 +3457,20 @@ class ArkNovaApp {
       `;
     }).join('');
 
-    // 协会 II 基金会捐款价格阶梯轨道
+    // 协会 II 基金会捐款价格阶梯轨道（只读提示；满足条件时行动后自动弹出捐款与版图奖励选择）
     const dIdx = Math.min(state.donationIndex, DONATION_COSTS.length - 1);
     const dCost = DONATION_COSTS[dIdx];
     const canAffordDonate = player.coins >= dCost;
-    const donateActive = Boolean(isAssocMode && upgraded && act.donate && canAffordDonate);
-    if (act && act.donate && !canAffordDonate) {
-      act.donate = false;
-    }
     const ladderStepsHTML = DONATION_COSTS.slice(0, 6).map((cost, idx) => {
       const cls = idx < state.donationIndex ? 'is-spent' : idx === dIdx ? 'is-current' : '';
       return `<span class="donate-step ${cls}">${cost}${svgIcon('ark_currency', 'inline-ico', 8)}</span>`;
     }).join('');
+
+    const donateHintText = !upgraded
+      ? `升级【${terms.association} II】后，每次行动后可捐款 +1 保护并解锁版图奖励`
+      : canAffordDonate
+        ? `协会 II 已就绪：执行任务后弹出捐款与版图奖励选择（-${dCost} ➔ +1 保护）`
+        : `当前捐款需 ${dCost}（持有 ${player.coins}，金币满足时行动后自动弹出）`;
 
     const donateStripHTML = `
       <div class="assoc-donate-strip ${upgraded ? 'is-unlocked' : ''}">
@@ -3484,20 +3478,7 @@ class ArkNovaApp {
           <span class="title-with-ico donate-title">${svgIcon('conservation', 'ico-emerald', 13)} ${isWiz ? '魔法部保护基金捐款轨' : '基金会捐款阶梯'}</span>
           <div class="donate-ladder">${ladderStepsHTML}</div>
         </div>
-        ${isAssocMode && upgraded ? `
-          <button
-            type="button"
-            id="btn-assoc-donate-toggle"
-            class="brass-btn donate-toggle-btn ${donateActive ? 'active' : ''}"
-            ${canAffordDonate ? '' : 'disabled'}
-            title="${canAffordDonate ? `本次行动顺带捐款 ${dCost} 金币换取 +1 保护点` : `金币不足（需要 ${dCost}，当前 ${player.coins}）`}"
-          >
-            ${svgIcon(donateActive ? 'check' : 'coin', donateActive ? 'ico-emerald' : 'ico-gold', 13)}
-            <span>${donateActive ? `已勾选捐款 -${dCost} ➔ +1 保护` : `顺带捐款 ${dCost} ➔ +1 保护点`}</span>
-          </button>
-        ` : `
-          <span class="donate-locked-hint">${upgraded ? `当前最低捐款 ${dCost} 换 +1 保护点` : `升级【${terms.association} II】后每次行动可顺带捐款 +1 保护`}</span>
-        `}
+        <span class="donate-locked-hint ${upgraded && canAffordDonate ? 'is-ready' : ''}">${donateHintText}</span>
       </div>
     `;
 
@@ -3511,7 +3492,7 @@ class ArkNovaApp {
         ? `<span class="assoc-staged-summary">
              ${svgIcon('check', 'ico-emerald', 13)}
              <span>已预选：<strong>${staged.label}</strong></span>
-             <small>· 消耗 ${staged.needWorkers} 名员工${donateActive ? ` · 顺带捐款 -${dCost}` : ''}</small>
+             <small>· 消耗 ${staged.needWorkers} 名员工</small>
            </span>`
         : `<span class="assoc-idle-hint">${svgIcon('bolt', 'ico-gold', 12)} 点击上方亮起任务卡片预选，再点右侧「确认派遣执行」（再次点击同一卡片可快捷执行）</span>`;
 
@@ -3654,14 +3635,6 @@ class ArkNovaApp {
           this.engine.executeGainXToken('association');
         });
       }
-      const btnDonate = document.getElementById('btn-assoc-donate-toggle');
-      if (btnDonate) {
-        btnDonate.addEventListener('click', () => {
-          act.donate = !act.donate;
-          act.assocError = '';
-          this.onStateUpdated(this.engine.state);
-        });
-      }
       const btnConfirm = document.getElementById('btn-assoc-confirm');
       if (btnConfirm) {
         btnConfirm.addEventListener('click', () => {
@@ -3758,10 +3731,8 @@ class ArkNovaApp {
     if (!this.activeAction || this.activeAction.id !== 'association') return;
     const act = this.activeAction;
     const xBoost = act.xBoost;
-    const donate = act.donate;
     const res = this.engine.executeAssociationAction({
       xBoost,
-      donate,
       taskType: params.taskType,
       targetId: params.targetId ?? null,
       fromHandCardId: params.fromHandCardId ?? null,
@@ -5319,6 +5290,113 @@ class ArkNovaApp {
           });
         });
       }
+    }
+
+    // 类型D2：协会 II 捐款多步弹出选择（捐款 -dCost ➔ +1 保护点 + 选择 1 项版图左侧每轮/即时奖励）
+    else if (item.type === 'assoc_donation') {
+      const dIdx = Math.min(state.donationIndex, DONATION_COSTS.length - 1);
+      const dCost = DONATION_COSTS[dIdx];
+      const availOpts = (item.options || []).filter(b => !player.unlockedBonuses.includes(b.id));
+      const validIds = new Set(availOpts.map(b => b.id));
+      let curSel = [...this.decisionSelection][0] || null;
+      if (curSel && !validIds.has(curSel)) {
+        this.decisionSelection.clear();
+        curSel = null;
+      }
+
+      const ladderHTML = DONATION_COSTS.slice(0, 6).map((cost, idx) => {
+        const cls = idx < state.donationIndex ? 'is-spent' : idx === dIdx ? 'is-current' : '';
+        return `<span class="donate-step ${cls}">${cost}${svgIcon('ark_currency', 'inline-ico', 8)}</span>`;
+      }).join('');
+
+      const recurringOpts = availOpts.filter(b => b.timing === 'recurring');
+      const instantOpts = availOpts.filter(b => b.timing !== 'recurring');
+      const renderDonateBonusCard = b => {
+        const isRec = b.timing === 'recurring';
+        const isSel = curSel === b.id;
+        return `
+          <button type="button" class="assoc-token-btn unlock-slot-card ${isRec ? 'is-recurring' : 'is-instant'} ${isSel ? 'is-selected' : ''} btn-donate-bonus-pick" data-bid="${b.id}">
+            <div class="unlock-slot-head">
+              <span class="unlock-timing-pill ${isRec ? 'is-recurring' : 'is-instant'}">
+                ${svgIcon(isRec ? 'coffee' : 'bolt', '', 10)}
+                <span>${isRec ? '每轮休息' : '即时一次'}</span>
+              </span>
+              ${isSel ? `<span class="unlock-picked-badge">${svgIcon('check', '', 10)} 已选</span>` : ''}
+            </div>
+            <div class="title-with-ico unlock-slot-title">
+              ${formatGameText(b.icon, 'dark', 15)} <span>${formatGameText(b.name, 'dark', 13)}</span>
+            </div>
+            <small class="unlock-slot-desc">${formatGameText(b.desc, 'dark', 11)}</small>
+          </button>
+        `;
+      };
+
+      const bonusSectionHTML = availOpts.length > 0
+        ? `
+          <div class="unlock-progress-bar">
+            <span>已解锁版图左侧槽位 <strong>${player.unlockedBonuses.length} / 7</strong></span>
+            <span class="unlock-progress-hint">若选择捐款，请先点选下方 1 项「紫色每轮休息」或「黄色一次性即时」奖励</span>
+          </div>
+          ${recurringOpts.length > 0 ? `
+            <div class="unlock-tier-section is-recurring">
+              <div class="unlock-tier-head">${svgIcon('coffee', '', 12)} <span>紫色收入槽 · 每轮休息持续奖励（解锁即得 + 每次休息重复）</span></div>
+              <div class="unlock-cards-grid">${recurringOpts.map(renderDonateBonusCard).join('')}</div>
+            </div>
+          ` : ''}
+          ${instantOpts.length > 0 ? `
+            <div class="unlock-tier-section is-instant">
+              <div class="unlock-tier-head">${svgIcon('bolt', '', 12)} <span>黄色爆发槽 · 一次性即时奖励（仅本次立即生效）</span></div>
+              <div class="unlock-cards-grid">${instantOpts.map(renderDonateBonusCard).join('')}</div>
+            </div>
+          ` : ''}
+        `
+        : `<div class="donate-modal-note">${svgIcon('check', 'ico-emerald', 13)} 版图左侧 7 个奖励槽位已全部解锁；本次捐款仍可花费 <strong>${dCost} 金币</strong> 换取 <strong>+1 保护点</strong>。</div>`;
+
+      body.innerHTML = `
+        <div class="donate-modal-banner">
+          <div class="donate-modal-top">
+            <span class="title-with-ico donate-title">${svgIcon('conservation', 'ico-emerald', 13)} 基金会捐款阶梯</span>
+            <div class="donate-ladder">${ladderHTML}</div>
+          </div>
+          <div class="donate-modal-pills">
+            <span class="donate-meta-pill is-wallet">${svgIcon('coin', 'ico-gold', 11)} 当前持有 <strong>${player.coins}</strong></span>
+            <span class="donate-meta-pill is-cost">${svgIcon('coin', 'ico-gold', 11)} 本次捐款 <strong>-${dCost}</strong></span>
+            <span class="donate-meta-pill is-reward">${svgIcon('conservation', 'ico-emerald', 11)} 立即 <strong>+1 保护点</strong>${availOpts.length > 0 ? ' · 并解锁 1 项版图奖励' : ''}</span>
+          </div>
+        </div>
+        ${bonusSectionHTML}
+      `;
+
+      body.querySelectorAll('.btn-donate-bonus-pick').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const bid = btn.dataset.bid;
+          if (this.decisionSelection.has(bid)) {
+            this.decisionSelection.delete(bid);
+          } else {
+            this.decisionSelection.clear();
+            this.decisionSelection.add(bid);
+          }
+          this._renderDecisionModal(this.engine.state);
+        });
+      });
+
+      const confirmLabel = availOpts.length > 0
+        ? (curSel ? `确认捐款 -${dCost}（+1 保护 + 解锁所选）` : `请先选择 1 项每轮或即时奖励`)
+        : `确认捐款 -${dCost}（+1 保护点）`;
+
+      footer.innerHTML = `
+        <button type="button" id="btn-donate-skip" class="brass-btn">暂不捐款，跳过</button>
+        <button type="button" id="btn-donate-confirm" class="brass-btn gold-cta" ${availOpts.length > 0 && !curSel ? 'disabled' : ''}>
+          ${svgIcon('conservation', 'ico-ivory', 14)} <span>${confirmLabel}</span>
+        </button>
+      `;
+      document.getElementById('btn-donate-skip').addEventListener('click', () => {
+        this.engine.resolvePendingDecision(item.id, { donate: false });
+      });
+      document.getElementById('btn-donate-confirm').addEventListener('click', () => {
+        const picked = [...this.decisionSelection][0] || null;
+        this.engine.resolvePendingDecision(item.id, { donate: true, bonusId: picked });
+      });
     }
 
     // 类型E：机敏滑移任意行动卡到 1 号槽位

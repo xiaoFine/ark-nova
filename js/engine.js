@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-5';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-6';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
@@ -1052,6 +1052,14 @@ export class ArkNovaEngine {
           this.state.pendingQueue.shift();
           continue;
         }
+      } else if (item.type === 'assoc_donation') {
+        const dCost = DONATION_COSTS[Math.min(this.state.donationIndex, DONATION_COSTS.length - 1)];
+        if (!this.isActionUpgraded(player, 'association') || player.coins < dCost) {
+          this.state.pendingQueue.shift();
+          continue;
+        }
+        item.cost = dCost;
+        item.options = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
       } else if (item.type === 'discard_to_limit') {
         const need = Math.min(item.discardCount || 0, player.hand.length);
         if (need <= 0) {
@@ -4839,13 +4847,35 @@ export class ArkNovaEngine {
       return { ok: false, reason: '未知的协会任务类型' };
     }
 
-    // 协会 II 级特权：捐款换取 +1 保护点
-    if (donate && upgraded) {
+    // 协会 II 级特权：捐款换取 +1 保护点并解锁 1 项版图左侧每轮/即时奖励（人类改为行动后弹出多步选择）
+    if (upgraded) {
       const dCost = DONATION_COSTS[Math.min(this.state.donationIndex, DONATION_COSTS.length - 1)];
-      if (player.coins >= dCost) {
-        player.coins -= dCost;
-        this.state.donationIndex += 1;
-        this.gainConservation(player, 1, `向野生动物基金会捐款 ${dCost}💰`);
+      if (player.isAI) {
+        if (donate && player.coins >= dCost) {
+          player.coins -= dCost;
+          this.state.donationIndex += 1;
+          this.gainConservation(player, 1, `向野生动物基金会捐款 ${dCost}💰`);
+          const availableBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
+          if (availableBonuses.length > 0) {
+            const pickId = this._pickAiConservationBonus(player, availableBonuses);
+            this._applyConservationUnlockBonus(player, pickId);
+          }
+        }
+      } else {
+        const remainingBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
+        const potentialCoinGain = taskType === 'project'
+          ? (remainingBonuses.some(b => b.id === 'coins_12') ? 12 : (remainingBonuses.some(b => b.id === 'rec_coins_5') ? 5 : 0))
+          : 0;
+        if (player.coins + potentialCoinGain >= dCost) {
+          this.state.pendingQueue.push({
+            id: this._nextDecisionId('assoc_donate'),
+            playerId: player.id,
+            type: 'assoc_donation',
+            cost: dCost,
+            options: remainingBonuses,
+            title: '🛡️ 协会 II 捐款特权 · 是否向基金会捐款？'
+          });
+        }
       }
     }
 
@@ -4868,6 +4898,17 @@ export class ArkNovaEngine {
     return { ok: true };
   }
 
+  _pickAiConservationBonus(player, availableBonuses) {
+    if (player.totalWorkers < 3 && availableBonuses.some(b => b.id === 'gain_worker')) {
+      return 'gain_worker';
+    }
+    const isLate = this.state.breaksCount >= 2 || this.state.finalRoundTriggered;
+    const pref = isLate
+      ? ['coins_12', 'x_tokens_3', 'rec_pouch_appeal', 'rec_snap', 'rec_coins_5', 'gain_worker', 'rec_enc_2']
+      : ['rec_coins_5', 'rec_enc_2', 'rec_snap', 'rec_pouch_appeal', 'gain_worker', 'coins_12', 'x_tokens_3'];
+    return pref.find(id => availableBonuses.some(b => b.id === id)) || availableBonuses[0].id;
+  }
+
   _claimProjectTier(player, project, tier) {
     project.tierClaims[tier.id].push(player.id);
     player.supportedProjectsCount += 1;
@@ -4886,16 +4927,7 @@ export class ArkNovaEngine {
     const availableBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
     if (availableBonuses.length > 0) {
       if (player.isAI) {
-        let pickId = availableBonuses[0].id;
-        if (player.totalWorkers < 3 && availableBonuses.some(b => b.id === 'gain_worker')) {
-          pickId = 'gain_worker';
-        } else {
-          const isLate = this.state.breaksCount >= 2 || this.state.finalRoundTriggered;
-          const pref = isLate
-            ? ['coins_12', 'x_tokens_3', 'rec_pouch_appeal', 'rec_snap', 'rec_coins_5', 'gain_worker', 'rec_enc_2']
-            : ['rec_coins_5', 'rec_enc_2', 'rec_snap', 'rec_pouch_appeal', 'gain_worker', 'coins_12', 'x_tokens_3'];
-          pickId = pref.find(id => availableBonuses.some(b => b.id === id)) || availableBonuses[0].id;
-        }
+        const pickId = this._pickAiConservationBonus(player, availableBonuses);
         this._applyConservationUnlockBonus(player, pickId);
       } else {
         this.state.pendingQueue.push({
@@ -5082,6 +5114,32 @@ export class ArkNovaEngine {
       } else {
         player.coins += 4;
         this.log(`💰 ${player.name} 领取 +4 💰 版图保护奖励补偿。`);
+      }
+    } else if (item.type === 'assoc_donation') {
+      if (safePayload.donate) {
+        const dCost = DONATION_COSTS[Math.min(this.state.donationIndex, DONATION_COSTS.length - 1)];
+        if (player.coins < dCost) {
+          return { ok: false, reason: `金币不足（需要 ${dCost} 金币）` };
+        }
+        const availBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
+        let chosenBonusId = null;
+        if (availBonuses.length > 0) {
+          const candidateId = LEGACY_UNLOCK_BONUS_ALIASES[safePayload.bonusId] || safePayload.bonusId;
+          if (!candidateId || !availBonuses.some(b => b.id === candidateId)) {
+            return { ok: false, reason: '请先选择 1 项版图左侧每轮或即时奖励' };
+          }
+          chosenBonusId = candidateId;
+        }
+        player.coins -= dCost;
+        this.state.donationIndex += 1;
+        this.onSound('coin');
+        this.gainConservation(player, 1, `向野生动物基金会捐款 ${dCost}💰`);
+        if (chosenBonusId) {
+          this._applyConservationUnlockBonus(player, chosenBonusId);
+        }
+        if (this.state.lastTurnSummary && this.state.lastTurnSummary.kind === 'association' && this.state.lastTurnSummary.actor && this.state.lastTurnSummary.actor.id === player.id) {
+          this.state.lastTurnSummary.subtitle = `${this.state.lastTurnSummary.subtitle || ''} · 捐款 -${dCost} 换 +1 保护`.replace(/^\s*·\s*/, '');
+        }
       }
     } else if (item.type === 'clever_slide') {
       if (safePayload.actionId) {
