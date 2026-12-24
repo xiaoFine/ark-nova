@@ -60,8 +60,11 @@ export const ACTION_DEFS = {
     en: 'CARDS',
     icon: '📖',
     accent: '#0284c7',
+    lvl1Art: './assets/actions/act_cards_l1.jpg',
+    lvl2Art: './assets/actions/act_cards_l2.jpg',
     lvl1Desc: '推进咖啡杯2格。依强度X从牌库抽牌并弃牌；强度5可改为直接拿取(Snap)展示区声望范围内的1张牌。',
-    lvl2Desc: '推进咖啡杯2格。可在强度3+直接拿取展示区牌；从牌库抽牌数量+1，且可在声望范围内从展示区抓牌！声望上限解锁至15。'
+    lvl2Desc: '推进咖啡杯2格。可在强度3+直接拿取展示区牌；从牌库抽牌数量+1，且可在声望范围内从展示区抓牌！声望上限解锁至15。',
+    upgradeBadges: ['声望上限解锁至 15', '收藏夹混合自选抓牌', '强度 3+ 直接截胡']
   },
   build: {
     id: 'build',
@@ -69,8 +72,11 @@ export const ACTION_DEFS = {
     en: 'BUILD',
     icon: '🏗️',
     accent: '#b45309',
+    lvl1Art: './assets/actions/act_build_l1.jpg',
+    lvl2Art: './assets/actions/act_build_l2.jpg',
     lvl1Desc: '支付 2💰/格，建造1座最大尺寸 ≤ X 的标准围栏、爱宠动物园(3格)、售货亭(1格)或凉亭(1格)。',
-    lvl2Desc: '可建造多座不同建筑（总尺寸 ≤ X），解锁大型鸟舍(5格)、爬行馆(5格)以及版图II级施工保护区！'
+    lvl2Desc: '可建造多座不同建筑（总尺寸 ≤ X），解锁大型鸟舍(5格)、爬行馆(5格)以及版图II级施工保护区！',
+    upgradeBadges: ['单次可建多座不同建筑', '解锁大型鸟舍与爬行馆', '解锁版图建造 II 特区']
   },
   animals: {
     id: 'animals',
@@ -78,8 +84,11 @@ export const ACTION_DEFS = {
     en: 'ANIMALS',
     icon: '🐾',
     accent: '#ca8a04',
+    lvl1Art: './assets/actions/act_animals_l1.jpg',
+    lvl2Art: './assets/actions/act_animals_l2.jpg',
     lvl1Desc: '从手牌打出动物入驻空围栏（强度 2~4 打出 1 张；强度 5 可打出至多 2 张）。',
-    lvl2Desc: '强度 3~4 打出1张，强度 5 打出2张；可直接从中央展示区(声望范围内，额外支付展位费)打出动物，并获得+1声望(强度5)！'
+    lvl2Desc: '强度 3~4 打出1张，强度 5 打出2张；可直接从中央展示区(声望范围内，额外支付展位费)打出动物，并获得+1声望(强度5)！',
+    upgradeBadges: ['解锁 II 级旗舰动物卡', '可从收藏夹直接引进', '强度 5 额外 +1 声望']
   },
   association: {
     id: 'association',
@@ -87,8 +96,11 @@ export const ACTION_DEFS = {
     en: 'ASSOCIATION',
     icon: '🤝',
     accent: '#0f766e',
+    lvl1Art: './assets/actions/act_association_l1.jpg',
+    lvl2Art: './assets/actions/act_association_l2.jpg',
     lvl1Desc: '派遣1名协会员工执行强度 ≤ X 的协会任务：2(+2声望) / 3(合作动物园) / 4(合作大学) / 5(支持保护项目)。',
-    lvl2Desc: '可执行多个不同任务(总等级 ≤ X)，可直接从手牌打出并支持保护项目，且每次行动可额外捐款1次换取 +1🛡️ 保护点数！'
+    lvl2Desc: '可执行多个不同任务(总等级 ≤ X)，可直接从手牌打出并支持保护项目，且每次行动可额外捐款1次换取 +1🛡️ 保护点数！',
+    upgradeBadges: ['手牌直出并支持保护项目', '每次行动可捐款换 +1 保护']
   },
   sponsors: {
     id: 'sponsors',
@@ -96,8 +108,11 @@ export const ACTION_DEFS = {
     en: 'SPONSORS',
     icon: '🏛️',
     accent: '#1d4ed8',
+    lvl1Art: './assets/actions/act_sponsors_l1.jpg',
+    lvl2Art: './assets/actions/act_sponsors_l2.jpg',
     lvl1Desc: '从手牌打出1张等级 ≤ X 的赞助商卡；或放弃出牌改为推进咖啡杯 X 格并获得 X 金币 💰。',
-    lvl2Desc: '可从手牌或展示区打出总等级 ≤ X+1 的多张赞助商卡；或推进咖啡杯 X 格并获得 2X 金币 💰！'
+    lvl2Desc: '可从手牌或展示区打出总等级 ≤ X+1 的多张赞助商卡；或推进咖啡杯 X 格并获得 2X 金币 💰！',
+    upgradeBadges: ['等级上限 X+1 且可出多张', '可从收藏夹直接打出', '休息筹款收益翻倍 (2X)']
   }
 };
 

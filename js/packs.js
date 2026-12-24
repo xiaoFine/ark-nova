@@ -540,28 +540,43 @@ export const WIZARDING_UNIVERSITIES = [
 export const WIZARDING_ACTION_DEFS = {
   cards: {
     id: 'cards', name: '典籍', en: 'TOMES', icon: '📖', accent: '#0284c7',
+    lvl1Art: './assets/actions/wact_cards_l1.jpg',
+    lvl2Art: './assets/actions/wact_cards_l2.jpg',
     lvl1Desc: '推进黄油啤酒 2 格。依强度 X 从奇兽牌库抽牌并弃牌；强度 5 可直接从奇兽名录拿取 1 张牌。',
-    lvl2Desc: '推进黄油啤酒 2 格。强度 3+ 可无视部望直接从奇兽名录截胡 1 张牌；抓牌数 +1，且可在部望范围内自选奇兽名录卡牌混合抓牌！部望上限解锁至 15。'
+    lvl2Desc: '推进黄油啤酒 2 格。强度 3+ 可无视部望直接从奇兽名录截胡 1 张牌；抓牌数 +1，且可在部望范围内自选奇兽名录卡牌混合抓牌！部望上限解锁至 15。',
+    upgradeBadges: ['部望上限解锁至 15', '名录混合自选抓牌', '强度 3+ 直接截胡']
   },
   build: {
     id: 'build', name: '施法建造', en: 'CONJURE', icon: '🏗️', accent: '#b45309',
+    lvl1Art: './assets/actions/wact_build_l1.jpg',
+    lvl2Art: './assets/actions/wact_build_l2.jpg',
     lvl1Desc: '支付 2 加隆/格，施展无痕伸展咒建造 1 座尺寸 ≤ X 的魔法生态箱、海格萌兽场、霍格莫德小铺或魔法凉亭。',
-    lvl2Desc: '可建造多座不同魔法建筑（总尺寸 ≤ X），解锁雷鸟玻璃穹顶(5格)、火龙岩窟(5格)与禁林高危保护区！'
+    lvl2Desc: '可建造多座不同魔法建筑（总尺寸 ≤ X），解锁雷鸟玻璃穹顶(5格)、火龙岩窟(5格)与禁林高危保护区！',
+    upgradeBadges: ['单次可建多座魔法建筑', '解锁雷鸟穹顶与火龙岩窟', '解锁禁林 II 级特区']
   },
   animals: {
     id: 'animals', name: '奇兽', en: 'BEASTS', icon: '🐾', accent: '#ca8a04',
+    lvl1Art: './assets/actions/wact_animals_l1.jpg',
+    lvl2Art: './assets/actions/wact_animals_l2.jpg',
     lvl1Desc: '安置手牌神奇动物入驻空生态箱（强度 2~4 安置 1 只；强度 5 安置至多 2 只）。',
-    lvl2Desc: '强度 5 可安置 2 只并额外获得 +1 部望；可直接从奇兽名录声望范围内召唤奇兽！'
+    lvl2Desc: '强度 5 可安置 2 只并额外获得 +1 部望；可直接从奇兽名录声望范围内召唤奇兽！',
+    upgradeBadges: ['解锁 II 级高危奇兽卡', '可从奇兽名录直接召唤', '强度 5 额外 +1 部望']
   },
   association: {
     id: 'association', name: '魔法部', en: 'MINISTRY', icon: '🤝', accent: '#0f766e',
+    lvl1Art: './assets/actions/wact_association_l1.jpg',
+    lvl2Art: './assets/actions/wact_association_l2.jpg',
     lvl1Desc: '派遣部员执行强度 ≤ X 的魔法部任务：2(+2部望) / 3(五大魔法学院结盟) / 4(魔法研究机构) / 5(支持神奇动物保育计划)。',
-    lvl2Desc: '可直接从手牌打出并支持魔法保育计划，且每次行动可额外向古灵阁保育基金捐款换取 +1 保育评级！'
+    lvl2Desc: '可直接从手牌打出并支持魔法保育计划，且每次行动可额外向古灵阁保育基金捐款换取 +1 保育评级！',
+    upgradeBadges: ['手牌直出魔法保育计划', '每次行动可向古灵阁捐款 +1 保育']
   },
   sponsors: {
     id: 'sponsors', name: '支援机构', en: 'PATRONS', icon: '🏛️', accent: '#1d4ed8',
+    lvl1Art: './assets/actions/wact_sponsors_l1.jpg',
+    lvl2Art: './assets/actions/wact_sponsors_l2.jpg',
     lvl1Desc: '打出 1 张等级 ≤ X 的魔法支援机构卡；或改为推进黄油啤酒 X 格并筹集 X 加隆。',
-    lvl2Desc: '可从手牌或名录打出等级 ≤ X+1 的支援机构；或推进黄油啤酒 X 格筹集 2X 加隆！'
+    lvl2Desc: '可从手牌或名录打出等级 ≤ X+1 的支援机构；或推进黄油啤酒 X 格筹集 2X 加隆！',
+    upgradeBadges: ['等级上限 X+1 且可出多张', '可从奇兽名录直接打出', '黄油啤酒筹款翻倍 (2X)']
   }
 };
 
@@ -2315,6 +2330,15 @@ export function buildActivePack({ themeId = 'real_world', marineExpansion = fals
     deckProjects = fullDeckProjects.filter(c => !MARINE_2P_TRIM.has(c.id) && !MARINE_1P_EXTRA_TRIM.has(c.id));
   }
 
+  const marineActionDefs = {
+    ...ACTION_DEFS,
+    build: {
+      ...ACTION_DEFS.build,
+      lvl2Desc: '可建造多座不同建筑（总尺寸 ≤ X），解锁大型鸟舍(5格)、爬行馆(5格)、深海穹顶水族馆(5格)以及版图II级施工保护区！',
+      upgradeBadges: ['单次可建多座不同建筑', '解锁鸟舍/爬行馆/深海水族馆', '解锁版图建造 II 特区']
+    }
+  };
+
   return {
     themeId: 'real_world',
     marineExpansion: true,
@@ -2322,7 +2346,7 @@ export function buildActivePack({ themeId = 'real_world', marineExpansion = fals
     continents: { ...CONTINENTS },
     categories: { ...CATEGORIES, ...MARINE_EXTRA_CATEGORIES },
     universities: UNIVERSITIES,
-    actionDefs: ACTION_DEFS,
+    actionDefs: marineActionDefs,
     buildingCatalog: [...BUILDING_CATALOG, ...MARINE_EXTRA_BUILDINGS],
     buildingShapes: { ...BUILDING_SHAPES, ...MARINE_EXTRA_SHAPES },
     maps: [...ZOO_MAPS, MARINE_MAP_C],

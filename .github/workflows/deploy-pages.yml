@@ -34,7 +34,7 @@ jobs:
           mkdir -p _site/assets
           cp index.html sw.js manifest.webmanifest CHANGELOG.md .nojekyll _site/
           cp -R css js _site/
-          for dir in animals_cutout avatars cards cards_marine cards_wizarding cards_wizarding_anim iso; do
+          for dir in actions animals_cutout avatars cards cards_marine cards_wizarding cards_wizarding_anim iso; do
             cp -R "assets/$dir" "_site/assets/$dir"
           done
           cp assets/ui_redesign_concept.jpg _site/assets/ui_redesign_concept.jpg

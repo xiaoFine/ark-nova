@@ -4,10 +4,10 @@
 // 与 GitHub Pages 仓库子路径部署 (统一基于 document.baseURI 规范化 URL)
 // ============================================================================
 
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.5';
-import { resolveArtUrl } from './artwork.js?v=3.4.5';
-import { BASE_ISO_ASSET_URLS } from './mapRenderer.js?v=3.4.5';
-import { APP_VERSION, ART_CACHE_NAME } from './version.js?v=3.4.5';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.6';
+import { resolveArtUrl } from './artwork.js?v=3.4.6';
+import { BASE_ISO_ASSET_URLS } from './mapRenderer.js?v=3.4.6';
+import { APP_VERSION, ART_CACHE_NAME } from './version.js?v=3.4.6';
 
 const IMAGE_EXT_RE = /\.(?:jpg|jpeg|png|webp|gif|svg|avif|ico)$/i;
 const AVG_ASSET_BYTES_FALLBACK = 89500; // Safari 旧版不支持 storage.estimate 时的均值估算 (~87KB/张)
@@ -146,6 +146,10 @@ export class AssetCacheManager {
 
     for (const cfg of configs) {
       const pack = buildActivePack(cfg);
+      for (const ad of Object.values(pack.actionDefs || {})) {
+        if (ad && ad.lvl1Art) rawList.push(resolveArtUrl(ad.lvl1Art));
+        if (ad && ad.lvl2Art) rawList.push(resolveArtUrl(ad.lvl2Art));
+      }
       const cards = [
         ...(pack.animals || []),
         ...(pack.sponsors || []),

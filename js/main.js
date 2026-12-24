@@ -8,16 +8,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.5';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.5';
-import { ArkNovaEngine } from './engine.js?v=3.4.5';
-import { ArkNovaAI } from './ai.js?v=3.4.5';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.5';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.5';
+} from './data.js?v=3.4.6';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.6';
+import { ArkNovaEngine } from './engine.js?v=3.4.6';
+import { ArkNovaAI } from './ai.js?v=3.4.6';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.6';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.6';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.5';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.5';
-import { AssetCacheManager } from './assetCache.js?v=3.4.5';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.6';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.6';
+import { AssetCacheManager } from './assetCache.js?v=3.4.6';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -292,7 +292,7 @@ class ArkNovaApp {
       return;
     }
 
-    const total = st.totalCount || 394;
+    const total = st.totalCount || 414;
     const cached = Math.min(total, st.cachedCount || 0);
     const pct = total > 0 ? Math.min(100, Math.round((cached / total) * 100)) : 0;
     if (fillEl) fillEl.style.width = `${pct}%`;
@@ -4782,7 +4782,11 @@ class ArkNovaApp {
     }
     modal.classList.remove('hidden');
 
-    if (this.activeDecisionId !== item.id) {
+    const cardBox = modal.querySelector('.decision-card');
+    const isSameDecision = this.activeDecisionId === item.id;
+    const savedModalScroll = isSameDecision && cardBox ? cardBox.scrollTop : 0;
+
+    if (!isSameDecision) {
       this.activeDecisionId = item.id;
       this.decisionSelection = new Set();
     }
@@ -4792,6 +4796,10 @@ class ArkNovaApp {
     const footer = document.getElementById('decision-footer');
     body.innerHTML = '';
     footer.innerHTML = '';
+    footer.classList.remove('hidden');
+    if (cardBox) {
+      cardBox.classList.toggle('is-upgrade-modal', item.type === 'upgrade_action');
+    }
 
     // 类型A：选牌类 (对 exactNeed 做 Math.min 安全钳制，杜绝牌库/手牌不足导致按钮永久灰掉)
     if (['initial_draft', 'pick_drawn_cards', 'discard_to_limit', 'pouch_cards', 'sunbathing_cards'].includes(item.type)) {
@@ -4878,7 +4886,7 @@ class ArkNovaApp {
       });
     }
 
-    // 类型B：升级行动卡 (达到 5选4 / 5卡上限时明确提供 +4 金币补偿按钮，绝不出现空弹窗)
+    // 类型B：升级行动卡 (上下列表 + 升级前后左右陈列 + 独立新卡图 + 每行内联选中/确认交互)
     else if (item.type === 'upgrade_action') {
       const canUpg = this.engine.canUpgradeMore(player);
       const maxUpg = this.engine.getMaxUpgrades();
@@ -4898,24 +4906,160 @@ class ArkNovaApp {
           this.engine.resolvePendingDecision(item.id, { actionId: null });
         });
       } else {
-        body.innerHTML = `
-          <div class="decision-choice-list">
-            ${unupgraded.map(actId => {
-              const d = this.engine.getPack().actionDefs[actId] || { name: actId, lvl2Desc: '' };
-              return `
-                <button class="assoc-token-btn btn-upg-pick" data-act="${actId}" style="flex:1;min-width:210px;border-color:var(--brass-gold);">
-                  <div class="title-with-ico" style="font-size:14px;color:var(--brass-bright);margin-bottom:4px;">
-                    ${svgIcon('upgrade', 'ico-gold', 15)} ${svgIcon(actId, 'ico-gold', 15)} 升级【${d.name} II 级】
+        const pack = this.engine.getPack();
+        const orderedUnupgraded = player.actionOrder.filter(k => !player.actionUpgrades[k]);
+        const alreadyUpgraded = player.actionOrder.filter(k => player.actionUpgrades[k]);
+
+        const curSel = [...this.decisionSelection][0] || null;
+        if (curSel && !orderedUnupgraded.includes(curSel)) {
+          this.decisionSelection.clear();
+        }
+        const selectedActId = [...this.decisionSelection][0] || null;
+
+        const upgradedChipsHTML = alreadyUpgraded.length > 0
+          ? alreadyUpgraded.map(aid => {
+              const ad = pack.actionDefs[aid] || { name: aid };
+              return `<span class="upg-done-chip">${svgIcon('check', 'ico-emerald', 10)} ${ad.name} II</span>`;
+            }).join('')
+          : `<span class="upg-none-chip">尚未升级任何行动卡</span>`;
+
+        const rowsHTML = orderedUnupgraded.map(actId => {
+          const d = pack.actionDefs[actId] || { name: actId, lvl1Desc: '', lvl2Desc: '' };
+          const slot = player.actionOrder.indexOf(actId) + 1;
+          const effStr = this.engine.getActionStrength(player, actId, 0);
+          const tok = (player.actionTokens && player.actionTokens[actId]) || {};
+          const isSelected = selectedActId === actId;
+
+          const tokPills = [];
+          if (tok.multiplier) tokPills.push(`<span class="upg-tok-pill is-mult">${svgIcon('multiplier', '', 9)} ×2</span>`);
+          if (tok.constriction) tokPills.push(`<span class="upg-tok-pill is-constrict">${svgIcon('constriction', '', 9)} -2</span>`);
+          if (tok.venom) tokPills.push(`<span class="upg-tok-pill is-venom">${svgIcon('venom', '', 9)} 毒</span>`);
+
+          const l1ArtHTML = d.lvl1Art
+            ? `<img src="${resolveArtUrl(d.lvl1Art)}" alt="${d.name} I" loading="eager" />`
+            : '';
+          const l2ArtHTML = d.lvl2Art
+            ? `<img src="${resolveArtUrl(d.lvl2Art)}" alt="${d.name} II" loading="eager" />`
+            : '';
+          const badgesHTML = Array.isArray(d.upgradeBadges) && d.upgradeBadges.length
+            ? `<div class="upg-delta-chips">${d.upgradeBadges.map(b => `<span class="upg-delta-chip">${svgIcon('check', '', 9)} ${b}</span>`).join('')}</div>`
+            : '';
+
+          const actionRailHTML = isSelected
+            ? `
+              <button type="button" class="brass-btn gold-cta btn-upg-row-confirm" data-confirm-act="${actId}">
+                ${svgIcon('check', 'ico-ivory', 14)} <span>确认升级</span>
+              </button>
+              <button type="button" class="btn-upg-row-cancel" data-cancel-act="${actId}">取消重选</button>
+            `
+            : `
+              <button type="button" class="brass-btn btn-upg-row-select" data-select-act="${actId}">
+                <span>选择此卡</span>
+              </button>
+            `;
+
+          return `
+            <div class="upg-row ${isSelected ? 'is-selected' : ''}" data-upg-row="${actId}" role="button" tabindex="0" aria-pressed="${isSelected ? 'true' : 'false'}">
+              <div class="upg-half is-lvl1">
+                <div class="upg-half-head">
+                  <span class="upg-lvl-badge is-l1">I 级 · 当前</span>
+                  <span class="upg-card-title">${svgIcon(actId, 'ico-sky', 14)} <strong>${d.name} I</strong></span>
+                  <span class="upg-slot-pill">当前 #${slot} 槽 (强度 ${effStr})</span>
+                  ${tokPills.join('')}
+                </div>
+                <div class="upg-half-body">
+                  <div class="upg-art-box is-l1">
+                    ${l1ArtHTML}
+                    <span class="upg-roman-watermark" aria-hidden="true">I</span>
                   </div>
-                  <div style="font-size:11.5px;color:var(--text-cream);font-weight:500;">${formatGameText(d.lvl2Desc, 'dark', 11)}</div>
-                </button>
-              `;
-            }).join('')}
+                  <div class="upg-desc-box">
+                    <p class="upg-desc-txt">${formatGameText(d.lvl1Desc, 'dark', 11)}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="upg-bridge" aria-hidden="true">
+                <div class="upg-bridge-medallion">
+                  ${svgIcon('upgrade', '', 13)}
+                  <span>I → II</span>
+                </div>
+              </div>
+
+              <div class="upg-half is-lvl2">
+                <div class="upg-half-head">
+                  <span class="upg-lvl-badge is-l2">${svgIcon('upgrade', '', 10)} II 级 · 升级后</span>
+                  <span class="upg-card-title">${svgIcon(actId, 'ico-gold', 14)} <strong>${d.name} II</strong></span>
+                </div>
+                <div class="upg-half-body">
+                  <div class="upg-art-box is-l2">
+                    ${l2ArtHTML}
+                    <span class="upg-roman-watermark" aria-hidden="true">II</span>
+                  </div>
+                  <div class="upg-desc-box">
+                    ${badgesHTML}
+                    <p class="upg-desc-txt is-l2">${formatGameText(d.lvl2Desc, 'dark', 11)}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="upg-row-actions">
+                ${actionRailHTML}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        body.innerHTML = `
+          <div class="upg-status-bar">
+            <div class="upg-status-left">
+              <span class="upg-quota-pill">第 ${player.upgradeCount + 1} / ${maxUpg} 张升级 · ${state.relaxedMode ? '爽玩 5选5' : '标准 5选4'}</span>
+              <span class="upg-done-group"><span class="upg-done-label">已升 II 级：</span>${upgradedChipsHTML}</span>
+            </div>
+            <span class="upg-hint-txt">点击行选中对比 · 在该行右侧直接确认</span>
           </div>
+          <div class="upg-rows-list">${rowsHTML}</div>
         `;
-        body.querySelectorAll('.btn-upg-pick').forEach(btn => {
-          btn.addEventListener('click', () => {
-            this.engine.resolvePendingDecision(item.id, { actionId: btn.dataset.act });
+
+        const selectRow = actId => {
+          if (!actId || this.decisionSelection.has(actId)) return;
+          this.decisionSelection.clear();
+          this.decisionSelection.add(actId);
+          this._renderDecisionModal(this.engine.state);
+        };
+
+        body.querySelectorAll('.upg-row').forEach(row => {
+          const aid = row.dataset.upgRow;
+          row.addEventListener('click', e => {
+            if (e.target.closest('.btn-upg-row-confirm, .btn-upg-row-cancel, .btn-upg-row-select')) return;
+            selectRow(aid);
+          });
+          row.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              selectRow(aid);
+            }
+          });
+        });
+
+        body.querySelectorAll('.btn-upg-row-select').forEach(btn => {
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
+            selectRow(btn.dataset.selectAct);
+          });
+        });
+
+        body.querySelectorAll('.btn-upg-row-cancel').forEach(btn => {
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
+            this.decisionSelection.clear();
+            this._renderDecisionModal(this.engine.state);
+          });
+        });
+
+        body.querySelectorAll('.btn-upg-row-confirm').forEach(btn => {
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
+            this.engine.resolvePendingDecision(item.id, { actionId: btn.dataset.confirmAct });
           });
         });
       }
@@ -5373,6 +5517,11 @@ class ArkNovaApp {
         this.engine.resolvePendingDecision(item.id, {});
       });
       footer.appendChild(fbBtn);
+    }
+
+    footer.classList.toggle('hidden', footer.innerHTML.trim() === '');
+    if (isSameDecision && cardBox) {
+      cardBox.scrollTop = savedModalScroll;
     }
   }
 
