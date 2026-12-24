@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-6';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-7';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
@@ -895,6 +895,52 @@ export class ArkNovaEngine {
       ? raw.pendingQueue.map(item => {
           if (!item) return item;
           const copy = { ...item };
+          if (copy.type === 'generic_option_pick' && copy.subKind === 'free_enc2_pick') {
+            const reason = copy.reason || '版图紫槽【每轮免费 2 格围栏】';
+            return {
+              id: copy.id || this._nextDecisionId('free_enc2'),
+              playerId: copy.playerId,
+              type: 'free_map_build',
+              subKind: 'free_enc2',
+              allowedTypes: ['enc_2'],
+              availableTypes: ['enc_2'],
+              remaining: 1,
+              totalCount: 1,
+              fallbackCoinsOnSkip: 4,
+              reason,
+              title: `${reason}：在沙盘上免费建造 1 座 2 格标准围栏`,
+              subtitle: '零花费落位并立即领取覆盖格版图奖励；若暂不建造将改领 +4 金币',
+              sourceBadge: '版图紫槽 · 免费建造',
+              allowSkip: true,
+              skipLabel: '暂不建造（改领 +4 金币）'
+            };
+          }
+          if (copy.type === 'generic_option_pick' && copy.subKind === 'posturing_pick') {
+            const rem = Math.max(1, Number(copy.remaining) || 1);
+            const pavName = (pack.buildingCatalog.find(b => b.type === 'pavilion') || { name: '凉亭' }).name;
+            const kioskName = (pack.buildingCatalog.find(b => b.type === 'kiosk') || { name: '售货亭' }).name;
+            const cardName = copy.cardName || '';
+            return {
+              id: copy.id || this._nextDecisionId('ab_post'),
+              playerId: copy.playerId,
+              type: 'free_map_build',
+              subKind: 'posturing',
+              allowedTypes: ['pavilion', 'kiosk'],
+              availableTypes: ['pavilion', 'kiosk'],
+              remaining: rem,
+              totalCount: Number(copy.totalCount) || rem,
+              fallbackCoinsOnSkip: 0,
+              cardName,
+              reason: `${cardName || '炫耀'}技能`,
+              title: `${cardName || '炫耀'}（剩余 ${rem} 座）：在沙盘上免费建造${pavName}或${kioskName}`,
+              subtitle: `零花费落位并立即领取覆盖格版图奖励（${kioskName}不可紧邻另一座${kioskName}）`,
+              sourceBadge: '动物技能 · 免费建造',
+              allowSkip: true,
+              skipLabel: '放弃剩余免费建造'
+            };
+          }
+          if (Array.isArray(copy.allowedTypes)) copy.allowedTypes = [...copy.allowedTypes];
+          if (Array.isArray(copy.availableTypes)) copy.availableTypes = [...copy.availableTypes];
           if (Array.isArray(copy.candidates)) copy.candidates = hydrateList(copy.candidates);
           if (Array.isArray(copy.newCardIds)) copy.newCardIds = [...copy.newCardIds];
           if (Array.isArray(copy.drawnFinalCards)) {
@@ -1110,15 +1156,25 @@ export class ArkNovaEngine {
           continue;
         }
         item.maxCount = Math.min(item.rawMaxCount || item.maxCount || 1, player.hand.length);
-      } else if (item.type === 'generic_option_pick' && item.subKind === 'free_enc2_pick') {
-        const spots = this._getFreeSize2Placements(player);
-        if (spots.length === 0) {
-          player.coins += 4;
-          this.log(`💰 ${player.name} 园区暂无合法 2 格空地，免费 2 格围栏改为领取 +4 💰 补偿！`);
+      } else if (item.type === 'free_map_build') {
+        const allowed = Array.isArray(item.allowedTypes) && item.allowedTypes.length > 0
+          ? item.allowedTypes
+          : (item.subKind === 'posturing' ? ['pavilion', 'kiosk'] : ['enc_2']);
+        item.allowedTypes = allowed;
+        const avail = this._getAvailableFreeBuildTypes(player, allowed);
+        item.availableTypes = avail;
+        if (avail.length === 0) {
+          const fallback = Number(item.fallbackCoinsOnSkip) || 0;
+          if (fallback > 0) {
+            player.coins += fallback;
+            const coinUnit = this.getPack().themeId === 'wizarding' ? '加隆' : '💰';
+            this.log(`💰 ${player.name} 园区暂无合法免费建空地，自动改为领取 +${fallback} ${coinUnit} 补偿！`);
+          } else {
+            this.log(`🦚 ${player.name}（${item.cardName || item.reason || '免费建造'}）园区暂无可免费落位的空地，已自动结束。`);
+          }
           this.state.pendingQueue.shift();
           continue;
         }
-        item.options = this._buildFreeSize2Options(spots);
       } else if (item.type === 'pick_pool_cards') {
         if (item.subKind === 'snapping') {
           item.candidates = this.state.display.filter(Boolean).map(c => ({ ...c }));
@@ -1919,7 +1975,8 @@ export class ArkNovaEngine {
     return raw;
   }
 
-  validateBuild(player, buildingType, anchorKey, shapeVariant = 0, rotation = 0, maxStrength = 5) {
+  validateBuild(player, buildingType, anchorKey, shapeVariant = 0, rotation = 0, maxStrength = 5, options = {}) {
+    const isFree = Boolean(options && options.isFree);
     const pack = this.getPack();
     const terms = pack.preset.terms;
     const cat = pack.buildingCatalog.find(b => b.type === buildingType);
@@ -1930,7 +1987,7 @@ export class ArkNovaEngine {
     if (cat.reqLvl2 && !upgraded) {
       return { ok: false, reason: `需要升级【${buildName} II】行动卡才能建造此特殊场馆` };
     }
-    if (cat.size > maxStrength) {
+    if (!isFree && cat.size > maxStrength) {
       return { ok: false, reason: `当前建造强度为 ${maxStrength}，不足以建造 ${cat.size} 格建筑` };
     }
 
@@ -1941,9 +1998,10 @@ export class ArkNovaEngine {
       }
     }
 
-    const cost = this.getBuildCost(player, cat.size);
-    if (player.coins < cost) {
-      return { ok: false, reason: `${terms.coin}不足（需 ${cost}💰，当前 ${player.coins}💰）` };
+    const rawCost = this.getBuildCost(player, cat.size);
+    const cost = isFree ? 0 : rawCost;
+    if (!isFree && player.coins < rawCost) {
+      return { ok: false, reason: `${terms.coin}不足（需 ${rawCost}💰，当前 ${player.coins}💰）` };
     }
 
     const map = this.getMap(player);
@@ -1964,17 +2022,17 @@ export class ArkNovaEngine {
       }
     }
 
-    // 海洋水族馆水域邻接校验
-    if (cat.reqWaterAdj && cat.reqWaterAdj > 0) {
-      const adjWater = new Set();
-      for (const c of cells) {
-        for (const nb of this.getNeighbors(map, c)) {
-          if (nb.terrain === 'water') adjWater.add(nb.key);
-        }
+    // 统计邻接水域/岩石格数（同时用于海洋水族馆水域邻接校验与预览提示）
+    const adjWater = new Set();
+    const adjRock = new Set();
+    for (const c of cells) {
+      for (const nb of this.getNeighbors(map, c)) {
+        if (nb.terrain === 'water') adjWater.add(nb.key);
+        if (nb.terrain === 'rock') adjRock.add(nb.key);
       }
-      if (adjWater.size < cat.reqWaterAdj) {
-        return { ok: false, reason: `【${cat.name}】必须至少紧邻 ${cat.reqWaterAdj} 格水域地形 💧` };
-      }
+    }
+    if (cat.reqWaterAdj && cat.reqWaterAdj > 0 && adjWater.size < cat.reqWaterAdj) {
+      return { ok: false, reason: `【${cat.name}】必须至少紧邻 ${cat.reqWaterAdj} 格水域地形 💧` };
     }
 
     // 首座建筑必须贴边，后续建筑必须紧邻已有建筑
@@ -2004,16 +2062,28 @@ export class ArkNovaEngine {
       }
     }
 
-    return { ok: true, cells, cost, cat };
+    const bonuses = cells.map(c => c.bonus).filter(Boolean);
+    return {
+      ok: true,
+      cells,
+      cost,
+      cat,
+      bonuses,
+      waterAdj: adjWater.size,
+      rockAdj: adjRock.size
+    };
   }
 
-  placeBuilding(player, buildingType, anchorKey, shapeVariant = 0, rotation = 0) {
+  placeBuilding(player, buildingType, anchorKey, shapeVariant = 0, rotation = 0, options = {}) {
+    const isFree = Boolean(options && options.isFree);
     const map = this.getMap(player);
-    const check = this.validateBuild(player, buildingType, anchorKey, shapeVariant, rotation, 99);
+    const check = this.validateBuild(player, buildingType, anchorKey, shapeVariant, rotation, 99, { isFree });
     if (!check.ok) return check;
 
     const { cells, cost, cat } = check;
-    player.coins -= cost;
+    if (!isFree && cost > 0) {
+      player.coins -= cost;
+    }
 
     // 统计该建筑相邻的水域格数、岩石格数与特殊地标邻接
     const adjWaterSet = new Set();
@@ -2056,7 +2126,11 @@ export class ArkNovaEngine {
     };
     player.buildings.push(building);
     this.onSound('build');
-    this.log(`🏗️ ${player.name} 花费 ${cost} ${coinUnit} 建造了【${cat.name}】`);
+    if (isFree) {
+      this.log(`🏗️ ${player.name} 免费建造了【${cat.name}】`, 'highlight');
+    } else {
+      this.log(`🏗️ ${player.name} 花费 ${cost} ${coinUnit} 建造了【${cat.name}】`);
+    }
 
     if (buildingType === 'pavilion') {
       this.gainAppeal(player, 1, `建成${cat.name}`);
@@ -2120,7 +2194,7 @@ export class ArkNovaEngine {
     }
 
     // 若 UI 建造 II 直接分步调用 placeBuilding（未走 executeBuildAction），记录其初始锁定强度供收尾联动
-    if (!this._inExecuteBuild && (!this._pendingDirectBuild || this._pendingDirectBuild.playerId !== player.id)) {
+    if (!isFree && !this._inExecuteBuild && (!this._pendingDirectBuild || this._pendingDirectBuild.playerId !== player.id)) {
       this._pendingDirectBuild = {
         playerId: player.id,
         effectiveStrength: Math.max(1, this.getActionStrength(player, 'build', 0))
@@ -2128,6 +2202,28 @@ export class ArkNovaEngine {
     }
 
     return { ok: true, building };
+  }
+
+  getHexBonusLabel(bonusId) {
+    const pack = this.getPack();
+    const terms = pack.preset.terms;
+    const isWiz = pack.themeId === 'wizarding';
+    const coinUnit = isWiz ? '加隆' : '金币';
+    switch (bonusId) {
+      case 'coin5': return `+5 ${coinUnit}`;
+      case 'coin2': return `+2 ${coinUnit}`;
+      case 'rep1': return `+1 ${terms.reputation}`;
+      case 'xtoken': return `+1 ${terms.xtoken}`;
+      case 'card1': return isWiz ? '抽 1 张典籍牌' : '抽 1 张牌';
+      case 'clever': return isWiz ? '灵动滑移' : '机敏滑移';
+      case 'appeal2': return `+2 ${terms.appeal}`;
+      case 'dig': return isWiz ? '寻踪收容' : '救助站挖掘';
+      case 'hollywood': return isWiz ? '魔法部勋章检索' : '星光检索';
+      case 'icecream': return isWiz ? '蜂蜜公爵摊位 (+2 加隆)' : '冷饮摊位 (+2 金币)';
+      case 'ai_core': return isWiz ? `魔导核心 (+1 ${terms.xtoken}/+2 ${terms.appeal})` : `智械核心 (+1 ${terms.xtoken}/+2 ${terms.appeal})`;
+      case 'cave': return isWiz ? '藏宝窟 (手牌上限+1/+2 加隆)' : '奇岩溶洞 (手牌上限+1/+2 金币)';
+      default: return bonusId ? String(bonusId) : '';
+    }
   }
 
   _grantHexPlacementBonus(player, bonus) {
@@ -3634,23 +3730,11 @@ export class ArkNovaEngine {
     return results;
   }
 
-  _placeFreeBuilding(player, buildingType, anchorKey, rotation = 0) {
-    const pack = this.getPack();
-    const cat = pack.buildingCatalog.find(b => b.type === buildingType);
-    if (!cat) return { ok: false, reason: '未知建筑类型' };
-    const prevCoins = player.coins;
-    const cost = this.getBuildCost(player, cat.size);
+  _placeFreeBuilding(player, buildingType, anchorKey, rotation = 0, shapeVariant = 0) {
     const savedInExec = this._inExecuteBuild;
     this._inExecuteBuild = true;
-    // 临时补足金币避免 validateBuild 资金校验拦住免费建造，建完恢复原有金币并额外退还花费
-    player.coins += cost;
     try {
-      const res = this.placeBuilding(player, buildingType, anchorKey, 0, rotation);
-      if (!res.ok) {
-        player.coins = prevCoins;
-        return res;
-      }
-      return res;
+      return this.placeBuilding(player, buildingType, anchorKey, shapeVariant, rotation, { isFree: true });
     } finally {
       this._inExecuteBuild = savedInExec;
     }
@@ -3658,60 +3742,61 @@ export class ArkNovaEngine {
 
   _getFreeSize2Placements(player) {
     const map = this.getMap(player);
-    const prevCoins = player.coins;
-    const cost = this.getBuildCost(player, 2);
-    const savedInExec = this._inExecuteBuild;
-    this._inExecuteBuild = true;
-    player.coins += cost;
     const seen = new Set();
     const results = [];
-    try {
-      for (const c of map.cells) {
-        if (c.terrain !== 'grass' || player.occupiedHexKeys.has(c.key)) continue;
-        for (let rot = 0; rot < 6; rot++) {
-          const chk = this.validateBuild(player, 'enc_2', c.key, 0, rot, 5);
-          if (!chk.ok || !Array.isArray(chk.cells) || chk.cells.length < 2) continue;
-          const sig = chk.cells.map(x => x.key).sort().join('|');
-          if (seen.has(sig)) continue;
-          seen.add(sig);
+    for (const c of map.cells) {
+      if (c.terrain !== 'grass' || player.occupiedHexKeys.has(c.key)) continue;
+      for (let rot = 0; rot < 6; rot++) {
+        const chk = this.validateBuild(player, 'enc_2', c.key, 0, rot, 5, { isFree: true });
+        if (!chk.ok || !Array.isArray(chk.cells) || chk.cells.length < 2) continue;
+        const sig = chk.cells.map(x => x.key).sort().join('|');
+        if (seen.has(sig)) continue;
+        seen.add(sig);
 
-          const bonuses = chk.cells.map(x => x.bonus).filter(Boolean);
-          const waterAdj = chk.waterAdj || 0;
-          const rockAdj = chk.rockAdj || 0;
-          let adjKiosk = 0;
-          for (const cellObj of chk.cells) {
-            if (this.getNeighbors(map, cellObj).some(nb => player.buildings.some(b => b.type === 'kiosk' && b.cells.includes(nb.key)))) {
-              adjKiosk += 1;
-            }
+        const bonuses = Array.isArray(chk.bonuses) ? chk.bonuses : chk.cells.map(x => x.bonus).filter(Boolean);
+        const waterAdj = chk.waterAdj || 0;
+        const rockAdj = chk.rockAdj || 0;
+        let adjKiosk = 0;
+        for (const cellObj of chk.cells) {
+          if (this.getNeighbors(map, cellObj).some(nb => player.buildings.some(b => b.type === 'kiosk' && b.cells.includes(nb.key)))) {
+            adjKiosk += 1;
           }
-          const score = bonuses.length * 10 + (waterAdj > 0 ? 4 : 0) + (rockAdj > 0 ? 4 : 0) + (adjKiosk > 0 ? 3 : 0);
-          results.push({ anchorKey: c.key, rotation: rot, cells: chk.cells, bonuses, waterAdj, rockAdj, score });
         }
+        const score = bonuses.length * 10 + (waterAdj > 0 ? 4 : 0) + (rockAdj > 0 ? 4 : 0) + (adjKiosk > 0 ? 3 : 0);
+        results.push({ anchorKey: c.key, rotation: rot, cells: chk.cells, bonuses, waterAdj, rockAdj, score });
       }
-    } finally {
-      player.coins = prevCoins;
-      this._inExecuteBuild = savedInExec;
     }
     results.sort((a, b) => b.score - a.score);
     return results;
   }
 
-  _buildFreeSize2Options(spots) {
-    return spots.slice(0, 6).map(s => {
-      const notes = [];
-      if (s.waterAdj > 0) notes.push('临水');
-      if (s.rockAdj > 0) notes.push('临岩');
-      if (s.bonuses.length > 0) notes.push(`含奖励 [${s.bonuses.join('/')}]`);
-      return {
-        id: `${s.anchorKey}@${s.rotation}`,
-        name: `免费建 2 格围栏于 (${s.cells.map(x => x.key).join(' + ')})`,
-        desc: notes.length > 0 ? `零花费落位 · ${notes.join(' · ')}` : '零花费落位 · 标准空围栏（可后续入驻动物）',
-        icon: 'hex'
-      };
-    });
+  _getAvailableFreeBuildTypes(player, allowedTypes = []) {
+    const avail = [];
+    for (const bType of allowedTypes) {
+      if (bType === 'enc_2') {
+        if (this._getFreeSize2Placements(player).length > 0) avail.push('enc_2');
+      } else if (bType === 'pavilion' || bType === 'kiosk') {
+        if (this._getFreeSingleHexPlacements(player, bType).length > 0) avail.push(bType);
+      } else {
+        const map = this.getMap(player);
+        let found = false;
+        for (const c of map.cells) {
+          if (c.terrain !== 'grass' || player.occupiedHexKeys.has(c.key)) continue;
+          for (let rot = 0; rot < 6; rot++) {
+            if (this.validateBuild(player, bType, c.key, 0, rot, 99, { isFree: true }).ok) {
+              found = true;
+              break;
+            }
+          }
+          if (found) break;
+        }
+        if (found) avail.push(bType);
+      }
+    }
+    return avail;
   }
 
-  _enqueueFreeSize2EnclosureStep(player, reason = '版图紫槽每轮免费 2 格围栏') {
+  _enqueueFreeSize2EnclosureStep(player, reason = '版图紫槽【每轮免费 2 格围栏】') {
     const spots = this._getFreeSize2Placements(player);
     if (spots.length === 0) {
       player.coins += 4;
@@ -3720,9 +3805,7 @@ export class ArkNovaEngine {
     }
     if (player.isAI) {
       const r = this._placeFreeBuilding(player, 'enc_2', spots[0].anchorKey, spots[0].rotation);
-      if (r && r.ok) {
-        this.log(`🏗️ ${player.name}（${reason}）免费建造了 1 座 2 格标准围栏！`, 'highlight');
-      } else {
+      if (!r || !r.ok) {
         player.coins += 4;
       }
       return;
@@ -3730,14 +3813,19 @@ export class ArkNovaEngine {
     this.state.pendingQueue.push({
       id: this._nextDecisionId('free_enc2'),
       playerId: player.id,
-      type: 'generic_option_pick',
-      subKind: 'free_enc2_pick',
-      title: `🟣 ${reason}：选择免费建造 1 座 2 格标准围栏`,
-      subtitle: '零花费落位并领取覆盖格版图奖励；若跳过则改为领取 +4 金币',
-      options: this._buildFreeSize2Options(spots),
+      type: 'free_map_build',
+      subKind: 'free_enc2',
+      allowedTypes: ['enc_2'],
+      availableTypes: ['enc_2'],
+      remaining: 1,
+      totalCount: 1,
+      fallbackCoinsOnSkip: 4,
+      reason,
+      title: `${reason}：在沙盘上免费建造 1 座 2 格标准围栏`,
+      subtitle: '零花费落位并立即领取覆盖格版图奖励；若暂不建造将改领 +4 金币',
+      sourceBadge: '版图紫槽 · 免费建造',
       allowSkip: true,
-      skipLabel: '暂不建造（改领 +4 金币）',
-      ctaLabel: '免费落位建造'
+      skipLabel: '暂不建造（改领 +4 金币）'
     });
   }
 
@@ -3774,11 +3862,14 @@ export class ArkNovaEngine {
     });
   }
 
-  _enqueuePosturingStep(player, remaining, cardName = '') {
+  _enqueuePosturingStep(player, remaining, cardName = '', { prepend = false, totalCount = null } = {}) {
     if (!remaining || remaining <= 0) return;
     const pavSpots = this._getFreeSingleHexPlacements(player, 'pavilion');
     const kioskSpots = this._getFreeSingleHexPlacements(player, 'kiosk');
-    if (pavSpots.length === 0 && kioskSpots.length === 0) {
+    const availableTypes = [];
+    if (pavSpots.length > 0) availableTypes.push('pavilion');
+    if (kioskSpots.length > 0) availableTypes.push('kiosk');
+    if (availableTypes.length === 0) {
       this.log(`🦚 ${player.name}（${cardName || '炫耀'}）园区暂无可免费落位的空地。`);
       return;
     }
@@ -3802,39 +3893,29 @@ export class ArkNovaEngine {
     const pack = this.getPack();
     const pavName = (pack.buildingCatalog.find(b => b.type === 'pavilion') || { name: '凉亭' }).name;
     const kioskName = (pack.buildingCatalog.find(b => b.type === 'kiosk') || { name: '售货亭' }).name;
-    const opts = [];
-    for (const s of pavSpots.slice(0, 3)) {
-      const bonusTxt = s.cell.bonus ? ` · 含版图奖励 [${s.cell.bonus}]` : '';
-      opts.push({
-        id: `pavilion@${s.cell.key}`,
-        name: `免费建【${pavName}】于 (${s.cell.key})`,
-        desc: `立即 +1 魅力${bonusTxt}`,
-        icon: 'appeal'
-      });
-    }
-    for (const s of kioskSpots.slice(0, 3)) {
-      const bonusTxt = s.cell.bonus ? ` · 含版图奖励 [${s.cell.bonus}]` : '';
-      opts.push({
-        id: `kiosk@${s.cell.key}`,
-        name: `免费建【${kioskName}】于 (${s.cell.key})`,
-        desc: `当前邻接 ${s.adjProd} 座收益建筑（休息 +${s.adjProd} 金币）${bonusTxt}`,
-        icon: 'coin'
-      });
-    }
-    this.state.pendingQueue.push({
+    const nextItem = {
       id: this._nextDecisionId('ab_post'),
       playerId: player.id,
-      type: 'generic_option_pick',
-      subKind: 'posturing_pick',
+      type: 'free_map_build',
+      subKind: 'posturing',
+      allowedTypes: ['pavilion', 'kiosk'],
+      availableTypes,
       remaining,
+      totalCount: totalCount || remaining,
+      fallbackCoinsOnSkip: 0,
       cardName,
-      title: `${cardName || '炫耀'}（剩余 ${remaining} 座）：免费建造 ${pavName} 或 ${kioskName}`,
-      subtitle: '零花费落位并立即领取覆盖格版图奖励',
-      options: opts,
+      reason: `${cardName || '炫耀'}技能`,
+      title: `${cardName || '炫耀'}（剩余 ${remaining} 座）：在沙盘上免费建造${pavName}或${kioskName}`,
+      subtitle: `零花费落位并立即领取覆盖格版图奖励（${kioskName}不可紧邻另一座${kioskName}）`,
+      sourceBadge: '动物技能 · 免费建造',
       allowSkip: true,
-      skipLabel: '放弃免费建造',
-      ctaLabel: '免费落位建造'
-    });
+      skipLabel: '放弃剩余免费建造'
+    };
+    if (prepend) {
+      this.state.pendingQueue.unshift(nextItem);
+    } else {
+      this.state.pendingQueue.push(nextItem);
+    }
   }
 
   _triggerClever(player, reason = '') {
@@ -5419,27 +5500,71 @@ export class ArkNovaEngine {
           return { ok: true };
         }
       }
+    } else if (item.type === 'free_map_build') {
+      const skipped = Boolean(safePayload.skipped);
+      if (skipped) {
+        if (item.allowSkip === false) {
+          return { ok: false, reason: '当前免费建造不可跳过' };
+        }
+        this.state.pendingQueue.splice(idx, 1);
+        const fallback = Number(item.fallbackCoinsOnSkip) || 0;
+        if (fallback > 0) {
+          player.coins += fallback;
+          const coinUnit = this.getPack().themeId === 'wizarding' ? '加隆' : '💰';
+          this.log(`💰 ${player.name} 暂不免费建造，改为领取 +${fallback} ${coinUnit} 补偿！`);
+        } else {
+          this.log(`🦚 ${player.name} 选择放弃剩余免费建造。`);
+        }
+        this._pruneInvalidPendingDecisions();
+        this._checkPostPendingTurnAdvance();
+        this.emitUpdate();
+        return { ok: true };
+      }
+
+      const bType = safePayload.buildingType;
+      const anchorKey = safePayload.anchorKey;
+      const shapeVariant = Number(safePayload.shapeVariant) || 0;
+      const rotation = Number(safePayload.rotation) || 0;
+      const allowed = Array.isArray(item.allowedTypes) && item.allowedTypes.length > 0
+        ? item.allowedTypes
+        : (item.subKind === 'posturing' ? ['pavilion', 'kiosk'] : ['enc_2']);
+      if (!bType || !allowed.includes(bType)) {
+        return { ok: false, reason: '所选建筑类型不在本次免费建造允许范围内' };
+      }
+      if (!anchorKey) {
+        return { ok: false, reason: '请先在沙盘上选择合法的落位位置' };
+      }
+      const chk = this.validateBuild(player, bType, anchorKey, shapeVariant, rotation, 99, { isFree: true });
+      if (!chk.ok) {
+        return { ok: false, reason: chk.reason || '该位置不可免费建造' };
+      }
+
+      this.state.pendingQueue.splice(idx, 1);
+      const placed = this._placeFreeBuilding(player, bType, anchorKey, rotation, shapeVariant);
+      if (!placed || !placed.ok) {
+        this.state.pendingQueue.splice(idx, 0, item);
+        return { ok: false, reason: (placed && placed.reason) || '免费建造落位失败' };
+      }
+
+      if (item.subKind === 'posturing' && (item.remaining || 1) > 1) {
+        this._enqueuePosturingStep(player, (item.remaining || 1) - 1, item.cardName || '', {
+          prepend: true,
+          totalCount: item.totalCount || item.remaining
+        });
+      }
+
+      this._pruneInvalidPendingDecisions();
+      this._checkPostPendingTurnAdvance();
+      this.emitUpdate();
+      return { ok: true, building: placed.building };
     } else if (item.type === 'generic_option_pick') {
       const skipped = Boolean(safePayload.skipped);
       const optId = safePayload.optionId;
-      if (skipped && item.subKind === 'free_enc2_pick') {
-        player.coins += 4;
-        this.log(`💰 ${player.name} 跳过免费 2 格围栏建造，改为领取 +4 💰 补偿！`);
-      }
       if (!skipped) {
         if (!optId && !item.allowSkip) {
           return { ok: false, reason: '请选择 1 个选项' };
         }
-        if (item.subKind === 'free_enc2_pick' && optId) {
-          const [anchorKey, rotStr] = String(optId).split('@');
-          const r = this._placeFreeBuilding(player, 'enc_2', anchorKey, Number(rotStr) || 0);
-          if (r && r.ok) {
-            this.log(`🏗️ ${player.name} 免费落位建造了 1 座 2 格标准围栏！`, 'highlight');
-          } else {
-            player.coins += 4;
-            this.log(`💰 ${player.name} 选定位置已不可建，免费 2 格围栏自动折算为 +4 💰 补偿！`);
-          }
-        } else if (item.subKind === 'pilfer_target') {
+        if (item.subKind === 'pilfer_target') {
           const victim = this.getPlayer(optId);
           this.state.pendingQueue.splice(idx, 1);
           if (victim) {
@@ -5523,20 +5648,6 @@ export class ArkNovaEngine {
             if (rem - 1 > 0) {
               this._enqueueDiggingStep(player, rem - 1, item.cardName);
             }
-          }
-          this._pruneInvalidPendingDecisions();
-          this._checkPostPendingTurnAdvance();
-          this.emitUpdate();
-          return { ok: true };
-        } else if (item.subKind === 'posturing_pick' && optId) {
-          this.state.pendingQueue.splice(idx, 1);
-          const rem = item.remaining || 1;
-          const [bType, cellKey] = String(optId).split('@');
-          if ((bType === 'pavilion' || bType === 'kiosk') && cellKey) {
-            this._placeFreeBuilding(player, bType, cellKey);
-          }
-          if (rem - 1 > 0) {
-            this._enqueuePosturingStep(player, rem - 1, item.cardName);
           }
           this._pruneInvalidPendingDecisions();
           this._checkPostPendingTurnAdvance();

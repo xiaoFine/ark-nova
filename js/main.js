@@ -9,16 +9,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.7-6';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-6';
-import { ArkNovaEngine } from './engine.js?v=3.4.7-6';
-import { ArkNovaAI } from './ai.js?v=3.4.7-6';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7-6';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-6';
+} from './data.js?v=3.4.7-7';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-7';
+import { ArkNovaEngine } from './engine.js?v=3.4.7-7';
+import { ArkNovaAI } from './ai.js?v=3.4.7-7';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7-7';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-7';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-6';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-6';
-import { AssetCacheManager } from './assetCache.js?v=3.4.7-6';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-7';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-7';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7-7';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -96,8 +96,11 @@ class ArkNovaApp {
 
     // 当前选中的行动卡工作流状态
     this.activeAction = null; // null | { id, xBoost, ... }
+    this.pendingFreeBuild = null; // null | { decisionId, playerId, subKind, buildingType, shapeVariant, rotation, stagedAnchorKey, errorMsg }
+    this._freeBuildFlashTimer = null;
     this.decisionSelection = new Set();
     this.activeDecisionId = null;
+    this._decisionBatch = { seenIds: new Set(), completed: 0, lastHeadId: null };
     this._aiTimer = null;
     this._lastShownSummaryId = null;
     this._activeSummaryKey = null;
@@ -894,7 +897,7 @@ class ArkNovaApp {
       if (this.stageMode !== 'association') return;
       const target = e.target;
       if (!target || typeof target.closest !== 'function') return;
-      if (target.closest('#association-view, #btn-quick-assoc-hub, [data-act="association"], [data-action-id="association"], .v-pennant-wrap, #decision-modal, #inspect-modal, #rules-modal, #changelog-modal, #setup-modal, #victory-modal, #turn-summary-overlay, #settings-popover, #btn-settings')) {
+      if (target.closest('#association-view, #btn-quick-assoc-hub, [data-act="association"], [data-action-id="association"], .v-pennant-wrap, #free-build-banner, #decision-modal, #inspect-modal, #rules-modal, #changelog-modal, #setup-modal, #victory-modal, #turn-summary-overlay, #settings-popover, #btn-settings')) {
         return;
       }
       this.closeAssociationPanel({ cancelAction: true });
@@ -913,7 +916,10 @@ class ArkNovaApp {
       }
       if (isTyping) return;
       if (e.key === 'r' || e.key === 'R') {
-        if (this.activeAction && this.activeAction.id === 'build') {
+        if (
+          (this.pendingFreeBuild && this.stageMode === 'zoo' && this.viewingPlayerId === this.pendingFreeBuild.playerId) ||
+          (this.activeAction && this.activeAction.id === 'build')
+        ) {
           this.rotateBuildPreview();
         }
       } else if (e.key === 'Escape') {
@@ -944,7 +950,15 @@ class ArkNovaApp {
           this.closeAssociationPanel({ cancelAction: true });
           return;
         }
-        document.getElementById('rules-modal').classList.add('hidden');
+        const rulesModal = document.getElementById('rules-modal');
+        if (rulesModal && !rulesModal.classList.contains('hidden')) {
+          rulesModal.classList.add('hidden');
+          return;
+        }
+        if (this.pendingFreeBuild) {
+          this._flashFreeBuildBanner();
+          return;
+        }
         if (this.activeAction) {
           this.cancelActiveAction();
         }
@@ -1435,16 +1449,20 @@ class ArkNovaApp {
       }
     }
 
+    const batch = this._syncDecisionBatch(state);
+    this._syncPendingFreeBuild(state);
+
     this._renderHeaderTracks(state, activePlayer);
     this._renderAlliancesHud(state, activePlayer);
     this._renderRiverDisplay(state, activePlayer);
     this._renderStageTabs(state, activePlayer);
     this._renderActionDrawer(state, activePlayer);
+    this._renderFreeBuildBanner(state, activePlayer, batch);
     this._renderMapBuildPopover();
     this._renderAssociationBoard(state, activePlayer);
     this._renderRightSidebar(state, activePlayer);
     this._renderBottomDock(state, activePlayer);
-    this._renderDecisionModal(state);
+    this._renderDecisionModal(state, batch);
     this._syncSettingsMenuUI();
     this._renderTurnSummaryToast(state);
 
@@ -1453,7 +1471,10 @@ class ArkNovaApp {
       this.mapRenderer.resize();
       this._syncRiverLayout();
       this._applyHandFanGeometry();
-      if (this.activeAction && this.activeAction.id === 'build' && this.activeAction.stagedAnchorKey) {
+      if (
+        (this.activeAction && this.activeAction.id === 'build' && this.activeAction.stagedAnchorKey) ||
+        (this.pendingFreeBuild && this.pendingFreeBuild.stagedAnchorKey && this.stageMode === 'zoo' && this.viewingPlayerId === this.pendingFreeBuild.playerId)
+      ) {
         const rect = this.mapRenderer.getStagedBlueprintAnchorScreen ? this.mapRenderer.getStagedBlueprintAnchorScreen() : null;
         this._positionMapBuildPopover(rect);
       }
@@ -2380,6 +2401,469 @@ class ArkNovaApp {
     return fallback ? { key: fallback.key, rotation: 0 } : null;
   }
 
+  _findInitialFreeBuildAnchor(player, buildingType) {
+    const map = this.engine.getMap(player);
+    if (!map) return null;
+    const cat = this.engine.getPack().buildingCatalog.find(b => b.type === buildingType);
+    const maxRot = (cat && cat.size > 1) ? 6 : 1;
+    let best = null;
+    let bestScore = -Infinity;
+
+    for (const cell of map.cells) {
+      if (cell.terrain !== 'grass' || player.occupiedHexKeys.has(cell.key)) continue;
+      for (let rot = 0; rot < maxRot; rot++) {
+        const chk = this.engine.validateBuild(player, buildingType, cell.key, 0, rot, 5, { isFree: true });
+        if (!chk.ok) continue;
+        let score = (chk.bonuses ? chk.bonuses.length * 14 : 0);
+        if (buildingType === 'kiosk' && Array.isArray(chk.cells) && chk.cells[0]) {
+          score += this._countAdjacentBuildingsForCell(player, map, chk.cells[0]) * 6;
+        } else if (buildingType.startsWith('enc_')) {
+          score += (chk.waterAdj || 0) * 3 + (chk.rockAdj || 0) * 3;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = { key: cell.key, rotation: rot };
+        }
+      }
+    }
+    if (best) return best;
+    const fallback = map.cells.find(c => c.terrain === 'grass' && !player.occupiedHexKeys.has(c.key));
+    return fallback ? { key: fallback.key, rotation: 0 } : null;
+  }
+
+  _countAdjacentBuildingsForCell(player, map, cell) {
+    if (!player || !map || !cell || !this.engine.getNeighbors) return 0;
+    const nbs = this.engine.getNeighbors(map, cell);
+    const nbKeys = new Set(nbs.map(n => n.key));
+    let count = 0;
+    for (const b of (player.buildings || [])) {
+      const generatesKioskIncome = b.type === 'pavilion' || (Array.isArray(b.occupants) && b.occupants.length > 0);
+      if (generatesKioskIncome && Array.isArray(b.cells) && b.cells.some(k => nbKeys.has(k))) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  _getHexBonusIconKey(bonusId) {
+    const id = String(bonusId || '');
+    if (id.includes('rep')) return 'reputation';
+    if (id.includes('xtoken') || id.includes('x_')) return 'xtoken';
+    if (id.includes('coin')) return 'coin';
+    if (id.includes('draw') || id.includes('card') || id.includes('snap')) return 'cards';
+    if (id.includes('clever')) return 'rotate';
+    if (id.includes('appeal')) return 'appeal';
+    if (id.includes('dig') || id.includes('rescue')) return 'animals';
+    if (id.includes('hollywood') || id.includes('sponsor')) return 'sponsors';
+    if (id.includes('enc') || id.includes('build')) return 'build';
+    if (id.includes('worker')) return 'worker';
+    if (id.includes('cons')) return 'conservation';
+    return 'bolt';
+  }
+
+  _renderPopoverBonusChips(player, buildingType, check) {
+    if (!check || !check.ok) return '';
+    const chips = [];
+    const bonuses = Array.isArray(check.bonuses) ? check.bonuses : [];
+    for (const bid of bonuses) {
+      const label = this.engine.getHexBonusLabel ? this.engine.getHexBonusLabel(bid) : bid;
+      const ico = this._getHexBonusIconKey(bid);
+      chips.push(`<span class="pop-bonus-chip is-hex">${svgIcon(ico, 'ico-gold', 11)} ${formatGameText(label, 'dark', 10)}</span>`);
+    }
+    if (buildingType && buildingType.startsWith('enc_')) {
+      if ((check.waterAdj || 0) > 0) {
+        chips.push(`<span class="pop-bonus-chip is-water">${svgIcon('water', 'ico-sky', 11)} 临水 ×${check.waterAdj}</span>`);
+      }
+      if ((check.rockAdj || 0) > 0) {
+        chips.push(`<span class="pop-bonus-chip is-rock">${svgIcon('rock', 'ico-gold', 11)} 临岩 ×${check.rockAdj}</span>`);
+      }
+    } else if (buildingType === 'pavilion') {
+      chips.push(`<span class="pop-bonus-chip is-appeal">${svgIcon('appeal', 'ico-gold', 11)} 立即 +1 魅力</span>`);
+    } else if (buildingType === 'kiosk' && Array.isArray(check.cells) && check.cells.length > 0) {
+      const map = this.engine.getMap(player);
+      const adj = this._countAdjacentBuildingsForCell(player, map, check.cells[0]);
+      chips.push(`<span class="pop-bonus-chip is-coin">${svgIcon('coin', 'ico-gold', 11)} 邻接 ${adj} 座收益建筑（休息 +${adj} 金币）</span>`);
+    }
+    if (chips.length === 0) return '';
+    return `<div class="pop-bonus-strip">${chips.join('')}</div>`;
+  }
+
+  _syncDecisionBatch(state) {
+    if (!state || !Array.isArray(state.pendingQueue) || state.pendingQueue.length === 0) {
+      this._decisionBatch = { seenIds: new Set(), completed: 0, lastHeadId: null };
+      return { step: 0, total: 0, queueLen: 0 };
+    }
+    const q = state.pendingQueue;
+    const headId = q[0].id;
+    const curIds = new Set(q.map(x => x.id));
+    if (this._decisionBatch.lastHeadId && this._decisionBatch.lastHeadId !== headId && !curIds.has(this._decisionBatch.lastHeadId)) {
+      this._decisionBatch.completed += 1;
+    }
+    this._decisionBatch.lastHeadId = headId;
+    q.forEach(x => this._decisionBatch.seenIds.add(x.id));
+    const total = Math.max(this._decisionBatch.seenIds.size, this._decisionBatch.completed + q.length);
+    const step = Math.min(total, this._decisionBatch.completed + 1);
+    return { step, total, queueLen: q.length };
+  }
+
+  _getDecisionSourceMeta(item, queue = []) {
+    if (!item) return { badge: '待决事项', tone: 'gold', icon: 'bolt', shortLabel: '待决事项', contextNote: '', alwaysShowBadge: false };
+    const hasLaterUnlock = Array.isArray(queue) && queue.slice(1).some(x => x.type === 'conservation_unlock');
+    switch (item.type) {
+      case 'milestone_choice':
+        return {
+          badge: '保护轨里程碑奖励',
+          tone: 'emerald',
+          icon: 'conservation',
+          shortLabel: '保护轨里程碑奖励',
+          alwaysShowBadge: true,
+          contextNote: `你的保护点数首次跨过里程碑格，按官方规则触发独立的「保护轨里程碑」奖励（与项目版图解锁分开结算）。${hasLaterUnlock ? '选完后将接着解锁版图左侧保护奖励。' : ''}`
+        };
+      case 'conservation_unlock':
+        return {
+          badge: '支持保护项目 · 版图左侧解锁',
+          tone: 'violet',
+          icon: 'trophy',
+          shortLabel: '版图左侧保护奖励',
+          alwaysShowBadge: true,
+          contextNote: '支持保护项目成功！现在可从版图左侧 7 个保护奖励槽位中解锁 1 项（紫色每轮休息自动触发，黄色仅即时一次）。'
+        };
+      case 'assoc_donation':
+        return {
+          badge: '协会 II 特权 · 基金会捐款',
+          tone: 'gold',
+          icon: 'association',
+          shortLabel: '协会 II 捐款',
+          alwaysShowBadge: true,
+          contextNote: '【协会 II】赋予的额外捐款特权：可自愿花费金币再换 +1 保护点并解锁 1 项版图奖励，也可直接跳过。'
+        };
+      case 'upgrade_action':
+        return {
+          badge: '行动卡升级 (I → II)',
+          tone: 'crimson',
+          icon: 'upgrade',
+          shortLabel: '行动卡升级',
+          alwaysShowBadge: true,
+          contextNote: '由里程碑或声望触发的独立升级奖励：可翻转任意 1 张 I 级行动卡至 II 级（原版全局最多升级 4 张）。'
+        };
+      case 'discard_final_card':
+        return {
+          badge: '保护轨 10 点里程碑 · 终局卡锁定',
+          tone: 'gold',
+          icon: 'trophy',
+          shortLabel: '终局卡 2 选 1',
+          alwaysShowBadge: true,
+          contextNote: '本局首次有园长达到 10 点保护里程碑，按原版规则需舍弃 1 张终局计分卡，保留其余目标参与终局结算。'
+        };
+      case 'free_map_build':
+        return {
+          badge: item.sourceBadge || (item.subKind === 'posturing' ? '动物技能 · 免费建造' : '版图紫槽 · 免费建造'),
+          tone: 'violet',
+          icon: 'build',
+          shortLabel: '地图免费建造',
+          alwaysShowBadge: true,
+          contextNote: ''
+        };
+      case 'clever_slide':
+        return { badge: '机敏滑移', tone: 'gold', icon: 'rotate', shortLabel: '机敏滑移', contextNote: '', alwaysShowBadge: false };
+      case 'pouch_cards':
+        return { badge: '育儿袋垫牌', tone: 'emerald', icon: 'cards', shortLabel: '育儿袋垫牌', contextNote: '', alwaysShowBadge: false };
+      case 'sunbathing_cards':
+        return { badge: '日光浴售牌', tone: 'gold', icon: 'coin', shortLabel: '日光浴售牌', contextNote: '', alwaysShowBadge: false };
+      case 'discard_to_limit':
+        return { badge: '手牌整理', tone: 'gold', icon: 'cards', shortLabel: '手牌弃置', contextNote: '', alwaysShowBadge: false };
+      case 'initial_draft':
+        return { badge: '开局起手选牌', tone: 'gold', icon: 'cards', shortLabel: '开局选牌', contextNote: '', alwaysShowBadge: false };
+      case 'pick_drawn_cards':
+        return { badge: '抓牌留牌', tone: 'gold', icon: 'cards', shortLabel: '抓牌留牌', contextNote: '', alwaysShowBadge: false };
+      case 'place_multiplier_token':
+        return { badge: '双重行动标记 (×2)', tone: 'violet', icon: 'multiplier', shortLabel: '放置 ×2 标记', contextNote: '', alwaysShowBadge: false };
+      case 'pick_pool_cards': {
+        const subMap = {
+          snapping: '精准截胡选牌',
+          scavenging: '食腐弃牌寻回',
+          assertion: '威慑索取项目',
+          shark_attack: '鲨鱼捕食',
+          mark: '洄游标记追踪',
+          cards_l2_display_pick: '卡牌 II 混合抓牌',
+          science_lab_break: '科学实验室休息选牌',
+          rescue_station_dig: '救助站自选动物',
+          hollywood_sponsor_pick: '好莱坞赞助商选牌',
+          drawn_keep_pool: '捕食选牌'
+        };
+        const lbl = subMap[item.subKind] || '牌池选牌';
+        return { badge: lbl, tone: 'emerald', icon: 'cards', shortLabel: lbl, contextNote: '', alwaysShowBadge: false };
+      }
+      case 'generic_option_pick': {
+        const subMap = {
+          pilfer_target: '顺手牵羊目标',
+          pilfer_victim_choice: '顺手牵羊防卫抉择',
+          hypnosis_pick: '催眠借用行动',
+          resistance_pick: '坚韧追加终局卡',
+          digging_step: '挖掘刷牌换牌',
+          boost_pick: '振奋推升行动卡',
+          symbiosis_pick: '共生复制技能'
+        };
+        const lbl = subMap[item.subKind] || '技能抉择';
+        return { badge: lbl, tone: 'violet', icon: 'bolt', shortLabel: lbl, contextNote: '', alwaysShowBadge: false };
+      }
+      default:
+        return { badge: '待决事项', tone: 'gold', icon: 'bolt', shortLabel: '待决事项', contextNote: '', alwaysShowBadge: false };
+    }
+  }
+
+  _syncPendingFreeBuild(state) {
+    const head = state && Array.isArray(state.pendingQueue) ? state.pendingQueue[0] : null;
+    if (!head || head.type !== 'free_map_build') {
+      if (this.pendingFreeBuild) {
+        this.pendingFreeBuild = null;
+        if (!this.activeAction || this.activeAction.id !== 'build') {
+          this.mapRenderer.setBuildPreview(null);
+        }
+      }
+      return;
+    }
+
+    const targetPlayer = this.engine.getPlayer(head.playerId);
+    if (!targetPlayer || targetPlayer.isAI) {
+      this.pendingFreeBuild = null;
+      return;
+    }
+
+    const availTypes = Array.isArray(head.availableTypes) && head.availableTypes.length > 0
+      ? head.availableTypes
+      : (Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : ['enc_2']);
+
+    const isNewDecision = !this.pendingFreeBuild || this.pendingFreeBuild.decisionId !== head.id;
+    if (isNewDecision) {
+      if (this.activeAction && this.activeAction.id === 'build') {
+        this.activeAction = null;
+      }
+      this.stageMode = 'zoo';
+      this.viewingPlayerId = targetPlayer.id;
+      this.mapRenderer.setViewingPlayer(targetPlayer.id);
+      this._syncStageVisibility();
+
+      const btype = availTypes[0];
+      const init = this._findInitialFreeBuildAnchor(targetPlayer, btype);
+      this.pendingFreeBuild = {
+        decisionId: head.id,
+        playerId: targetPlayer.id,
+        subKind: head.subKind || 'free_enc2',
+        buildingType: btype,
+        shapeVariant: 0,
+        rotation: init ? init.rotation : 0,
+        stagedAnchorKey: init ? init.key : null,
+        errorMsg: ''
+      };
+    } else {
+      if (!availTypes.includes(this.pendingFreeBuild.buildingType)) {
+        const nextType = availTypes[0];
+        const init = this._findInitialFreeBuildAnchor(targetPlayer, nextType);
+        this.pendingFreeBuild.buildingType = nextType;
+        this.pendingFreeBuild.rotation = init ? init.rotation : 0;
+        this.pendingFreeBuild.stagedAnchorKey = init ? init.key : null;
+        this.pendingFreeBuild.errorMsg = '';
+      } else if (!this.pendingFreeBuild.stagedAnchorKey) {
+        const init = this._findInitialFreeBuildAnchor(targetPlayer, this.pendingFreeBuild.buildingType);
+        if (init) {
+          this.pendingFreeBuild.stagedAnchorKey = init.key;
+          this.pendingFreeBuild.rotation = init.rotation;
+        }
+      }
+    }
+
+    this._updateMapBuildPreview();
+  }
+
+  _flashFreeBuildBanner() {
+    const el = document.getElementById('free-build-banner');
+    if (!el || el.classList.contains('hidden')) return;
+    el.classList.remove('is-flash-remind');
+    void el.offsetWidth;
+    el.classList.add('is-flash-remind');
+    clearTimeout(this._freeBuildFlashTimer);
+    this._freeBuildFlashTimer = setTimeout(() => {
+      el.classList.remove('is-flash-remind');
+    }, 900);
+  }
+
+  _renderFreeBuildBanner(state, activePlayer, batch) {
+    const banner = document.getElementById('free-build-banner');
+    if (!banner) return;
+    const head = state && Array.isArray(state.pendingQueue) ? state.pendingQueue[0] : null;
+    const fb = this.pendingFreeBuild;
+    if (!head || head.type !== 'free_map_build' || !fb || fb.decisionId !== head.id) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      return;
+    }
+    const targetPlayer = this.engine.getPlayer(fb.playerId);
+    if (!targetPlayer || targetPlayer.isAI) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      return;
+    }
+
+    const isViewingOwnZoo = this.stageMode === 'zoo' && this.viewingPlayerId === targetPlayer.id;
+    const isOffTurn = activePlayer && targetPlayer.id !== activePlayer.id;
+    const availTypes = Array.isArray(head.availableTypes) && head.availableTypes.length > 0
+      ? head.availableTypes
+      : (Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : ['enc_2']);
+    const allowedTypes = Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : availTypes;
+
+    const stepChipHTML = batch && batch.total > 1
+      ? `<span class="fb-step-pill">第 ${batch.step} / ${batch.total} 步</span>`
+      : '';
+    const sourceLabel = head.sourceBadge || (head.subKind === 'posturing' ? '动物技能 · 免费建造' : '版图紫槽 · 免费建造');
+    const actorChipHTML = isOffTurn
+      ? `<span class="fb-actor-pill">${this._renderAvatar(targetPlayer.avatar, targetPlayer.color, 'pill', targetPlayer.name)} 【${this._shortPlayerName(targetPlayer.name)}】</span>`
+      : '';
+
+    const skipLabel = head.skipLabel || (head.subKind === 'posturing' ? '放弃剩余免费建造' : '暂不建造（改领 +4 金币）');
+    let mainBodyHTML = '';
+
+    if (!isViewingOwnZoo) {
+      mainBodyHTML = `
+        <div class="fb-cross-zoo-row">
+          <span class="fb-cross-hint">${svgIcon('warn', 'ico-gold', 13)} 正在查看其他园区，免费建造蓝图已暂隐</span>
+          <button type="button" id="btn-fb-return-zoo" class="brass-btn gold-cta fb-btn">
+            ${svgIcon('map', 'ico-ivory', 13)} <span>返回我的园区继续免费建造</span>
+          </button>
+        </div>
+      `;
+    } else if (head.subKind === 'posturing') {
+      const rem = head.remaining || 1;
+      const typeCards = [
+        { type: 'pavilion', name: '凉亭', perk: '+1 魅力', blockedTip: '当前园区无可建凉亭的空位' },
+        { type: 'kiosk', name: '售货亭', perk: '休息 +邻接金币', blockedTip: '当前园区无可建售货亭的空位（售货亭不可紧邻另一座售货亭）' }
+      ].filter(t => allowedTypes.includes(t.type));
+
+      mainBodyHTML = `
+        <div class="fb-main-row">
+          <div class="fb-info-col">
+            <div class="fb-title">炫耀免费建造（剩余 <strong>${rem}</strong> 座）</div>
+            <div class="fb-sub">点击或拖动蓝图至目标草坪格并确认，零花费领取覆盖格奖励</div>
+          </div>
+          <div class="fb-type-switcher" role="group" aria-label="选择免费建筑类型">
+            ${typeCards.map(tc => {
+              const isAvail = availTypes.includes(tc.type);
+              const isActive = fb.buildingType === tc.type;
+              return `
+                <button type="button" class="fb-type-card ${isActive ? 'is-active' : ''}" data-fb-type="${tc.type}" ${isAvail ? '' : 'disabled'} title="${isAvail ? `${tc.name}（${tc.perk}）` : tc.blockedTip}">
+                  <span class="fb-type-svg">${this._renderHexFootprintSVG(tc.type, 0)}</span>
+                  <span class="fb-type-meta">
+                    <strong>${tc.name}</strong>
+                    <small>${isAvail ? tc.perk : '无合法空位'}</small>
+                  </span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${head.allowSkip !== false ? `
+            <button type="button" id="btn-fb-skip" class="brass-btn fb-skip-btn">
+              ${svgIcon('close', 'ico-ivory', 12)} <span>${skipLabel}</span>
+            </button>
+          ` : ''}
+        </div>
+      `;
+    } else {
+      mainBodyHTML = `
+        <div class="fb-main-row">
+          <div class="fb-info-col">
+            <div class="fb-title">免费建造 1 座 2 格标准围栏</div>
+            <div class="fb-sub">点击或拖动蓝图调位 · <code>R</code> 键 / 右键旋转 60° · 立即领取覆盖格版图奖励</div>
+          </div>
+          ${head.allowSkip !== false ? `
+            <button type="button" id="btn-fb-skip" class="brass-btn fb-skip-btn">
+              ${svgIcon('coin', 'ico-gold', 13)} <span>${skipLabel}</span>
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    banner.innerHTML = `
+      <div class="fb-meta-row">
+        ${stepChipHTML}
+        <span class="fb-source-pill">${svgIcon('build', 'ico-violet', 11)} ${sourceLabel}</span>
+        ${actorChipHTML}
+        <span class="fb-free-pill">${svgIcon('coin', 'ico-emerald', 10)} 0 金币</span>
+      </div>
+      ${mainBodyHTML}
+    `;
+    banner.classList.remove('hidden');
+
+    const retBtn = document.getElementById('btn-fb-return-zoo');
+    if (retBtn) {
+      retBtn.addEventListener('click', () => {
+        this.stageMode = 'zoo';
+        this.viewingPlayerId = targetPlayer.id;
+        this.mapRenderer.setViewingPlayer(targetPlayer.id);
+        this._syncStageVisibility();
+        this._updateMapBuildPreview();
+        this.onStateUpdated(this.engine.state);
+      });
+    }
+
+    banner.querySelectorAll('.fb-type-card:not(:disabled)').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextType = btn.dataset.fbType;
+        if (!nextType || fb.buildingType === nextType) return;
+        fb.buildingType = nextType;
+        fb.shapeVariant = 0;
+        fb.rotation = 0;
+        fb.errorMsg = '';
+        // 优先沿用当前合法锚点，不合法则自动吸附高价值合法位
+        const curOk = fb.stagedAnchorKey && this.engine.validateBuild(targetPlayer, nextType, fb.stagedAnchorKey, 0, 0, 5, { isFree: true }).ok;
+        if (!curOk) {
+          const init = this._findInitialFreeBuildAnchor(targetPlayer, nextType);
+          if (init) {
+            fb.stagedAnchorKey = init.key;
+            fb.rotation = init.rotation;
+          }
+        }
+        this._updateMapBuildPreview();
+        this._renderFreeBuildBanner(this.engine.state, this.engine.getActivePlayer(), this._syncDecisionBatch(this.engine.state));
+        this._renderMapBuildPopover();
+      });
+    });
+
+    const skipBtn = document.getElementById('btn-fb-skip');
+    if (skipBtn) {
+      skipBtn.addEventListener('click', () => {
+        this.pendingFreeBuild = null;
+        this.mapRenderer.setBuildPreview(null);
+        this.engine.resolvePendingDecision(head.id, { skipped: true });
+      });
+    }
+  }
+
+  confirmStagedFreeBuild() {
+    const state = this.engine.state;
+    const fb = this.pendingFreeBuild;
+    if (!state || state.gameOver || !fb || !fb.stagedAnchorKey) return;
+    const targetPlayer = this.engine.getPlayer(fb.playerId);
+    if (!targetPlayer || targetPlayer.isAI) return;
+    const check = this.engine.validateBuild(targetPlayer, fb.buildingType, fb.stagedAnchorKey, fb.shapeVariant, fb.rotation, 5, { isFree: true });
+    if (!check.ok) {
+      fb.errorMsg = check.reason || '当前位置无法建造';
+      this._renderMapBuildPopover();
+      return;
+    }
+    const res = this.engine.resolvePendingDecision(fb.decisionId, {
+      buildingType: fb.buildingType,
+      anchorKey: fb.stagedAnchorKey,
+      shapeVariant: fb.shapeVariant || 0,
+      rotation: fb.rotation || 0,
+      skipped: false
+    });
+    if (res && res.ok === false) {
+      fb.errorMsg = res.reason || '当前位置无法建造';
+      this._renderMapBuildPopover();
+    }
+  }
+
   _renderHexFootprintSVG(buildingType, shapeVariant = 0) {
     const shapes = this.engine.getPack().buildingShapes;
     const variants = shapes[buildingType] || [[[0, 0]]];
@@ -2441,6 +2925,22 @@ class ArkNovaApp {
   }
 
   _updateMapBuildPreview() {
+    if (this.pendingFreeBuild) {
+      const fb = this.pendingFreeBuild;
+      if (this.stageMode !== 'zoo' || this.viewingPlayerId !== fb.playerId) {
+        this.mapRenderer.setBuildPreview(null);
+        return;
+      }
+      this.mapRenderer.setBuildPreview({
+        buildingType: fb.buildingType,
+        shapeVariant: fb.shapeVariant || 0,
+        rotation: fb.rotation || 0,
+        maxStrength: 5,
+        stagedAnchorKey: fb.stagedAnchorKey || null,
+        isFree: true
+      });
+      return;
+    }
     if (!this.activeAction || this.activeAction.id !== 'build') {
       this.mapRenderer.setBuildPreview(null);
       return;
@@ -2453,13 +2953,25 @@ class ArkNovaApp {
       shapeVariant: this.activeAction.shapeVariant,
       rotation: this.activeAction.rotation,
       maxStrength: remStr,
-      stagedAnchorKey: this.activeAction.stagedAnchorKey || null
+      stagedAnchorKey: this.activeAction.stagedAnchorKey || null,
+      isFree: false
     });
   }
 
   handleBuildStageChange(anchorKey) {
     const state = this.engine.state;
     if (!state || state.gameOver) return;
+    if (this.pendingFreeBuild) {
+      const fb = this.pendingFreeBuild;
+      const fbPlayer = this.engine.getPlayer(fb.playerId);
+      if (!fbPlayer || fbPlayer.isAI || this.stageMode !== 'zoo' || this.viewingPlayerId !== fb.playerId) return;
+      const nextKey = anchorKey || null;
+      fb.stagedAnchorKey = nextKey;
+      fb.errorMsg = '';
+      this._updateMapBuildPreview();
+      this._renderMapBuildPopover();
+      return;
+    }
     const player = this.engine.getActivePlayer();
     if (player.isAI || !this.activeAction || this.activeAction.id !== 'build') return;
 
@@ -2478,6 +2990,15 @@ class ArkNovaApp {
   }
 
   rotateBuildPreview() {
+    if (this.pendingFreeBuild) {
+      const fb = this.pendingFreeBuild;
+      if (this.stageMode !== 'zoo' || this.viewingPlayerId !== fb.playerId) return;
+      fb.rotation = (fb.rotation + 1) % 6;
+      fb.errorMsg = '';
+      this._updateMapBuildPreview();
+      this._renderMapBuildPopover();
+      return;
+    }
     if (!this.activeAction || this.activeAction.id !== 'build') return;
     this.activeAction.rotation = (this.activeAction.rotation + 1) % 6;
     this._updateMapBuildPreview();
@@ -2503,11 +3024,81 @@ class ArkNovaApp {
     }
   }
 
-  // 地图原位浮动建造确认条 (#map-build-popover)
+  // 地图原位浮动建造确认条 (#map-build-popover — 同时服务常规建造与原生 2.5D 免费建造)
   _renderMapBuildPopover() {
     const pop = document.getElementById('map-build-popover');
     if (!pop) return;
     const state = this.engine.state;
+    const fb = this.pendingFreeBuild;
+    const head = state && Array.isArray(state.pendingQueue) ? state.pendingQueue[0] : null;
+    const isFreeMode = Boolean(
+      state &&
+      fb &&
+      head &&
+      head.type === 'free_map_build' &&
+      head.id === fb.decisionId &&
+      fb.stagedAnchorKey &&
+      this.stageMode === 'zoo' &&
+      this.viewingPlayerId === fb.playerId &&
+      !this._isExternalDraggingBuild
+    );
+
+    if (isFreeMode) {
+      const targetPlayer = this.engine.getPlayer(fb.playerId);
+      if (!targetPlayer || targetPlayer.isAI) {
+        pop.classList.add('hidden');
+        return;
+      }
+      const check = this.engine.validateBuild(
+        targetPlayer,
+        fb.buildingType,
+        fb.stagedAnchorKey,
+        fb.shapeVariant || 0,
+        fb.rotation || 0,
+        5,
+        { isFree: true }
+      );
+      const pack = this.engine.getPack();
+      const curCat = pack.buildingCatalog.find(b => b.type === fb.buildingType);
+      const canRotate = (curCat ? curCat.size : 1) > 1;
+      const bonusStripHTML = this._renderPopoverBonusChips(targetPlayer, fb.buildingType, check);
+      const errTxt = !check.ok ? check.reason : fb.errorMsg;
+
+      pop.classList.add('is-free-mode');
+      pop.innerHTML = `
+        <div class="pop-header">
+          <span class="title-with-ico pop-title">
+            ${tagIcon(fb.buildingType, 'ico-gold', 13)} ${curCat ? curCat.name : '建筑'}
+            <span class="pop-free-tag">免费</span>
+          </span>
+          ${check.ok && !fb.errorMsg
+            ? `<span class="pop-status ok">${svgIcon('check', 'ico-emerald', 11)} 可落位 · 拖动微调</span>`
+            : `<span class="pop-status err">${svgIcon('warn', 'ico-rose', 11)} ${formatGameText(errTxt || '无法建造', 'dark', 10)}</span>`}
+        </div>
+        ${bonusStripHTML}
+        <div class="pop-actions">
+          <button type="button" id="btn-pop-confirm" class="brass-btn gold-cta pop-btn" ${check.ok ? '' : 'disabled'}>
+            ${svgIcon('check', 'ico-ivory', 14)} 确认免费建造 (0${svgIcon('ark_currency', 'inline-ico ico-ivory', 10)})
+          </button>
+          ${canRotate ? `
+            <button type="button" id="btn-pop-rotate" class="brass-btn pop-btn" title="旋转 60° (R)">
+              ${svgIcon('rotate', 'ico-gold', 14)} 旋转 60°
+            </button>
+          ` : ''}
+        </div>
+      `;
+      pop.classList.remove('hidden');
+
+      document.getElementById('btn-pop-confirm').addEventListener('click', () => this.confirmStagedFreeBuild());
+      const btnRot = document.getElementById('btn-pop-rotate');
+      if (btnRot) btnRot.addEventListener('click', () => this.rotateBuildPreview());
+
+      const rect = this.mapRenderer.getStagedBlueprintAnchorScreen ? this.mapRenderer.getStagedBlueprintAnchorScreen() : null;
+      this._positionMapBuildPopover(rect);
+      return;
+    }
+
+    pop.classList.remove('is-free-mode');
     const player = state ? this.engine.getActivePlayer() : null;
     const act = this.activeAction;
 
@@ -2528,6 +3119,7 @@ class ArkNovaApp {
     const curCat = pack.buildingCatalog.find(b => b.type === act.buildingType);
     const curCost = curCat ? this.engine.getBuildCost(player, curCat.size) : 0;
     const canRotate = (curCat ? curCat.size : 1) > 1;
+    const bonusStripHTML = this._renderPopoverBonusChips(player, act.buildingType, check);
 
     pop.innerHTML = `
       <div class="pop-header">
@@ -2536,6 +3128,7 @@ class ArkNovaApp {
           ? `<span class="pop-status ok">${svgIcon('check', 'ico-emerald', 11)} 可建造 · 拖动微调</span>`
           : `<span class="pop-status err">${svgIcon('warn', 'ico-rose', 11)} ${formatGameText(check.reason, 'dark', 10)}</span>`}
       </div>
+      ${bonusStripHTML}
       <div class="pop-actions">
         <button type="button" id="btn-pop-confirm" class="brass-btn gold-cta pop-btn" ${check.ok ? '' : 'disabled'}>
           ${svgIcon('check', 'ico-ivory', 14)} 确认建造 (-${curCost}${svgIcon('ark_currency', 'inline-ico ico-ivory', 10)})
@@ -2571,8 +3164,15 @@ class ArkNovaApp {
     const pw = pop.offsetWidth || 320;
     const ph = pop.offsetHeight || 78;
 
+    let bottomGuard = 160;
+    if (this.pendingFreeBuild) {
+      const fbEl = document.getElementById('free-build-banner');
+      const fbH = (fbEl && !fbEl.classList.contains('hidden')) ? fbEl.offsetHeight : 88;
+      bottomGuard = Math.max(220, 196 + fbH);
+    }
+
     let left = Math.round((vw - pw) / 2);
-    let top = Math.round(vh - ph - 176);
+    let top = Math.round(vh - ph - Math.max(176, bottomGuard));
 
     if (rect && (typeof rect.clientX === 'number' || typeof rect.cx === 'number')) {
       const anchorX = typeof rect.clientX === 'number' ? rect.clientX : rect.cx;
@@ -2580,15 +3180,15 @@ class ArkNovaApp {
       const anchorBottom = typeof rect.clientBottomY === 'number' ? rect.clientBottomY : (rect.bottomY ?? rect.cy);
 
       left = Math.round(anchorX - pw / 2);
-      // 优先紧贴蓝图正下方，若下方会撞到底部行动坞/手牌则自动翻转到蓝图正上方
+      // 优先紧贴蓝图正下方，若下方会撞到底部行动坞/免费建造横幅则自动翻转到蓝图正上方
       const belowY = Math.round(anchorBottom + 14);
       const aboveY = Math.round(anchorTop - ph - 14);
-      if (belowY + ph <= vh - 160) {
+      if (belowY + ph <= vh - bottomGuard) {
         top = belowY;
       } else if (aboveY >= 72) {
         top = aboveY;
       } else {
-        top = Math.max(72, Math.min(vh - ph - 160, belowY));
+        top = Math.max(72, Math.min(vh - ph - bottomGuard, belowY));
       }
     }
 
@@ -2601,7 +3201,7 @@ class ArkNovaApp {
 
   _renderActionDrawer(state, player) {
     const drawer = document.getElementById('action-drawer');
-    if (!this.activeAction || player.isAI) {
+    if (this.pendingFreeBuild || !this.activeAction || player.isAI) {
       drawer.classList.add('hidden');
       return;
     }
@@ -4260,6 +4860,13 @@ class ArkNovaApp {
   handleHexClick(cell) {
     const state = this.engine.state;
     if (!state || state.gameOver) return;
+    if (this.pendingFreeBuild) {
+      const fbPlayer = this.engine.getPlayer(this.pendingFreeBuild.playerId);
+      if (fbPlayer && !fbPlayer.isAI && this.stageMode === 'zoo' && this.viewingPlayerId === fbPlayer.id) {
+        this.handleBuildStageChange(cell.key);
+      }
+      return;
+    }
     const player = this.engine.getActivePlayer();
     if (player.isAI) return;
 
@@ -4368,6 +4975,7 @@ class ArkNovaApp {
   }
 
   handleBuildingInspect(bld, clickedAnimal = null, candidateAnimals = null) {
+    if (this.pendingFreeBuild && this.stageMode === 'zoo' && this.viewingPlayerId === this.pendingFreeBuild.playerId) return;
     if (this.activeAction && (this.activeAction.id === 'build' || this.activeAction.id === 'animals')) return;
     const rawList = Array.isArray(candidateAnimals) && candidateAnimals.length > 0
       ? candidateAnimals
@@ -4901,7 +5509,7 @@ class ArkNovaApp {
   // ==========================================================================
   // 人类玩家待决交互弹窗 (起手6选4 / 升级行动卡 / 里程碑 / 抽牌留牌 / 机敏)
   // ==========================================================================
-  _renderDecisionModal(state) {
+  _renderDecisionModal(state, batchInfo = null) {
     const modal = document.getElementById('decision-modal');
     if (!state.pendingQueue || state.pendingQueue.length === 0) {
       modal.classList.add('hidden');
@@ -4910,8 +5518,15 @@ class ArkNovaApp {
     }
 
     const item = state.pendingQueue[0];
+    // 原生 2.5D 沙盘免费建造绝不弹出 #decision-modal，交由 #free-build-banner + 沙盘蓝图原位处理
+    if (!item || item.type === 'free_map_build') {
+      modal.classList.add('hidden');
+      this.activeDecisionId = null;
+      return;
+    }
+
     const player = this.engine.getPlayer(item.playerId);
-    if (!item || !player) {
+    if (!player) {
       modal.classList.add('hidden');
       this.activeDecisionId = null;
       return;
@@ -4925,6 +5540,42 @@ class ArkNovaApp {
     if (!isSameDecision) {
       this.activeDecisionId = item.id;
       this.decisionSelection = new Set();
+    }
+
+    // 连续待决队列元信息条 (#decision-meta-bar) + 一句话白话来源说明 (#decision-context-note)
+    const batch = batchInfo || this._syncDecisionBatch(state);
+    const srcMeta = this._getDecisionSourceMeta(item, state.pendingQueue);
+    const metaBar = document.getElementById('decision-meta-bar');
+    const contextNoteEl = document.getElementById('decision-context-note');
+    if (metaBar) {
+      const showQueueStep = batch.total > 1 || state.pendingQueue.length > 1;
+      const showBar = srcMeta.alwaysShowBadge || showQueueStep;
+      if (showBar) {
+        const nextItem = state.pendingQueue.length > 1 ? state.pendingQueue[1] : null;
+        const nextShort = nextItem ? this._getDecisionSourceMeta(nextItem, state.pendingQueue).shortLabel : '';
+        metaBar.innerHTML = `
+          <span class="decision-source-pill is-${srcMeta.tone}">${svgIcon(srcMeta.icon, '', 11)} ${srcMeta.badge}</span>
+          ${showQueueStep ? `
+            <span class="decision-step-pill">
+              <span>连续结算 · 第 <strong>${batch.step} / ${batch.total}</strong> 步</span>
+              ${nextShort ? `<span class="decision-next-hint">下一步：${nextShort}</span>` : ''}
+            </span>
+          ` : ''}
+        `;
+        metaBar.classList.remove('hidden');
+      } else {
+        metaBar.classList.add('hidden');
+        metaBar.innerHTML = '';
+      }
+    }
+    if (contextNoteEl) {
+      if (srcMeta.contextNote) {
+        contextNoteEl.innerHTML = formatGameText(srcMeta.contextNote, 'dark', 11);
+        contextNoteEl.classList.remove('hidden');
+      } else {
+        contextNoteEl.classList.add('hidden');
+        contextNoteEl.innerHTML = '';
+      }
     }
 
     document.getElementById('decision-title').innerHTML = formatGameText(item.title || '请选择', 'dark', 16);
@@ -5201,34 +5852,53 @@ class ArkNovaApp {
       }
     }
 
-    // 类型C：保护轨里程碑三选一 (原版标准 2/5/8 选项 + 满级/满员自动标注 +4 金币补偿)
+    // 类型C：保护轨里程碑三选一 (视觉对齐 conservation_unlock，高对比 3 列卡片 + 顶部保护点状态条)
     else if (item.type === 'milestone_choice') {
       const canUpg = this.engine.canUpgradeMore(player);
       const maxUpg = this.engine.getMaxUpgrades();
       const workersFull = player.totalWorkers >= 4;
+      const msMatch = String(item.title || '').match(/(2|5|8)\s*点/);
+      const msThreshold = item.milestone || (msMatch ? Number(msMatch[1]) : (player.conservation >= 8 ? 8 : player.conservation >= 5 ? 5 : 2));
       const labels = {
         upgrade: !canUpg
-          ? { icon: 'coin', tone: 'ico-gold', title: `升级已达上限 (${player.upgradeCount}/${maxUpg})：改为 +4 金币`, sub: `当前规则最多升级 ${maxUpg} 张行动卡，点击立即领取 +4 金币补偿` }
-          : { icon: 'upgrade', tone: 'ico-gold', title: '升级 1 张行动卡 (I → II)', sub: `翻转任意 1 张行动卡解锁强力 II 级能力（当前 ${player.upgradeCount}/${maxUpg}）` },
+          ? { icon: 'coin', tone: 'ico-gold', cat: '即时收益', catTone: 'is-instant', quota: `已满 ${player.upgradeCount}/${maxUpg}`, title: `升级已达上限：改领 +4 金币`, sub: `原版全局最多升级 ${maxUpg} 张行动卡，点击立即领取 +4 金币补偿` }
+          : { icon: 'upgrade', tone: 'ico-gold', cat: '永久强化', catTone: 'is-perm', quota: `配额 ${player.upgradeCount}/${maxUpg}`, title: '升级 1 张行动卡 (I → II)', sub: `翻转任意 1 张行动卡解锁强力 II 级能力，永久提升后续行动效率` },
         worker: workersFull
-          ? { icon: 'coin', tone: 'ico-gold', title: '员工已满 4 名：改为领取 +4 金币', sub: '协会员工已达上限 4 名，点击立即领取 +4 金币补偿' }
-          : { icon: 'worker', tone: 'ico-gold', title: '招募 1 名新协会员工', sub: '永久增加 1 名立即可用的协会员工' },
-        coins5:         { icon: 'coin',       tone: 'ico-gold',   title: '领取 +5 金币赞助',          sub: '立即补充 5 枚金币' },
-        coins5_x:       { icon: 'xtoken',     tone: 'ico-violet', title: '领取 +5 金币与 +1 X 标记',  sub: '立即获得 5 金币与 1 枚 X 增强标记' },
-        rep2_draw1:     { icon: 'reputation', tone: 'ico-sky',    title: '获得 +2 声望并抽 1 张牌',   sub: '立即提升 2 级国际声望并从牌库抽 1 张牌' },
-        appeal3_coins3: { icon: 'appeal',     tone: 'ico-gold',   title: '获得 +3 魅力与 +3 金币',    sub: '立即提升 3 点魅力值并补充 3 枚金币' }
+          ? { icon: 'coin', tone: 'ico-gold', cat: '即时收益', catTone: 'is-instant', quota: '已满 4/4', title: '员工已满 4 名：改领 +4 金币', sub: '协会员工已达上限 4 名，点击立即领取 +4 金币补偿' }
+          : { icon: 'worker', tone: 'ico-emerald', cat: '永久人力', catTone: 'is-worker', quota: `当前 ${player.totalWorkers}/4`, title: '招募 1 名新协会员工', sub: '永久增加 1 名立即可用的协会员工，拓展单轮协会执行次数' },
+        coins5:         { icon: 'coin',       tone: 'ico-gold',   cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '领取 +5 金币赞助',          sub: '立即补充 5 枚金币，缓解建造与引进动物资金压力' },
+        coins5_x:       { icon: 'xtoken',     tone: 'ico-violet', cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '领取 +5 金币与 +1 X 标记',  sub: '立即获得 5 金币与 1 枚 X 增强标记，灵活拉升关键行动强度' },
+        rep2_draw1:     { icon: 'reputation', tone: 'ico-sky',    cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '获得 +2 声望并抽 1 张牌',   sub: '立即提升 2 级国际声望并从牌库抽 1 张牌，扩大收藏夹触及范围' },
+        appeal3_coins3: { icon: 'appeal',     tone: 'ico-gold',   cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '获得 +3 魅力与 +3 金币',    sub: '立即提升 3 点魅力值并补充 3 枚金币，提高咖啡休息门票收入' }
       };
       const opts = (item.options || []).filter(opt => labels[opt]);
       body.innerHTML = `
-        <div class="decision-choice-list">
+        <div class="unlock-progress-bar milestone-progress-bar">
+          <span class="title-with-ico">
+            ${svgIcon('conservation', 'ico-emerald', 13)}
+            <span>当前保护点数 <strong>${player.conservation}</strong></span>
+            <span class="ms-threshold-pill">${msThreshold} 点里程碑</span>
+          </span>
+          <span class="unlock-progress-hint">点击任意 1 项立即领取（三选一）</span>
+        </div>
+        <div class="milestone-choice-grid">
           ${opts.map(opt => {
             const info = labels[opt];
             return `
-              <button class="assoc-token-btn btn-ms-pick" data-opt="${opt}" style="flex:1;min-width:200px;">
-                <div class="title-with-ico" style="font-size:14px;color:var(--brass-bright);margin-bottom:3px;">
-                  ${svgIcon(info.icon, info.tone, 15)} ${info.title}
+              <button type="button" class="assoc-token-btn milestone-opt-card ${info.catTone} btn-ms-pick" data-opt="${opt}">
+                <div class="ms-card-top">
+                  <span class="ms-cat-pill ${info.catTone}">${info.cat}</span>
+                  <span class="ms-quota-tag">${info.quota}</span>
                 </div>
-                <small style="color:var(--text-muted)">${info.sub}</small>
+                <div class="ms-card-hero">
+                  <span class="ms-ico-medallion ${info.catTone}">${svgIcon(info.icon, info.tone, 18)}</span>
+                  <strong class="ms-card-title">${info.title}</strong>
+                </div>
+                <p class="ms-card-desc">${info.sub}</p>
+                <div class="ms-card-cta">
+                  <span>点击立即领取</span>
+                  ${svgIcon('arrow_right', 'ico-gold', 10)}
+                </div>
               </button>
             `;
           }).join('')}

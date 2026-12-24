@@ -6156,7 +6156,7 @@ export class ZooMapRenderer {
   // Layer 11B: 建造蓝图常驻预览 / 可拖拽落位蓝图 / PC 悬停幽灵
   // --------------------------------------------------------------------------
   _drawIsoBuildGhost(ctx, map, geom, player, R) {
-    const { buildingType, shapeVariant, rotation, maxStrength, stagedAnchorKey } = this.buildPreview;
+    const { buildingType, shapeVariant, rotation, maxStrength, stagedAnchorKey, isFree } = this.buildPreview;
     const isStaged = Boolean(stagedAnchorKey);
     const anchorKey = isStaged ? stagedAnchorKey : this.hoveredCellKey;
     if (!anchorKey) return;
@@ -6171,7 +6171,15 @@ export class ZooMapRenderer {
     }
 
     const rawCells = this.engine.getFootprint(map, anchorKey, buildingType, shapeVariant, rotation);
-    const check = this.engine.validateBuild(player, buildingType, anchorKey, shapeVariant, rotation, maxStrength);
+    const check = this.engine.validateBuild(
+      player,
+      buildingType,
+      anchorKey,
+      shapeVariant,
+      rotation,
+      maxStrength,
+      isFree ? { isFree: true } : {}
+    );
 
     if (!rawCells) {
       const hc = this.engine.getMapCell(map, anchorKey);
@@ -6237,8 +6245,10 @@ export class ZooMapRenderer {
 
     const msg = check.ok
       ? (isStaged
-        ? (this._isDraggingBlueprint ? `✥ 拖动落位中 (-${check.cost}¤)` : `✥ 拖动微调 · 确认建造 (-${check.cost}¤)`)
-        : `点击落位预览 (-${check.cost}¤)`)
+        ? (isFree
+          ? (this._isDraggingBlueprint ? '✥ 拖动落位中 (免费)' : '✥ 拖动微调 · 确认免费建造')
+          : (this._isDraggingBlueprint ? `✥ 拖动落位中 (-${check.cost}¤)` : `✥ 拖动微调 · 确认建造 (-${check.cost}¤)`))
+        : (isFree ? '点击落位预览 (免费)' : `点击落位预览 (-${check.cost}¤)`))
       : `✕ ${check.reason}`;
     this._drawObsidianGoldPlaque(ctx, cx, minY - R * ISO_Y - 12, msg, check.ok ? '#bbf7d0' : '#fecaca', true);
   }

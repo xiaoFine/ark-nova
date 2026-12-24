@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=3.4.7-6" />
+  <link rel="stylesheet" href="./css/style.css?v=3.4.7-7" />
 </head>
 <body>
   <div id="app">
@@ -245,6 +245,9 @@
     <!-- 6. 左下角行动指令浮动控制条 (点击 1~5 行动卡后在行动坞正上方弹出) -->
     <div id="action-drawer" class="action-command-bar obsidian-hud hidden"></div>
 
+    <!-- 6A. 免费建造浮动指令条 (版图紫槽免费 2 格围栏 / 炫耀免费凉亭或售货亭，与 2.5D 沙盘蓝图联动) -->
+    <div id="free-build-banner" class="free-build-banner obsidian-hud hidden" role="region" aria-label="免费建造指引"></div>
+
     <!-- 6B. 地图原位建造确认浮条 (蓝图落位后紧贴地图蓝图弹出，建造菜单自动收起还空间给沙盘) -->
     <div id="map-build-popover" class="map-build-popover obsidian-hud hidden"></div>
 
@@ -292,7 +295,9 @@
     <!-- 待决交互弹窗 (起手6选4 / 升级行动卡 / 里程碑 / 抽牌留牌 / 机敏滑移) -->
     <div id="decision-modal" class="modal-backdrop hidden">
       <div class="modal-card obsidian-hud decision-card">
+        <div id="decision-meta-bar" class="decision-meta-bar hidden"></div>
         <h3 id="decision-title">请选择</h3>
+        <p id="decision-context-note" class="decision-context-note hidden"></p>
         <div id="decision-body" class="decision-body"></div>
         <div id="decision-footer" class="modal-footer"></div>
       </div>
@@ -398,6 +403,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=3.4.7-6"></script>
+  <script type="module" src="./js/main.js?v=3.4.7-7"></script>
 </body>
 </html>
