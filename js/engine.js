@@ -6,12 +6,14 @@ import {
   CARDS_TABLE_L1,
   CARDS_TABLE_L2,
   CONSERVATION_UNLOCK_BONUSES,
+  CONSERVATION_BONUS_TILES,
   DONATION_COSTS,
+  DONATION_OVERFLOW_COST,
   getCrossoverAppeal,
   getAppealIncome,
   getReputationReach
-} from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-7';
+} from './data.js?v=3.4.7-8';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-8';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
@@ -158,12 +160,27 @@ export class ArkNovaEngine {
     const shuffledBase = shuffle([...pack.baseProjects]);
     const baseProjects = shuffledBase.slice(0, maxPublic).map(p => ({
       ...p,
-      tierClaims: { t3: [], t2: [], t1: [] } // playerIds
+      tierClaims: { t3: [], t2: [], t1: [] } // playerIds / '__neutral__'
     }));
+    // 原版 2 人局规则：开局在 3 张基础保护项目上中立封锁左卡最高档、中卡中档、右卡最低档（1 人单人局与 3~4 人局不封锁）
+    if (playerCount === 2 && baseProjects.length >= 3) {
+      baseProjects[0].tierClaims.t3 = ['__neutral__'];
+      baseProjects[1].tierClaims.t2 = ['__neutral__'];
+      baseProjects[2].tierClaims.t1 = ['__neutral__'];
+    }
     const unselectedBaseProjects = shuffledBase.slice(maxPublic).map(p => ({
       ...p,
       tierClaims: { t3: [], t2: [], t1: [] }
     }));
+
+    // 保护轨 5 / 8 点公共抢占奖励板块（每局从 8 枚中洗牌抽取 4 枚，5 点与 8 点各摆 2 枚）
+    const drawnBonusTiles = shuffle(CONSERVATION_BONUS_TILES.map(t => ({ ...t, claimedBy: null }))).slice(0, 4);
+    const conservationBonusTiles = {
+      c5: drawnBonusTiles.slice(0, 2),
+      c8: drawnBonusTiles.slice(2, 4)
+    };
+    // 协会版图捐赠区 5 个单占方块槽位（2 / 5 / 7 / 10 / 12）
+    const donationSlots = DONATION_COSTS.map((cost, idx) => ({ idx, cost, claimedBy: null }));
 
     // 中央6张展示区
     const display = [];
@@ -320,6 +337,8 @@ export class ArkNovaEngine {
       uniPool,
       partnerTakenThisBreak,
       uniTakenThisBreak,
+      conservationBonusTiles,
+      donationSlots,
       donationIndex: 0,
       breakMax,
       breakCounter: breakMax,
@@ -345,6 +364,12 @@ export class ArkNovaEngine {
       `🌿 《${terms.gameTitle}》新对局开启！【${modeDesc}】共 ${playerCount} 位守护者竞逐桂冠（动态主牌库 ${initialMainDeckTotal} 张 · 原版标准规则 · 5选4升级）。`,
       'system'
     );
+    if (playerCount === 2 && baseProjects.length >= 3) {
+      this.log(
+        `🔒 2 人局原版封锁规则生效：基础保护项目已中立封锁【${baseProjects[0].name}】最高档、【${baseProjects[1].name}】中档与【${baseProjects[2].name}】最低档！`,
+        'system'
+      );
+    }
 
     // 为人类玩家加入起手 6 选 4 提示
     players.forEach(p => {
@@ -974,12 +999,55 @@ export class ArkNovaEngine {
       restoredUniPool[u.id] = (allDone || wasZero || Boolean(restoredUniTaken[u.id])) ? 0 : 1;
     });
 
+    const tileLookup = new Map(CONSERVATION_BONUS_TILES.map(t => [t.id, t]));
+    const hydrateTileList = (list) => (Array.isArray(list) ? list : [])
+      .map(t => {
+        if (!t || !t.id) return null;
+        const fresh = tileLookup.get(t.id) || t;
+        return { ...fresh, claimedBy: t.claimedBy || null };
+      })
+      .filter(Boolean);
+    let restoredBonusTiles;
+    if (
+      raw.conservationBonusTiles &&
+      Array.isArray(raw.conservationBonusTiles.c5) &&
+      Array.isArray(raw.conservationBonusTiles.c8)
+    ) {
+      restoredBonusTiles = {
+        c5: hydrateTileList(raw.conservationBonusTiles.c5),
+        c8: hydrateTileList(raw.conservationBonusTiles.c8)
+      };
+    } else {
+      const drawn = shuffle(CONSERVATION_BONUS_TILES.map(t => ({ ...t, claimedBy: null }))).slice(0, 4);
+      restoredBonusTiles = { c5: drawn.slice(0, 2), c8: drawn.slice(2, 4) };
+    }
+
+    const rawDonIdx = Math.max(0, Number(raw.donationIndex) || 0);
+    const restoredDonationSlots = (Array.isArray(raw.donationSlots) && raw.donationSlots.length === DONATION_COSTS.length)
+      ? raw.donationSlots.map((s, idx) => ({
+          idx,
+          cost: DONATION_COSTS[idx],
+          claimedBy: s && s.claimedBy ? s.claimedBy : null
+        }))
+      : DONATION_COSTS.map((cost, idx) => ({
+          idx,
+          cost,
+          claimedBy: idx < rawDonIdx ? '__legacy__' : null
+        }));
+    const restoredDonationIndex = Math.max(
+      rawDonIdx,
+      restoredDonationSlots.filter(s => s.claimedBy).length
+    );
+
     const restored = {
       ...raw,
       themeId,
       marineExpansion,
       playerCount,
       deckProfile: pack.deckProfile ? { ...pack.deckProfile } : (raw.deckProfile || null),
+      conservationBonusTiles: restoredBonusTiles,
+      donationSlots: restoredDonationSlots,
+      donationIndex: restoredDonationIndex,
       finalCardDiscardTriggered: Boolean(raw.finalCardDiscardTriggered),
       awaitingFinalDiscardBeforeGameOver: Boolean(raw.awaitingFinalDiscardBeforeGameOver),
       multiplierChain: raw.multiplierChain && raw.multiplierChain.actionId ? { ...raw.multiplierChain } : null,
@@ -1098,14 +1166,32 @@ export class ArkNovaEngine {
           this.state.pendingQueue.shift();
           continue;
         }
+      } else if (item.type === 'milestone_choice') {
+        if (item.milestoneKey === 'c2') {
+          if (!this.canUpgradeMore(player) && player.totalWorkers >= 4) {
+            player.coins += 5;
+            this.log(`💰 ${player.name} 升级与员工均已达上限，保护轨 2 点里程碑改为领取 +5 💰 补偿！`, 'highlight');
+            this.state.pendingQueue.shift();
+            continue;
+          }
+        } else if (item.milestoneKey === 'c5' || item.milestoneKey === 'c8') {
+          const liveTiles = (this.state.conservationBonusTiles && this.state.conservationBonusTiles[item.milestoneKey]) || [];
+          item.tiles = liveTiles.map(t => ({ ...t }));
+          item.options = [...liveTiles.filter(t => !t.claimedBy).map(t => t.id), 'coins5'];
+        }
       } else if (item.type === 'assoc_donation') {
-        const dCost = DONATION_COSTS[Math.min(this.state.donationIndex, DONATION_COSTS.length - 1)];
-        if (!this.isActionUpgraded(player, 'association') || player.coins < dCost) {
+        const donInfo = this.getNextDonationInfo();
+        if (!this.isActionUpgraded(player, 'association') || player.coins < donInfo.cost) {
           this.state.pendingQueue.shift();
           continue;
         }
-        item.cost = dCost;
-        item.options = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
+        item.cost = donInfo.cost;
+        item.slotIndex = donInfo.slotIndex;
+        item.isOverflow = donInfo.isOverflow;
+        item.unlocksBoardBonus = donInfo.unlocksBoardBonus;
+        item.options = donInfo.unlocksBoardBonus
+          ? this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id))
+          : [];
       } else if (item.type === 'discard_to_limit') {
         const need = Math.min(item.discardCount || 0, player.hand.length);
         if (need <= 0) {
@@ -1159,7 +1245,7 @@ export class ArkNovaEngine {
       } else if (item.type === 'free_map_build') {
         const allowed = Array.isArray(item.allowedTypes) && item.allowedTypes.length > 0
           ? item.allowedTypes
-          : (item.subKind === 'posturing' ? ['pavilion', 'kiosk'] : ['enc_2']);
+          : (item.subKind === 'posturing' ? ['pavilion', 'kiosk'] : (item.subKind === 'free_enc3' ? ['enc_3'] : ['enc_2']));
         item.allowedTypes = allowed;
         const avail = this._getAvailableFreeBuildTypes(player, allowed);
         item.availableTypes = avail;
@@ -1321,26 +1407,18 @@ export class ArkNovaEngine {
       this.log(`🛡️ ${player.name} ${reason}，保护点数 +${amount}（当前 ${player.conservation}）`, 'highlight');
     }
 
-    // 检查保护轨 2 / 5 / 8 里程碑（严格遵循原版标准规则：仅 2 点提供升级；5/8 点不含升级）
+    // 检查保护轨 2 / 5 / 8 里程碑（原版规则：2 点为升级/员工 2 选 1；5/8 点为公共抢占板块 2 枚 + 无限 +5 金币）
     if (prev < 2 && player.conservation >= 2 && !player.milestonesClaimed.cons2) {
       player.milestonesClaimed.cons2 = true;
-      this._enqueueMilestone(player, '保护轨达到 2 点里程碑', ['upgrade', 'worker', 'coins5']);
+      this._enqueueMilestone(player, '保护轨达到 2 点里程碑', ['upgrade', 'worker'], 'c2');
     }
     if (prev < 5 && player.conservation >= 5 && !player.milestonesClaimed.cons5) {
       player.milestonesClaimed.cons5 = true;
-      this._enqueueMilestone(
-        player,
-        '保护轨达到 5 点里程碑',
-        ['worker', 'coins5_x', 'rep2_draw1']
-      );
+      this._enqueueBonusTileMilestone(player, 'c5', '保护轨达到 5 点里程碑');
     }
     if (prev < 8 && player.conservation >= 8 && !player.milestonesClaimed.cons8) {
       player.milestonesClaimed.cons8 = true;
-      this._enqueueMilestone(
-        player,
-        '保护轨达到 8 点里程碑',
-        ['worker', 'coins5_x', 'appeal3_coins3']
-      );
+      this._enqueueBonusTileMilestone(player, 'c8', '保护轨达到 8 点里程碑');
     }
 
     // 首次任意玩家达到保护轨 10 点里程碑：全局触发终局计分卡 2 选 1 舍弃
@@ -1509,21 +1587,22 @@ export class ArkNovaEngine {
     }
   }
 
-  _enqueueMilestone(player, title, options) {
+  _enqueueMilestone(player, title, options, milestoneKey = 'c2') {
+    const canUpg = options.includes('upgrade') && this.canUpgradeMore(player);
+    const canWork = options.includes('worker') && player.totalWorkers < 4;
+    if (milestoneKey === 'c2' && !canUpg && !canWork) {
+      player.coins += 5;
+      this.log(`💰 ${player.name}（${title}）行动卡升级与员工均已满上限，自动获得 +5 💰 补偿！`, 'highlight');
+      return;
+    }
     if (player.isAI) {
-      if (options.includes('upgrade') && this.canUpgradeMore(player) && player.upgradeCount < 3) {
+      if (canUpg) {
         this._enqueueUpgradeCard(player, title);
-      } else if (options.includes('worker') && player.totalWorkers < 4) {
+      } else if (canWork) {
         this._grantWorker(player, title);
-      } else if (options.includes('rep2_draw1')) {
-        this.gainReputation(player, 2, title);
-        player.hand.push(...this.drawFromDeck(1));
-      } else if (options.includes('appeal3_coins3')) {
-        this.gainAppeal(player, 3, title);
-        player.coins += 3;
       } else {
         player.coins += 5;
-        player.xTokens += 1;
+        this.log(`💰 ${player.name}（${title}）选择获得 +5 💰。`);
       }
       return;
     }
@@ -1531,9 +1610,155 @@ export class ArkNovaEngine {
       id: this._nextDecisionId('ms'),
       playerId: player.id,
       type: 'milestone_choice',
+      milestoneKey,
       title,
       options
     });
+  }
+
+  _pickAiBonusTile(player, unclaimedTiles) {
+    if (!Array.isArray(unclaimedTiles) || unclaimedTiles.length === 0) return null;
+    const scoreTile = (t) => {
+      switch (t.id) {
+        case 'bt_enc3': return this._getFreeEnclosurePlacements(player, 'enc_3').length > 0 ? 100 : 20;
+        case 'bt_x3': return 92;
+        case 'bt_rep2': return player.reputation < 12 ? 90 : 40;
+        case 'bt_draw2_appeal2': return 86;
+        case 'bt_clever_x1': return 82;
+        case 'bt_snap': return (this.state.display && this.state.display.length > 0) ? 80 : 15;
+        case 'bt_pav_kiosk': return (this._getFreeSingleHexPlacements(player, 'kiosk').length > 0 || this._getFreeSingleHexPlacements(player, 'pavilion').length > 0) ? 78 : 10;
+        case 'bt_pouch2': return player.hand.length >= 2 ? 76 : 30;
+        default: return 50;
+      }
+    };
+    return [...unclaimedTiles].sort((a, b) => scoreTile(b) - scoreTile(a))[0];
+  }
+
+  _enqueueBonusTileMilestone(player, milestoneKey, title) {
+    if (!this.state.conservationBonusTiles) {
+      const drawn = shuffle(CONSERVATION_BONUS_TILES.map(t => ({ ...t, claimedBy: null }))).slice(0, 4);
+      this.state.conservationBonusTiles = { c5: drawn.slice(0, 2), c8: drawn.slice(2, 4) };
+    }
+    const slotTiles = this.state.conservationBonusTiles[milestoneKey] || [];
+    const unclaimed = slotTiles.filter(t => !t.claimedBy);
+
+    if (player.isAI) {
+      if (unclaimed.length > 0) {
+        const picked = this._pickAiBonusTile(player, unclaimed);
+        if (picked) {
+          picked.claimedBy = player.id;
+          this.log(`🏅 ${player.name}（${title}）率先抢占公共奖励板块【${picked.name}】！`, 'highlight');
+          this._applyConservationBonusTile(player, picked, title);
+          return;
+        }
+      }
+      player.coins += 5;
+      this.log(`💰 ${player.name}（${title}）板块已领完，领取保底 +5 💰 金币。`);
+      return;
+    }
+
+    this.state.pendingQueue.push({
+      id: this._nextDecisionId(`ms_${milestoneKey}`),
+      playerId: player.id,
+      type: 'milestone_choice',
+      milestoneKey,
+      title,
+      tiles: slotTiles.map(t => ({ ...t })),
+      options: [...unclaimed.map(t => t.id), 'coins5']
+    });
+  }
+
+  _applyConservationBonusTile(player, tile, reason = '保护轨奖励板块') {
+    if (!tile) return;
+    switch (tile.id) {
+      case 'bt_enc3':
+        this._enqueueFreeSize3EnclosureStep(player, `保护轨板块【${tile.name}】`);
+        break;
+      case 'bt_pav_kiosk':
+        this._enqueuePosturingStep(player, 1, `保护轨板块【${tile.name}】`);
+        break;
+      case 'bt_rep2':
+        this.gainReputation(player, 2, `抢占保护轨板块【${tile.name}】`);
+        break;
+      case 'bt_x3':
+        player.xTokens += 3;
+        this.log(`✖️ ${player.name} 通过保护轨板块【${tile.name}】获得 +3 ✖️ 增强标记！`, 'highlight');
+        break;
+      case 'bt_snap':
+        this._enqueueSnappingStep(player, 1, `保护轨板块【${tile.name}】`, false);
+        break;
+      case 'bt_clever_x1':
+        player.xTokens += 1;
+        this.log(`✖️ ${player.name} 通过保护轨板块【${tile.name}】获得 +1 ✖️ 标记并触发机敏滑移！`, 'highlight');
+        this._triggerClever(player, `保护轨板块【${tile.name}】`);
+        break;
+      case 'bt_pouch2':
+        if (player.hand.length === 0) {
+          player.coins += 2;
+          this.log(`💰 ${player.name}（${tile.name}）当前无手牌可收纳，改为领取 +2 💰！`);
+        } else if (player.isAI) {
+          const take = Math.min(2, Math.max(0, player.hand.length - 1));
+          if (take > 0) {
+            const sorted = [...player.hand].sort((a, b) => this._scoreCardForAI(a) - this._scoreCardForAI(b));
+            const dropIds = new Set(sorted.slice(0, take).map(c => c.id));
+            player.hand = player.hand.filter(c => !dropIds.has(c.id));
+            player.pouchedCards = (player.pouchedCards || 0) + take;
+            this.gainAppeal(player, take * 2, `保护轨板块【${tile.name}】`);
+          } else {
+            player.coins += 2;
+            this.log(`💰 ${player.name}（${tile.name}）保留手牌，改为领取 +2 💰！`);
+          }
+        } else {
+          this.state.pendingQueue.push({
+            id: this._nextDecisionId('bt_pouch'),
+            playerId: player.id,
+            type: 'pouch_cards',
+            rawMaxCount: 2,
+            maxCount: Math.min(2, player.hand.length),
+            fallbackCoinsOnSkip: 2,
+            title: `🏅 保护轨板块【${tile.name}】：可选至多 2 张手牌塞入育儿袋（每张 +2 🎟️ 魅力；跳过改领 +2 💰）`
+          });
+        }
+        break;
+      case 'bt_draw2_appeal2': {
+        const drawn = this.drawFromDeck(2);
+        player.hand.push(...drawn);
+        this.gainAppeal(player, 2, `保护轨板块【${tile.name}】`);
+        this.log(`🃏 ${player.name} 通过保护轨板块【${tile.name}】抽取 ${drawn.length} 张牌并获得 +2 🎟️ 魅力！`, 'highlight');
+        break;
+      }
+      default:
+        player.coins += 5;
+        this.log(`💰 ${player.name}（${reason}）领取 +5 💰 补偿。`);
+        break;
+    }
+  }
+
+  getNextDonationInfo() {
+    const slots = (this.state && Array.isArray(this.state.donationSlots) && this.state.donationSlots.length === DONATION_COSTS.length)
+      ? this.state.donationSlots
+      : DONATION_COSTS.map((cost, idx) => ({
+          idx,
+          cost,
+          claimedBy: idx < ((this.state && this.state.donationIndex) || 0) ? '__legacy__' : null
+        }));
+    const openSlot = slots.find(s => !s.claimedBy);
+    if (openSlot) {
+      return {
+        slotIndex: openSlot.idx,
+        cost: openSlot.cost,
+        isOverflow: false,
+        unlocksBoardBonus: true,
+        slots
+      };
+    }
+    return {
+      slotIndex: -1,
+      cost: DONATION_OVERFLOW_COST,
+      isOverflow: true,
+      unlocksBoardBonus: false,
+      slots
+    };
   }
 
   upgradeActionCard(player, actionId, reason = '') {
@@ -3740,15 +3965,15 @@ export class ArkNovaEngine {
     }
   }
 
-  _getFreeSize2Placements(player) {
+  _getFreeEnclosurePlacements(player, buildingType = 'enc_2') {
     const map = this.getMap(player);
     const seen = new Set();
     const results = [];
     for (const c of map.cells) {
       if (c.terrain !== 'grass' || player.occupiedHexKeys.has(c.key)) continue;
       for (let rot = 0; rot < 6; rot++) {
-        const chk = this.validateBuild(player, 'enc_2', c.key, 0, rot, 5, { isFree: true });
-        if (!chk.ok || !Array.isArray(chk.cells) || chk.cells.length < 2) continue;
+        const chk = this.validateBuild(player, buildingType, c.key, 0, rot, 5, { isFree: true });
+        if (!chk.ok || !Array.isArray(chk.cells) || chk.cells.length === 0) continue;
         const sig = chk.cells.map(x => x.key).sort().join('|');
         if (seen.has(sig)) continue;
         seen.add(sig);
@@ -3770,11 +3995,15 @@ export class ArkNovaEngine {
     return results;
   }
 
+  _getFreeSize2Placements(player) {
+    return this._getFreeEnclosurePlacements(player, 'enc_2');
+  }
+
   _getAvailableFreeBuildTypes(player, allowedTypes = []) {
     const avail = [];
     for (const bType of allowedTypes) {
-      if (bType === 'enc_2') {
-        if (this._getFreeSize2Placements(player).length > 0) avail.push('enc_2');
+      if (bType === 'enc_2' || bType === 'enc_3') {
+        if (this._getFreeEnclosurePlacements(player, bType).length > 0) avail.push(bType);
       } else if (bType === 'pavilion' || bType === 'kiosk') {
         if (this._getFreeSingleHexPlacements(player, bType).length > 0) avail.push(bType);
       } else {
@@ -3794,6 +4023,39 @@ export class ArkNovaEngine {
       }
     }
     return avail;
+  }
+
+  _enqueueFreeSize3EnclosureStep(player, reason = '保护轨板块【免费 3 格标准围栏】') {
+    const spots = this._getFreeEnclosurePlacements(player, 'enc_3');
+    if (spots.length === 0) {
+      player.coins += 4;
+      this.log(`🏗️ ${player.name}（${reason}）园区暂无合法 3 格空地，自动折算为 +4 💰 补偿！`);
+      return;
+    }
+    if (player.isAI) {
+      const r = this._placeFreeBuilding(player, 'enc_3', spots[0].anchorKey, spots[0].rotation);
+      if (!r || !r.ok) {
+        player.coins += 4;
+      }
+      return;
+    }
+    this.state.pendingQueue.push({
+      id: this._nextDecisionId('free_enc3'),
+      playerId: player.id,
+      type: 'free_map_build',
+      subKind: 'free_enc3',
+      allowedTypes: ['enc_3'],
+      availableTypes: ['enc_3'],
+      remaining: 1,
+      totalCount: 1,
+      fallbackCoinsOnSkip: 4,
+      reason,
+      title: `${reason}：在沙盘上免费建造 1 座 3 格标准围栏`,
+      subtitle: '零花费落位并立即领取覆盖格版图奖励；若暂不建造将改领 +4 金币',
+      sourceBadge: '保护轨板块 · 免费建造',
+      allowSkip: true,
+      skipLabel: '暂不建造（改领 +4 金币）'
+    });
   }
 
   _enqueueFreeSize2EnclosureStep(player, reason = '版图紫槽【每轮免费 2 格围栏】') {
@@ -4125,6 +4387,7 @@ export class ArkNovaEngine {
     if (project.checkMode === 'release_animal') {
       return (project.tiers || []).filter(tier => {
         const claimed = (project.tierClaims && project.tierClaims[tier.id]) || [];
+        if (claimed.includes('__neutral__')) return false;
         if (!singlePlayer && claimed.length >= 1) return false;
         return this.getEligibleReleaseAnimals(player, project, tier.id).length > 0;
       });
@@ -4132,6 +4395,7 @@ export class ArkNovaEngine {
     if (project.checkMode === 'breeding_program') {
       return (project.tiers || []).filter(tier => {
         const claimed = (project.tierClaims && project.tierClaims[tier.id]) || [];
+        if (claimed.includes('__neutral__')) return false;
         if (!singlePlayer && claimed.length >= 1) return false;
         return Boolean(
           tier.partnerReq &&
@@ -4144,7 +4408,8 @@ export class ArkNovaEngine {
     const val = this.evaluateProjectMetric(player, project);
     return project.tiers.filter(tier => {
       const claimed = (project.tierClaims && project.tierClaims[tier.id]) || [];
-      // 原版规则：同一档位仅限1个方块（4人局部分不限，这里允许每个档位最多1名玩家抢占，激发桌游卡位感！）
+      if (claimed.includes('__neutral__')) return false;
+      // 原版规则：同一档位仅限1个方块（2 人局基础项目另含 3 处中立封锁）
       if (!singlePlayer && claimed.length >= 1) return false;
       return val >= tier.need;
     });
@@ -4928,24 +5193,31 @@ export class ArkNovaEngine {
       return { ok: false, reason: '未知的协会任务类型' };
     }
 
-    // 协会 II 级特权：捐款换取 +1 保护点并解锁 1 项版图左侧每轮/即时奖励（人类改为行动后弹出多步选择）
+    // 协会 II 级特权：捐款换取 +1 保护点；5 个单占方块槽位内解锁 1 项版图左侧奖励，5 格全满后溢出 12 金币仅 +1 保护点不解锁版图
     if (upgraded) {
-      const dCost = DONATION_COSTS[Math.min(this.state.donationIndex, DONATION_COSTS.length - 1)];
+      const donInfo = this.getNextDonationInfo();
+      const dCost = donInfo.cost;
       if (player.isAI) {
         if (donate && player.coins >= dCost) {
           player.coins -= dCost;
-          this.state.donationIndex += 1;
-          this.gainConservation(player, 1, `向野生动物基金会捐款 ${dCost}💰`);
-          const availableBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
-          if (availableBonuses.length > 0) {
-            const pickId = this._pickAiConservationBonus(player, availableBonuses);
-            this._applyConservationUnlockBonus(player, pickId);
+          if (!donInfo.isOverflow && donInfo.slotIndex >= 0 && Array.isArray(this.state.donationSlots)) {
+            this.state.donationSlots[donInfo.slotIndex].claimedBy = player.id;
+            this.state.donationIndex = this.state.donationSlots.filter(s => s.claimedBy).length;
+            this.gainConservation(player, 1, `向野生动物基金会捐款 ${dCost}💰`);
+            const availableBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
+            if (availableBonuses.length > 0) {
+              const pickId = this._pickAiConservationBonus(player, availableBonuses);
+              this._applyConservationUnlockBonus(player, pickId);
+            }
+          } else {
+            this.state.donationIndex = Math.max(this.state.donationIndex + 1, DONATION_COSTS.length + 1);
+            this.gainConservation(player, 1, `向野生动物基金会溢出捐款 ${dCost}💰（仅 +1 保护点，不解锁版图奖励）`);
           }
         }
       } else {
-        const remainingBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
+        const allRemainingBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
         const potentialCoinGain = taskType === 'project'
-          ? (remainingBonuses.some(b => b.id === 'coins_12') ? 12 : (remainingBonuses.some(b => b.id === 'rec_coins_5') ? 5 : 0))
+          ? (allRemainingBonuses.some(b => b.id === 'coins_12') ? 12 : (allRemainingBonuses.some(b => b.id === 'rec_coins_5') ? 5 : 0))
           : 0;
         if (player.coins + potentialCoinGain >= dCost) {
           this.state.pendingQueue.push({
@@ -4953,7 +5225,10 @@ export class ArkNovaEngine {
             playerId: player.id,
             type: 'assoc_donation',
             cost: dCost,
-            options: remainingBonuses,
+            slotIndex: donInfo.slotIndex,
+            isOverflow: donInfo.isOverflow,
+            unlocksBoardBonus: donInfo.unlocksBoardBonus,
+            options: donInfo.unlocksBoardBonus ? allRemainingBonuses : [],
             title: '🛡️ 协会 II 捐款特权 · 是否向基金会捐款？'
           });
         }
@@ -5167,6 +5442,25 @@ export class ArkNovaEngine {
         this._checkPostPendingTurnAdvance();
         this.emitUpdate();
         return { ok: true };
+      } else if (choice && String(choice).startsWith('bt_')) {
+        const pools = this.state.conservationBonusTiles || { c5: [], c8: [] };
+        const keyTiles = (item.milestoneKey && pools[item.milestoneKey]) ? pools[item.milestoneKey] : [...(pools.c5 || []), ...(pools.c8 || [])];
+        const tile = keyTiles.find(t => t && t.id === choice);
+        if (!tile || tile.claimedBy) {
+          if (item.milestoneKey && pools[item.milestoneKey]) {
+            item.tiles = pools[item.milestoneKey].map(t => ({ ...t }));
+            item.options = [...pools[item.milestoneKey].filter(t => !t.claimedBy).map(t => t.id), 'coins5'];
+          }
+          return { ok: false, reason: '该保护轨奖励板块已被其他玩家抢占，请改选其余板块或 +5 金币' };
+        }
+        this.state.pendingQueue.splice(idx, 1);
+        tile.claimedBy = player.id;
+        this.log(`🏅 ${player.name}（${item.title}）抢占公共奖励板块【${tile.name}】！`, 'highlight');
+        this._applyConservationBonusTile(player, tile, item.title);
+        this._pruneInvalidPendingDecisions();
+        this._checkPostPendingTurnAdvance();
+        this.emitUpdate();
+        return { ok: true };
       } else if (choice === 'worker') {
         this._grantWorker(player, item.title);
       } else if (choice === 'coins5') {
@@ -5198,29 +5492,43 @@ export class ArkNovaEngine {
       }
     } else if (item.type === 'assoc_donation') {
       if (safePayload.donate) {
-        const dCost = DONATION_COSTS[Math.min(this.state.donationIndex, DONATION_COSTS.length - 1)];
+        const donInfo = this.getNextDonationInfo();
+        const dCost = donInfo.cost;
         if (player.coins < dCost) {
           return { ok: false, reason: `金币不足（需要 ${dCost} 金币）` };
         }
-        const availBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
         let chosenBonusId = null;
-        if (availBonuses.length > 0) {
-          const candidateId = LEGACY_UNLOCK_BONUS_ALIASES[safePayload.bonusId] || safePayload.bonusId;
-          if (!candidateId || !availBonuses.some(b => b.id === candidateId)) {
-            return { ok: false, reason: '请先选择 1 项版图左侧每轮或即时奖励' };
+        if (donInfo.unlocksBoardBonus) {
+          const availBonuses = this.getConservationUnlockPool().filter(b => !player.unlockedBonuses.includes(b.id));
+          if (availBonuses.length > 0) {
+            const candidateId = LEGACY_UNLOCK_BONUS_ALIASES[safePayload.bonusId] || safePayload.bonusId;
+            if (!candidateId || !availBonuses.some(b => b.id === candidateId)) {
+              return { ok: false, reason: '请先选择 1 项版图左侧每轮或即时奖励' };
+            }
+            chosenBonusId = candidateId;
           }
-          chosenBonusId = candidateId;
         }
+        this.state.pendingQueue.splice(idx, 1);
         player.coins -= dCost;
-        this.state.donationIndex += 1;
         this.onSound('coin');
-        this.gainConservation(player, 1, `向野生动物基金会捐款 ${dCost}💰`);
-        if (chosenBonusId) {
-          this._applyConservationUnlockBonus(player, chosenBonusId);
+        if (!donInfo.isOverflow && donInfo.slotIndex >= 0 && Array.isArray(this.state.donationSlots)) {
+          this.state.donationSlots[donInfo.slotIndex].claimedBy = player.id;
+          this.state.donationIndex = this.state.donationSlots.filter(s => s.claimedBy).length;
+          this.gainConservation(player, 1, `向野生动物基金会捐款 ${dCost}💰`);
+          if (chosenBonusId) {
+            this._applyConservationUnlockBonus(player, chosenBonusId);
+          }
+        } else {
+          this.state.donationIndex = Math.max(this.state.donationIndex + 1, DONATION_COSTS.length + 1);
+          this.gainConservation(player, 1, `向野生动物基金会溢出捐款 ${dCost}💰（仅 +1 保护点，不解锁版图奖励）`);
         }
         if (this.state.lastTurnSummary && this.state.lastTurnSummary.kind === 'association' && this.state.lastTurnSummary.actor && this.state.lastTurnSummary.actor.id === player.id) {
-          this.state.lastTurnSummary.subtitle = `${this.state.lastTurnSummary.subtitle || ''} · 捐款 -${dCost} 换 +1 保护`.replace(/^\s*·\s*/, '');
+          this.state.lastTurnSummary.subtitle = `${this.state.lastTurnSummary.subtitle || ''} · ${donInfo.isOverflow ? '溢出捐款' : '捐款'} -${dCost} 换 +1 保护`.replace(/^\s*·\s*/, '');
         }
+        this._pruneInvalidPendingDecisions();
+        this._checkPostPendingTurnAdvance();
+        this.emitUpdate();
+        return { ok: true };
       }
     } else if (item.type === 'clever_slide') {
       if (safePayload.actionId) {
@@ -5527,7 +5835,7 @@ export class ArkNovaEngine {
       const rotation = Number(safePayload.rotation) || 0;
       const allowed = Array.isArray(item.allowedTypes) && item.allowedTypes.length > 0
         ? item.allowedTypes
-        : (item.subKind === 'posturing' ? ['pavilion', 'kiosk'] : ['enc_2']);
+        : (item.subKind === 'posturing' ? ['pavilion', 'kiosk'] : (item.subKind === 'free_enc3' ? ['enc_3'] : ['enc_2']));
       if (!bType || !allowed.includes(bType)) {
         return { ok: false, reason: '所选建筑类型不在本次免费建造允许范围内' };
       }

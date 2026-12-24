@@ -163,8 +163,9 @@ export function getReputationReach(rep) {
   return 6;
 }
 
-// 捐款价格表 (每次协会II级可捐款获得 +1 保护点，先捐者便宜)
-export const DONATION_COSTS = [2, 5, 7, 10, 12, 12, 12, 12];
+// 捐款价格表 (协会 II 级特权：5 个单占方块槽位 [2, 5, 7, 10, 12] 均解锁 1 项版图奖励；5 格占满后溢出固定 12 金币仅 +1 保护点、不再解锁版图奖励)
+export const DONATION_COSTS = [2, 5, 7, 10, 12];
+export const DONATION_OVERFLOW_COST = 12;
 
 // 建筑几何形状库 (Axial 相对坐标 [dq, dr] — 严格还原原版实体桌游唯一固定刀模，仅支持 60° 旋转)
 export const BUILDING_SHAPES = {
@@ -1646,5 +1647,65 @@ export const CONSERVATION_UNLOCK_BONUSES = [
     name: '一次性 +3 枚 X 标记',
     icon: '✖️',
     desc: '立即获得 +3 ✖️ 增强标记大幅提升后续回合爆发（仅生效本次，休息不重复）。'
+  }
+];
+
+// 保护轨 5 / 8 点公共抢占奖励板块池（原版高还原 8 枚，不含升级以严格守护 5 选 4 上限；每局随机抽 4 枚，5 点与 8 点各摆 2 枚，先到先得拿走即永久移除）
+export const CONSERVATION_BONUS_TILES = [
+  {
+    id: 'bt_enc3',
+    name: '免费 3 格标准围栏',
+    shortLabel: '免费3格围栏',
+    icon: 'hex',
+    desc: '在沙盘上免费建造 1 座 3 格标准围栏（0 金币并可领取覆盖格奖励；无空地或跳过改领 +4 金币）。'
+  },
+  {
+    id: 'bt_pav_kiosk',
+    name: '免费凉亭或售货亭',
+    shortLabel: '免费亭阁',
+    icon: 'pavilion',
+    desc: '在沙盘上免费建造 1 座凉亭（+1 魅力）或售货亭（休息按邻接收益建筑产币），并领覆盖格奖励。'
+  },
+  {
+    id: 'bt_rep2',
+    name: '声望 +2',
+    shortLabel: '+2 声望',
+    icon: 'reputation',
+    desc: '立即提升 +2 点声望，解锁更高展示区触及范围与声望轨里程碑！'
+  },
+  {
+    id: 'bt_x3',
+    name: '+3 枚 X 标记',
+    shortLabel: '+3 X 标记',
+    icon: 'xtoken',
+    desc: '立即获得 +3 枚 X 增强标记，大幅强化后续关键行动！'
+  },
+  {
+    id: 'bt_snap',
+    name: '免费精准截胡 1 张牌',
+    shortLabel: '精准截胡',
+    icon: 'snap',
+    desc: '无视声望限制，立即从中央 6 张展示区免费任选 1 张牌加入手牌！'
+  },
+  {
+    id: 'bt_clever_x1',
+    name: '+1 X 标记并机敏滑移',
+    shortLabel: '+1X + 机敏',
+    icon: 'clever',
+    desc: '立即获得 +1 枚 X 标记，并可将任意 1 张行动卡滑移至 1 号槽位重排冷却节奏！'
+  },
+  {
+    id: 'bt_pouch2',
+    name: '育儿袋收纳至多 2 牌',
+    shortLabel: '育儿袋 ×2',
+    icon: 'pouch',
+    desc: '可将至多 2 张手牌塞入育儿袋，每张立即提供 +2 魅力（若放弃或无手牌改领 +2 金币）。'
+  },
+  {
+    id: 'bt_draw2_appeal2',
+    name: '抽 2 张牌 + 2 魅力',
+    shortLabel: '抽2牌+2魅',
+    icon: 'cards',
+    desc: '立即从主牌库抽取 2 张牌加入手牌，并获得 +2 点魅力！'
   }
 ];

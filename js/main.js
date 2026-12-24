@@ -9,16 +9,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.7-7';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-7';
-import { ArkNovaEngine } from './engine.js?v=3.4.7-7';
-import { ArkNovaAI } from './ai.js?v=3.4.7-7';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7-7';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-7';
+} from './data.js?v=3.4.7-8';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-8';
+import { ArkNovaEngine } from './engine.js?v=3.4.7-8';
+import { ArkNovaAI } from './ai.js?v=3.4.7-8';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7-8';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-8';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-7';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-7';
-import { AssetCacheManager } from './assetCache.js?v=3.4.7-7';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-8';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-8';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7-8';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -2461,6 +2461,64 @@ class ArkNovaApp {
     return 'bolt';
   }
 
+  _getBonusTileIconKey(tile) {
+    if (!tile) return 'trophy';
+    if (tile.icon && (ICONS[tile.icon] || ICON_ALIASES[tile.icon])) return tile.icon;
+    const id = String(tile.id || '');
+    if (id === 'bt_enc3') return 'build';
+    if (id === 'bt_pav_kiosk') return 'pavilion';
+    if (id === 'bt_rep2') return 'reputation';
+    if (id === 'bt_x3') return 'xtoken';
+    if (id === 'bt_snap') return 'river';
+    if (id === 'bt_clever_x1') return 'rotate';
+    if (id === 'bt_pouch2') return 'cards';
+    if (id === 'bt_draw2_appeal2') return 'appeal';
+    return 'trophy';
+  }
+
+  _getDonationInfoSafe(state) {
+    if (this.engine && typeof this.engine.getNextDonationInfo === 'function') {
+      return this.engine.getNextDonationInfo();
+    }
+    const baseCosts = Array.isArray(DONATION_COSTS) && DONATION_COSTS.length >= 5 ? DONATION_COSTS.slice(0, 5) : [2, 5, 7, 10, 12];
+    const slots = (state && Array.isArray(state.donationSlots) && state.donationSlots.length > 0)
+      ? state.donationSlots
+      : baseCosts.map((cost, idx) => ({
+          idx,
+          cost,
+          claimedBy: state && idx < (state.donationIndex || 0) ? '__legacy__' : null
+        }));
+    const open = slots.find(s => !s.claimedBy);
+    if (open) {
+      return { slotIndex: open.idx, cost: open.cost, isOverflow: false, unlocksBoardBonus: true, slots };
+    }
+    return { slotIndex: -1, cost: 12, isOverflow: true, unlocksBoardBonus: false, slots };
+  }
+
+  _renderDonationLadderHTML(dInfo) {
+    const slots = (dInfo && Array.isArray(dInfo.slots)) ? dInfo.slots : [];
+    const stepsHTML = slots.map(slot => {
+      if (slot.claimedBy) {
+        const owner = slot.claimedBy !== '__legacy__' ? this.engine.getPlayer(slot.claimedBy) : null;
+        const ownerName = owner ? owner.name : '园长';
+        const tip = `已被 ${ownerName} 占领`;
+        const dotHTML = owner
+          ? `<span class="donate-owner-dot" style="background:${owner.color}" aria-hidden="true"></span>`
+          : '';
+        return `<span class="donate-step is-spent is-owned" title="${tip}">${dotHTML}${slot.cost}${svgIcon('ark_currency', 'inline-ico', 8)}</span>`;
+      }
+      const isCur = !dInfo.isOverflow && slot.idx === dInfo.slotIndex;
+      const tip = isCur
+        ? `当前可捐款格（-${slot.cost} 金币 ➔ +1 保护点并解锁版图左侧奖励）`
+        : `待占领捐款格（-${slot.cost} 金币）`;
+      return `<span class="donate-step ${isCur ? 'is-current' : ''}" title="${tip}">${slot.cost}${svgIcon('ark_currency', 'inline-ico', 8)}</span>`;
+    }).join('');
+
+    const overflowTip = '5 个单占格全满后的溢出捐款位：每次 12 金币仅获得 +1 保护点，不再解锁版图左侧奖励';
+    const overflowHTML = `<span class="donate-step is-overflow-step ${dInfo && dInfo.isOverflow ? 'is-current' : ''}" title="${overflowTip}">12+${dInfo && dInfo.isOverflow ? ' 溢出' : ''}</span>`;
+    return `${stepsHTML}${overflowHTML}`;
+  }
+
   _renderPopoverBonusChips(player, buildingType, check) {
     if (!check || !check.ok) return '';
     const chips = [];
@@ -2510,15 +2568,19 @@ class ArkNovaApp {
     if (!item) return { badge: '待决事项', tone: 'gold', icon: 'bolt', shortLabel: '待决事项', contextNote: '', alwaysShowBadge: false };
     const hasLaterUnlock = Array.isArray(queue) && queue.slice(1).some(x => x.type === 'conservation_unlock');
     switch (item.type) {
-      case 'milestone_choice':
+      case 'milestone_choice': {
+        const isPublicTileMs = item.milestoneKey === 'c5' || item.milestoneKey === 'c8';
         return {
-          badge: '保护轨里程碑奖励',
+          badge: isPublicTileMs ? '保护轨限量板块抢占' : '保护轨里程碑奖励',
           tone: 'emerald',
           icon: 'conservation',
-          shortLabel: '保护轨里程碑奖励',
+          shortLabel: isPublicTileMs ? '保护轨限量板块' : '保护轨里程碑奖励',
           alwaysShowBadge: true,
-          contextNote: `你的保护点数首次跨过里程碑格，按官方规则触发独立的「保护轨里程碑」奖励（与项目版图解锁分开结算）。${hasLaterUnlock ? '选完后将接着解锁版图左侧保护奖励。' : ''}`
+          contextNote: isPublicTileMs
+            ? `你的保护点数跨过了 ${item.milestoneKey === 'c8' ? '8' : '5'} 点里程碑！可抢占 1 枚公共限量奖励板块（先到先得、拿走即全员永久移除），或改领无限量的保底 +5 金币。${hasLaterUnlock ? '选完后将接着解锁版图左侧保护奖励。' : ''}`
+            : `你的保护点数首次跨过里程碑格，按官方规则触发独立的「保护轨里程碑」奖励（与项目版图解锁分开结算）。${hasLaterUnlock ? '选完后将接着解锁版图左侧保护奖励。' : ''}`
         };
+      }
       case 'conservation_unlock':
         return {
           badge: '支持保护项目 · 版图左侧解锁',
@@ -2528,15 +2590,19 @@ class ArkNovaApp {
           alwaysShowBadge: true,
           contextNote: '支持保护项目成功！现在可从版图左侧 7 个保护奖励槽位中解锁 1 项（紫色每轮休息自动触发，黄色仅即时一次）。'
         };
-      case 'assoc_donation':
+      case 'assoc_donation': {
+        const isOv = item.isOverflow === true || item.unlocksBoardBonus === false;
         return {
-          badge: '协会 II 特权 · 基金会捐款',
+          badge: isOv ? '协会 II 特权 · 溢出捐款' : '协会 II 特权 · 基金会捐款',
           tone: 'gold',
           icon: 'association',
           shortLabel: '协会 II 捐款',
           alwaysShowBadge: true,
-          contextNote: '【协会 II】赋予的额外捐款特权：可自愿花费金币再换 +1 保护点并解锁 1 项版图奖励，也可直接跳过。'
+          contextNote: isOv
+            ? '【协会 II】基金会 5 个单占捐款格已全部占满：本次 12 金币溢出捐款仅换取 +1 保护点，不再解锁版图左侧奖励，也可直接跳过。'
+            : '【协会 II】赋予的额外捐款特权：可自愿花费金币再换 +1 保护点并解锁 1 项版图奖励，也可直接跳过。'
         };
+      }
       case 'upgrade_action':
         return {
           badge: '行动卡升级 (I → II)',
@@ -2557,7 +2623,7 @@ class ArkNovaApp {
         };
       case 'free_map_build':
         return {
-          badge: item.sourceBadge || (item.subKind === 'posturing' ? '动物技能 · 免费建造' : '版图紫槽 · 免费建造'),
+          badge: item.sourceBadge || (item.subKind === 'free_enc3' ? '保护轨板块 · 免费建造' : item.subKind === 'posturing' ? '动物技能 · 免费建造' : '版图紫槽 · 免费建造'),
           tone: 'violet',
           icon: 'build',
           shortLabel: '地图免费建造',
@@ -2630,9 +2696,10 @@ class ArkNovaApp {
       return;
     }
 
+    const defaultFreeType = head.subKind === 'free_enc3' ? 'enc_3' : 'enc_2';
     const availTypes = Array.isArray(head.availableTypes) && head.availableTypes.length > 0
       ? head.availableTypes
-      : (Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : ['enc_2']);
+      : (Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : [defaultFreeType]);
 
     const isNewDecision = !this.pendingFreeBuild || this.pendingFreeBuild.decisionId !== head.id;
     if (isNewDecision) {
@@ -2707,15 +2774,16 @@ class ArkNovaApp {
 
     const isViewingOwnZoo = this.stageMode === 'zoo' && this.viewingPlayerId === targetPlayer.id;
     const isOffTurn = activePlayer && targetPlayer.id !== activePlayer.id;
+    const defaultFreeType = head.subKind === 'free_enc3' ? 'enc_3' : 'enc_2';
     const availTypes = Array.isArray(head.availableTypes) && head.availableTypes.length > 0
       ? head.availableTypes
-      : (Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : ['enc_2']);
+      : (Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : [defaultFreeType]);
     const allowedTypes = Array.isArray(head.allowedTypes) && head.allowedTypes.length > 0 ? head.allowedTypes : availTypes;
 
     const stepChipHTML = batch && batch.total > 1
       ? `<span class="fb-step-pill">第 ${batch.step} / ${batch.total} 步</span>`
       : '';
-    const sourceLabel = head.sourceBadge || (head.subKind === 'posturing' ? '动物技能 · 免费建造' : '版图紫槽 · 免费建造');
+    const sourceLabel = head.sourceBadge || (head.subKind === 'free_enc3' ? '保护轨板块 · 免费建造' : head.subKind === 'posturing' ? '免费建造' : '版图紫槽 · 免费建造');
     const actorChipHTML = isOffTurn
       ? `<span class="fb-actor-pill">${this._renderAvatar(targetPlayer.avatar, targetPlayer.color, 'pill', targetPlayer.name)} 【${this._shortPlayerName(targetPlayer.name)}】</span>`
       : '';
@@ -2734,6 +2802,9 @@ class ArkNovaApp {
       `;
     } else if (head.subKind === 'posturing') {
       const rem = head.remaining || 1;
+      const posturingTitle = head.cardName
+        ? `${head.cardName}免费建造（剩余 <strong>${rem}</strong> 座）`
+        : `免费建造凉亭 / 售货亭（剩余 <strong>${rem}</strong> 座）`;
       const typeCards = [
         { type: 'pavilion', name: '凉亭', perk: '+1 魅力', blockedTip: '当前园区无可建凉亭的空位' },
         { type: 'kiosk', name: '售货亭', perk: '休息 +邻接金币', blockedTip: '当前园区无可建售货亭的空位（售货亭不可紧邻另一座售货亭）' }
@@ -2742,7 +2813,7 @@ class ArkNovaApp {
       mainBodyHTML = `
         <div class="fb-main-row">
           <div class="fb-info-col">
-            <div class="fb-title">炫耀免费建造（剩余 <strong>${rem}</strong> 座）</div>
+            <div class="fb-title">${posturingTitle}</div>
             <div class="fb-sub">点击或拖动蓝图至目标草坪格并确认，零花费领取覆盖格奖励</div>
           </div>
           <div class="fb-type-switcher" role="group" aria-label="选择免费建筑类型">
@@ -2768,10 +2839,12 @@ class ArkNovaApp {
         </div>
       `;
     } else {
+      const isEnc3 = head.subKind === 'free_enc3' || fb.buildingType === 'enc_3';
+      const encTitle = isEnc3 ? '免费建造 1 座 3 格标准围栏' : '免费建造 1 座 2 格标准围栏';
       mainBodyHTML = `
         <div class="fb-main-row">
           <div class="fb-info-col">
-            <div class="fb-title">免费建造 1 座 2 格标准围栏</div>
+            <div class="fb-title">${encTitle}</div>
             <div class="fb-sub">点击或拖动蓝图调位 · <code>R</code> 键 / 右键旋转 60° · 立即领取覆盖格版图奖励</div>
           </div>
           ${head.allowSkip !== false ? `
@@ -3453,7 +3526,11 @@ class ArkNovaApp {
 
     // 4. ASSOCIATION 抽屉
     else if (act.id === 'association') {
-      const dCost = DONATION_COSTS[Math.min(state.donationIndex, DONATION_COSTS.length - 1)];
+      const dInfo = this._getDonationInfoSafe(state);
+      const dCost = dInfo.cost;
+      const donateDrawerDesc = dInfo.isOverflow
+        ? `（${dCost} ${svgIcon('coin', 'inline-ico ico-gold', 11)} 溢出仅换 +1 保护）`
+        : `（${dCost} ${svgIcon('coin', 'inline-ico ico-gold', 11)} 换 +1 保护与版图奖励）`;
       bodyHTML = `
         <div class="drawer-options" style="justify-content:space-between;">
           <span class="title-with-ico" style="font-size:12px;color:var(--emerald-bright);">
@@ -3463,7 +3540,7 @@ class ArkNovaApp {
           ${upgraded ? `
             <span class="title-with-ico" style="font-size:11px;color:var(--brass-bright);">
               ${svgIcon('conservation', 'ico-emerald', 12)}
-              <span>协会 II：任务完成后可弹出捐款选择（${dCost} ${svgIcon('coin', 'inline-ico ico-gold', 11)} 换 +1 保护与版图奖励）</span>
+              <span>协会 II：任务完成后可弹出捐款选择${donateDrawerDesc}</span>
             </span>
           ` : ''}
         </div>
@@ -3992,13 +4069,16 @@ class ArkNovaApp {
 
       const tiersBtns = prj.tiers.map(t => {
         const claims = (prj.tierClaims && prj.tierClaims[t.id]) || [];
-        const claimChips = claims.map(pid => {
-          const pl = this.engine.getPlayer(pid);
-          return pl
-            ? `<span class="tier-owner-dot" style="background:${pl.color}" title="${this._shortPlayerName(pl.name)} 已支持"></span>`
-            : '';
-        }).join('');
-        const ok = canSend('project') && availIds.has(t.id);
+        const isNeutralBlocked = claims.includes('__neutral__');
+        const claimChips = claims
+          .filter(pid => pid !== '__neutral__')
+          .map(pid => {
+            const pl = this.engine.getPlayer(pid);
+            return pl
+              ? `<span class="tier-owner-dot" style="background:${pl.color}" title="${this._shortPlayerName(pl.name)} 已支持"></span>`
+              : '';
+          }).join('');
+        const ok = !isNeutralBlocked && canSend('project') && availIds.has(t.id);
         const isSelected = Boolean(
           staged &&
           staged.taskType === 'project' &&
@@ -4009,16 +4089,18 @@ class ArkNovaApp {
         return `
           <button
             type="button"
-            class="tier-action-btn btn-assoc-proj ${ok ? 'is-unlockable' : ''} ${isSelected ? 'is-selected' : ''}"
+            class="tier-action-btn btn-assoc-proj ${ok ? 'is-unlockable' : ''} ${isSelected ? 'is-selected' : ''} ${isNeutralBlocked ? 'is-neutral-blocked' : ''}"
             data-pid="${prj.id}"
             data-tid="${t.id}"
             data-hand="${prj._fromHand ? '1' : '0'}"
             data-release="${isReleasePrj ? '1' : '0'}"
             data-label="${prj.name} (${t.label} ➔ +${t.conservation}保护${t.rep ? ` +${t.rep}${terms.reputation}` : ''})"
+            title="${isNeutralBlocked ? '2 人局官方中立封锁档位（不可支持）' : ''}"
             ${ok ? '' : 'disabled'}
           >
             <span class="tier-req-txt">${t.label}</span>
             <span class="tier-rwd-txt">${svgIcon('arrow_right', 'inline-ico ico-gold', 9)} ${svgIcon('conservation', 'inline-ico ico-emerald', 11)} +${t.conservation}${rwdRepTxt}</span>
+            ${isNeutralBlocked ? `<span class="tier-neutral-lock">${svgIcon('lock', '', 9)} 2人局封锁</span>` : ''}
             ${claimChips ? `<span class="tier-owners">${claimChips}</span>` : ''}
           </button>
         `;
@@ -4057,23 +4139,24 @@ class ArkNovaApp {
       `;
     }).join('');
 
-    // 协会 II 基金会捐款价格阶梯轨道（只读提示；满足条件时行动后自动弹出捐款与版图奖励选择）
-    const dIdx = Math.min(state.donationIndex, DONATION_COSTS.length - 1);
-    const dCost = DONATION_COSTS[dIdx];
+    // 协会 II 基金会捐款 5 格单占归属轨道 + 溢出提示
+    const dInfo = this._getDonationInfoSafe(state);
+    const dCost = dInfo.cost;
     const canAffordDonate = player.coins >= dCost;
-    const ladderStepsHTML = DONATION_COSTS.slice(0, 6).map((cost, idx) => {
-      const cls = idx < state.donationIndex ? 'is-spent' : idx === dIdx ? 'is-current' : '';
-      return `<span class="donate-step ${cls}">${cost}${svgIcon('ark_currency', 'inline-ico', 8)}</span>`;
-    }).join('');
+    const ladderStepsHTML = this._renderDonationLadderHTML(dInfo);
 
     const donateHintText = !upgraded
-      ? `升级【${terms.association} II】后，每次行动后可捐款 +1 保护并解锁版图奖励`
+      ? (dInfo.isOverflow
+          ? `升级【${terms.association} II】后可溢出捐款 12 金币换 +1 保护（5 格已满，不再解锁版图）`
+          : `升级【${terms.association} II】后，每次行动后可捐款 +1 保护并解锁版图奖励`)
       : canAffordDonate
-        ? `协会 II 已就绪：执行任务后弹出捐款与版图奖励选择（-${dCost} ➔ +1 保护）`
-        : `当前捐款需 ${dCost}（持有 ${player.coins}，金币满足时行动后自动弹出）`;
+        ? (dInfo.isOverflow
+            ? `协会 II 溢出捐款就绪：5 格已满，行动后可捐 -${dCost} 仅获 +1 保护（不解锁版图）`
+            : `协会 II 已就绪：执行任务后弹出捐款与版图奖励选择（-${dCost} ➔ +1 保护 + 解锁版图）`)
+        : `当前捐款需 ${dCost}${dInfo.isOverflow ? '（溢出 · 仅+1保护）' : ''}（持有 ${player.coins}，金币满足时行动后自动弹出）`;
 
     const donateStripHTML = `
-      <div class="assoc-donate-strip ${upgraded ? 'is-unlocked' : ''}">
+      <div class="assoc-donate-strip ${upgraded ? 'is-unlocked' : ''} ${dInfo.isOverflow ? 'is-overflow' : ''}">
         <div class="donate-ladder-wrap">
           <span class="title-with-ico donate-title">${svgIcon('conservation', 'ico-emerald', 13)} ${isWiz ? '魔法部保护基金捐款轨' : '基金会捐款阶梯'}</span>
           <div class="donate-ladder">${ladderStepsHTML}</div>
@@ -4081,6 +4164,49 @@ class ArkNovaApp {
         <span class="donate-locked-hint ${upgraded && canAffordDonate ? 'is-ready' : ''}">${donateHintText}</span>
       </div>
     `;
+
+    // 保护轨 5 / 8 点公共抢占奖励板块看板
+    const btPool = state.conservationBonusTiles;
+    const renderBonusTileGroup = (pts, list) => {
+      const chips = (list || []).map(tile => {
+        const label = tile.name || tile.title || tile.id;
+        const owner = tile.claimedBy ? this.engine.getPlayer(tile.claimedBy) : null;
+        if (tile.claimedBy) {
+          const ownerShort = owner ? this._shortPlayerName(owner.name).slice(0, 3) : '已抢';
+          const ownerFull = owner ? owner.name : '对手';
+          return `
+            <span class="assoc-bt-chip is-claimed" title="${stripEmojisPlain(tile.desc || label)} · 已被 ${ownerFull} 抢走">
+              ${owner ? `<span class="bt-owner-dot" style="background:${owner.color}"></span>` : ''}
+              <span class="bt-chip-name">${label}</span>
+              <small>${ownerShort}</small>
+            </span>
+          `;
+        }
+        return `
+          <span class="assoc-bt-chip is-open" title="保护轨 ${pts} 点公共抢占板块（先到先得，拿走即移除）：${stripEmojisPlain(tile.desc || label)}">
+            ${svgIcon(this._getBonusTileIconKey(tile), 'ico-emerald', 10)}
+            <span class="bt-chip-name">${label}</span>
+          </span>
+        `;
+      }).join('');
+      return `
+        <div class="assoc-bt-group">
+          <span class="assoc-bt-pts">${svgIcon('conservation', 'ico-emerald', 10)} ${pts} 保护点</span>
+          <div class="assoc-bt-chips">${chips}</div>
+        </div>
+      `;
+    };
+    const bonusTilesStripHTML = (btPool && ((btPool.c5 && btPool.c5.length) || (btPool.c8 && btPool.c8.length)))
+      ? `
+        <div class="assoc-bonus-tiles-strip">
+          <span class="assoc-bt-heading">${svgIcon('trophy', 'ico-gold', 12)} 保护轨限量抢占板块</span>
+          <div class="assoc-bt-groups">
+            ${renderBonusTileGroup(5, btPool.c5)}
+            ${renderBonusTileGroup(8, btPool.c8)}
+          </div>
+        </div>
+      `
+      : '';
 
     // 底部吸底黄金确认栏
     let confirmBarHTML = '';
@@ -4153,6 +4279,7 @@ class ArkNovaApp {
       </div>
 
       ${donateStripHTML}
+      ${bonusTilesStripHTML}
 
       <div class="assoc-scroll-body">
         <div class="assoc-top-grid">
@@ -5852,58 +5979,147 @@ class ArkNovaApp {
       }
     }
 
-    // 类型C：保护轨里程碑三选一 (视觉对齐 conservation_unlock，高对比 3 列卡片 + 顶部保护点状态条)
+    // 类型C：保护轨里程碑选择（2 点二选一 / 5 & 8 点公共抢占限量板块 + 保底 +5 金币）
     else if (item.type === 'milestone_choice') {
       const canUpg = this.engine.canUpgradeMore(player);
       const maxUpg = this.engine.getMaxUpgrades();
       const workersFull = player.totalWorkers >= 4;
       const msMatch = String(item.title || '').match(/(2|5|8)\s*点/);
-      const msThreshold = item.milestone || (msMatch ? Number(msMatch[1]) : (player.conservation >= 8 ? 8 : player.conservation >= 5 ? 5 : 2));
-      const labels = {
-        upgrade: !canUpg
-          ? { icon: 'coin', tone: 'ico-gold', cat: '即时收益', catTone: 'is-instant', quota: `已满 ${player.upgradeCount}/${maxUpg}`, title: `升级已达上限：改领 +4 金币`, sub: `原版全局最多升级 ${maxUpg} 张行动卡，点击立即领取 +4 金币补偿` }
-          : { icon: 'upgrade', tone: 'ico-gold', cat: '永久强化', catTone: 'is-perm', quota: `配额 ${player.upgradeCount}/${maxUpg}`, title: '升级 1 张行动卡 (I → II)', sub: `翻转任意 1 张行动卡解锁强力 II 级能力，永久提升后续行动效率` },
-        worker: workersFull
-          ? { icon: 'coin', tone: 'ico-gold', cat: '即时收益', catTone: 'is-instant', quota: '已满 4/4', title: '员工已满 4 名：改领 +4 金币', sub: '协会员工已达上限 4 名，点击立即领取 +4 金币补偿' }
-          : { icon: 'worker', tone: 'ico-emerald', cat: '永久人力', catTone: 'is-worker', quota: `当前 ${player.totalWorkers}/4`, title: '招募 1 名新协会员工', sub: '永久增加 1 名立即可用的协会员工，拓展单轮协会执行次数' },
-        coins5:         { icon: 'coin',       tone: 'ico-gold',   cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '领取 +5 金币赞助',          sub: '立即补充 5 枚金币，缓解建造与引进动物资金压力' },
-        coins5_x:       { icon: 'xtoken',     tone: 'ico-violet', cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '领取 +5 金币与 +1 X 标记',  sub: '立即获得 5 金币与 1 枚 X 增强标记，灵活拉升关键行动强度' },
-        rep2_draw1:     { icon: 'reputation', tone: 'ico-sky',    cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '获得 +2 声望并抽 1 张牌',   sub: '立即提升 2 级国际声望并从牌库抽 1 张牌，扩大收藏夹触及范围' },
-        appeal3_coins3: { icon: 'appeal',     tone: 'ico-gold',   cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '获得 +3 魅力与 +3 金币',    sub: '立即提升 3 点魅力值并补充 3 枚金币，提高咖啡休息门票收入' }
-      };
-      const opts = (item.options || []).filter(opt => labels[opt]);
-      body.innerHTML = `
-        <div class="unlock-progress-bar milestone-progress-bar">
-          <span class="title-with-ico">
-            ${svgIcon('conservation', 'ico-emerald', 13)}
-            <span>当前保护点数 <strong>${player.conservation}</strong></span>
-            <span class="ms-threshold-pill">${msThreshold} 点里程碑</span>
-          </span>
-          <span class="unlock-progress-hint">点击任意 1 项立即领取（三选一）</span>
-        </div>
-        <div class="milestone-choice-grid">
-          ${opts.map(opt => {
-            const info = labels[opt];
+      const msKey = item.milestoneKey || (msMatch ? `c${msMatch[1]}` : null);
+      const msThreshold = item.milestone || (msKey === 'c8' ? 8 : msKey === 'c5' ? 5 : msKey === 'c2' ? 2 : (msMatch ? Number(msMatch[1]) : (player.conservation >= 8 ? 8 : player.conservation >= 5 ? 5 : 2)));
+      const publicTiles = (msKey === 'c5' || msKey === 'c8')
+        ? (Array.isArray(item.tiles) ? item.tiles : (state.conservationBonusTiles && state.conservationBonusTiles[msKey]) || null)
+        : null;
+
+      if (publicTiles && publicTiles.length > 0) {
+        const tilesHTML = publicTiles.map(tile => {
+          const isClaimed = Boolean(tile.claimedBy);
+          const owner = isClaimed ? this.engine.getPlayer(tile.claimedBy) : null;
+          const ownerShort = owner ? this._shortPlayerName(owner.name) : '对手';
+          const titleTxt = tile.name || tile.title || tile.id;
+          const descTxt = formatGameText(tile.desc || '', 'dark', 11);
+          const icoKey = this._getBonusTileIconKey(tile);
+          if (isClaimed) {
             return `
-              <button type="button" class="assoc-token-btn milestone-opt-card ${info.catTone} btn-ms-pick" data-opt="${opt}">
+              <button type="button" class="assoc-token-btn milestone-opt-card is-claimed-tile" disabled>
                 <div class="ms-card-top">
-                  <span class="ms-cat-pill ${info.catTone}">${info.cat}</span>
-                  <span class="ms-quota-tag">${info.quota}</span>
+                  <span class="ms-cat-pill is-claimed">已被抢走</span>
+                  <span class="ms-quota-tag ms-claimed-owner">
+                    ${owner ? `<span class="bt-owner-dot" style="background:${owner.color}"></span>` : ''}
+                    <span>已被 ${ownerShort} 抢走</span>
+                  </span>
                 </div>
                 <div class="ms-card-hero">
-                  <span class="ms-ico-medallion ${info.catTone}">${svgIcon(info.icon, info.tone, 18)}</span>
-                  <strong class="ms-card-title">${info.title}</strong>
+                  <span class="ms-ico-medallion is-claimed">${svgIcon(icoKey, '', 18)}</span>
+                  <strong class="ms-card-title is-struck">${titleTxt}</strong>
                 </div>
-                <p class="ms-card-desc">${info.sub}</p>
-                <div class="ms-card-cta">
-                  <span>点击立即领取</span>
-                  ${svgIcon('arrow_right', 'ico-gold', 10)}
+                <p class="ms-card-desc">${descTxt}</p>
+                <div class="ms-card-cta is-disabled">
+                  <span>${svgIcon('lock', '', 10)} 已被对手领走</span>
                 </div>
               </button>
             `;
-          }).join('')}
-        </div>
-      `;
+          }
+          return `
+            <button type="button" class="assoc-token-btn milestone-opt-card is-perm btn-ms-pick" data-opt="${tile.id}">
+              <div class="ms-card-top">
+                <span class="ms-cat-pill is-perm">抢占 · 拿走即移除</span>
+                <span class="ms-quota-tag">限量 1 枚</span>
+              </div>
+              <div class="ms-card-hero">
+                <span class="ms-ico-medallion is-perm">${svgIcon(icoKey, 'ico-gold', 18)}</span>
+                <strong class="ms-card-title">${titleTxt}</strong>
+              </div>
+              <p class="ms-card-desc">${descTxt}</p>
+              <div class="ms-card-cta">
+                <span>点击立即抢占</span>
+                ${svgIcon('arrow_right', 'ico-gold', 10)}
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        const coinsFallbackHTML = `
+          <button type="button" class="assoc-token-btn milestone-opt-card is-instant btn-ms-pick" data-opt="coins5">
+            <div class="ms-card-top">
+              <span class="ms-cat-pill is-instant">保底 · 不限量</span>
+              <span class="ms-quota-tag">始终可用</span>
+            </div>
+            <div class="ms-card-hero">
+              <span class="ms-ico-medallion is-instant">${svgIcon('coin', 'ico-gold', 18)}</span>
+              <strong class="ms-card-title">领取 +5 金币赞助</strong>
+            </div>
+            <p class="ms-card-desc">不抢占公共板块，直接领取 +5 枚金币保底奖励（任何时候均可选）</p>
+            <div class="ms-card-cta">
+              <span>点击立即领取</span>
+              ${svgIcon('arrow_right', 'ico-gold', 10)}
+            </div>
+          </button>
+        `;
+
+        body.innerHTML = `
+          <div class="unlock-progress-bar milestone-progress-bar">
+            <span class="title-with-ico">
+              ${svgIcon('conservation', 'ico-emerald', 13)}
+              <span>当前保护点数 <strong>${player.conservation}</strong></span>
+              <span class="ms-threshold-pill">${msThreshold} 点里程碑</span>
+            </span>
+            <span class="unlock-progress-hint">公共板块先到先得（拿走即全员移除），亦可改领 +5 金币</span>
+          </div>
+          <div class="milestone-choice-grid">
+            ${tilesHTML}
+            ${coinsFallbackHTML}
+          </div>
+        `;
+      } else {
+        const labels = {
+          upgrade: !canUpg
+            ? { icon: 'coin', tone: 'ico-gold', cat: '即时收益', catTone: 'is-instant', quota: `已满 ${player.upgradeCount}/${maxUpg}`, title: `升级已达上限：改领 +4 金币`, sub: `原版全局最多升级 ${maxUpg} 张行动卡，点击立即领取 +4 金币补偿` }
+            : { icon: 'upgrade', tone: 'ico-gold', cat: '永久强化', catTone: 'is-perm', quota: `配额 ${player.upgradeCount}/${maxUpg}`, title: '升级 1 张行动卡 (I → II)', sub: `翻转任意 1 张行动卡解锁强力 II 级能力，永久提升后续行动效率` },
+          worker: workersFull
+            ? { icon: 'coin', tone: 'ico-gold', cat: '即时收益', catTone: 'is-instant', quota: '已满 4/4', title: '员工已满 4 名：改领 +4 金币', sub: '协会员工已达上限 4 名，点击立即领取 +4 金币补偿' }
+            : { icon: 'worker', tone: 'ico-emerald', cat: '永久人力', catTone: 'is-worker', quota: `当前 ${player.totalWorkers}/4`, title: '招募 1 名新协会员工', sub: '永久增加 1 名立即可用的协会员工，拓展单轮协会执行次数' },
+          coins5:         { icon: 'coin',       tone: 'ico-gold',   cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '领取 +5 金币赞助',          sub: '立即补充 5 枚金币，缓解建造与引进动物资金压力' },
+          coins5_x:       { icon: 'xtoken',     tone: 'ico-violet', cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '领取 +5 金币与 +1 X 标记',  sub: '立即获得 5 金币与 1 枚 X 增强标记，灵活拉升关键行动强度' },
+          rep2_draw1:     { icon: 'reputation', tone: 'ico-sky',    cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '获得 +2 声望并抽 1 张牌',   sub: '立即提升 2 级国际声望并从牌库抽 1 张牌，扩大收藏夹触及范围' },
+          appeal3_coins3: { icon: 'appeal',     tone: 'ico-gold',   cat: '即时收益', catTone: 'is-instant', quota: '立即可用', title: '获得 +3 魅力与 +3 金币',    sub: '立即提升 3 点魅力值并补充 3 枚金币，提高咖啡休息门票收入' }
+        };
+        const opts = (item.options || []).filter(opt => labels[opt]);
+        const isTwoCol = msKey === 'c2' || opts.length === 2;
+        body.innerHTML = `
+          <div class="unlock-progress-bar milestone-progress-bar">
+            <span class="title-with-ico">
+              ${svgIcon('conservation', 'ico-emerald', 13)}
+              <span>当前保护点数 <strong>${player.conservation}</strong></span>
+              <span class="ms-threshold-pill">${msThreshold} 点里程碑</span>
+            </span>
+            <span class="unlock-progress-hint">点击任意 1 项立即领取（${isTwoCol ? '二选一' : '三选一'}）</span>
+          </div>
+          <div class="milestone-choice-grid ${isTwoCol ? 'is-two-col' : ''}">
+            ${opts.map(opt => {
+              const info = labels[opt];
+              return `
+                <button type="button" class="assoc-token-btn milestone-opt-card ${info.catTone} btn-ms-pick" data-opt="${opt}">
+                  <div class="ms-card-top">
+                    <span class="ms-cat-pill ${info.catTone}">${info.cat}</span>
+                    <span class="ms-quota-tag">${info.quota}</span>
+                  </div>
+                  <div class="ms-card-hero">
+                    <span class="ms-ico-medallion ${info.catTone}">${svgIcon(info.icon, info.tone, 18)}</span>
+                    <strong class="ms-card-title">${info.title}</strong>
+                  </div>
+                  <p class="ms-card-desc">${info.sub}</p>
+                  <div class="ms-card-cta">
+                    <span>点击立即领取</span>
+                    ${svgIcon('arrow_right', 'ico-gold', 10)}
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
       body.querySelectorAll('.btn-ms-pick').forEach(btn => {
         btn.addEventListener('click', () => {
           this.engine.resolvePendingDecision(item.id, { choice: btn.dataset.opt });
@@ -5962,11 +6178,15 @@ class ArkNovaApp {
       }
     }
 
-    // 类型D2：协会 II 捐款多步弹出选择（捐款 -dCost ➔ +1 保护点 + 选择 1 项版图左侧每轮/即时奖励）
+    // 类型D2：协会 II 捐款多步弹出选择（5 格单占归属 + 溢出 12 金币不解锁版图左侧奖励）
     else if (item.type === 'assoc_donation') {
-      const dIdx = Math.min(state.donationIndex, DONATION_COSTS.length - 1);
-      const dCost = DONATION_COSTS[dIdx];
-      const availOpts = (item.options || []).filter(b => !player.unlockedBonuses.includes(b.id));
+      const dInfo = this._getDonationInfoSafe(state);
+      const isOverflow = item.isOverflow !== undefined ? Boolean(item.isOverflow) : Boolean(dInfo.isOverflow);
+      const unlocksBoardBonus = item.unlocksBoardBonus !== undefined ? Boolean(item.unlocksBoardBonus) : Boolean(dInfo.unlocksBoardBonus);
+      const dCost = item.cost || dInfo.cost;
+      const availOpts = unlocksBoardBonus
+        ? (item.options || []).filter(b => !player.unlockedBonuses.includes(b.id))
+        : [];
       const validIds = new Set(availOpts.map(b => b.id));
       let curSel = [...this.decisionSelection][0] || null;
       if (curSel && !validIds.has(curSel)) {
@@ -5974,10 +6194,7 @@ class ArkNovaApp {
         curSel = null;
       }
 
-      const ladderHTML = DONATION_COSTS.slice(0, 6).map((cost, idx) => {
-        const cls = idx < state.donationIndex ? 'is-spent' : idx === dIdx ? 'is-current' : '';
-        return `<span class="donate-step ${cls}">${cost}${svgIcon('ark_currency', 'inline-ico', 8)}</span>`;
-      }).join('');
+      const ladderHTML = this._renderDonationLadderHTML(dInfo);
 
       const recurringOpts = availOpts.filter(b => b.timing === 'recurring');
       const instantOpts = availOpts.filter(b => b.timing !== 'recurring');
@@ -6001,26 +6218,31 @@ class ArkNovaApp {
         `;
       };
 
-      const bonusSectionHTML = availOpts.length > 0
-        ? `
-          <div class="unlock-progress-bar">
-            <span>已解锁版图左侧槽位 <strong>${player.unlockedBonuses.length} / 7</strong></span>
-            <span class="unlock-progress-hint">若选择捐款，请先点选下方 1 项「紫色每轮休息」或「黄色一次性即时」奖励</span>
-          </div>
-          ${recurringOpts.length > 0 ? `
-            <div class="unlock-tier-section is-recurring">
-              <div class="unlock-tier-head">${svgIcon('coffee', '', 12)} <span>紫色收入槽 · 每轮休息持续奖励（解锁即得 + 每次休息重复）</span></div>
-              <div class="unlock-cards-grid">${recurringOpts.map(renderDonateBonusCard).join('')}</div>
+      const bonusSectionHTML = (isOverflow || !unlocksBoardBonus)
+        ? `<div class="donate-overflow-notice">
+             ${svgIcon('warn', 'ico-gold', 16)}
+             <span>捐赠区 5 个单占方块位已全部占满：本次 <strong>${dCost} 金币</strong>溢出捐款仅获得 <strong>+1 保护点</strong>，不再解锁版图左侧奖励。</span>
+           </div>`
+        : availOpts.length > 0
+          ? `
+            <div class="unlock-progress-bar">
+              <span>已解锁版图左侧槽位 <strong>${player.unlockedBonuses.length} / 7</strong></span>
+              <span class="unlock-progress-hint">若选择捐款，请先点选下方 1 项「紫色每轮休息」或「黄色一次性即时」奖励</span>
             </div>
-          ` : ''}
-          ${instantOpts.length > 0 ? `
-            <div class="unlock-tier-section is-instant">
-              <div class="unlock-tier-head">${svgIcon('bolt', '', 12)} <span>黄色爆发槽 · 一次性即时奖励（仅本次立即生效）</span></div>
-              <div class="unlock-cards-grid">${instantOpts.map(renderDonateBonusCard).join('')}</div>
-            </div>
-          ` : ''}
-        `
-        : `<div class="donate-modal-note">${svgIcon('check', 'ico-emerald', 13)} 版图左侧 7 个奖励槽位已全部解锁；本次捐款仍可花费 <strong>${dCost} 金币</strong> 换取 <strong>+1 保护点</strong>。</div>`;
+            ${recurringOpts.length > 0 ? `
+              <div class="unlock-tier-section is-recurring">
+                <div class="unlock-tier-head">${svgIcon('coffee', '', 12)} <span>紫色收入槽 · 每轮休息持续奖励（解锁即得 + 每次休息重复）</span></div>
+                <div class="unlock-cards-grid">${recurringOpts.map(renderDonateBonusCard).join('')}</div>
+              </div>
+            ` : ''}
+            ${instantOpts.length > 0 ? `
+              <div class="unlock-tier-section is-instant">
+                <div class="unlock-tier-head">${svgIcon('bolt', '', 12)} <span>黄色爆发槽 · 一次性即时奖励（仅本次立即生效）</span></div>
+                <div class="unlock-cards-grid">${instantOpts.map(renderDonateBonusCard).join('')}</div>
+              </div>
+            ` : ''}
+          `
+          : `<div class="donate-modal-note">${svgIcon('check', 'ico-emerald', 13)} 版图左侧 7 个奖励槽位已全部解锁；本次捐款仍可花费 <strong>${dCost} 金币</strong> 换取 <strong>+1 保护点</strong>。</div>`;
 
       body.innerHTML = `
         <div class="donate-modal-banner">
@@ -6031,7 +6253,7 @@ class ArkNovaApp {
           <div class="donate-modal-pills">
             <span class="donate-meta-pill is-wallet">${svgIcon('coin', 'ico-gold', 11)} 当前持有 <strong>${player.coins}</strong></span>
             <span class="donate-meta-pill is-cost">${svgIcon('coin', 'ico-gold', 11)} 本次捐款 <strong>-${dCost}</strong></span>
-            <span class="donate-meta-pill is-reward">${svgIcon('conservation', 'ico-emerald', 11)} 立即 <strong>+1 保护点</strong>${availOpts.length > 0 ? ' · 并解锁 1 项版图奖励' : ''}</span>
+            <span class="donate-meta-pill is-reward">${svgIcon('conservation', 'ico-emerald', 11)} 立即 <strong>+1 保护点</strong>${unlocksBoardBonus && availOpts.length > 0 ? ' · 并解锁 1 项版图奖励' : (isOverflow || !unlocksBoardBonus ? ' · 溢出不解锁版图' : '')}</span>
           </div>
         </div>
         ${bonusSectionHTML}
@@ -6050,13 +6272,14 @@ class ArkNovaApp {
         });
       });
 
-      const confirmLabel = availOpts.length > 0
+      const needsPickBonus = unlocksBoardBonus && availOpts.length > 0;
+      const confirmLabel = needsPickBonus
         ? (curSel ? `确认捐款 -${dCost}（+1 保护 + 解锁所选）` : `请先选择 1 项每轮或即时奖励`)
         : `确认捐款 -${dCost}（+1 保护点）`;
 
       footer.innerHTML = `
         <button type="button" id="btn-donate-skip" class="brass-btn">暂不捐款，跳过</button>
-        <button type="button" id="btn-donate-confirm" class="brass-btn gold-cta" ${availOpts.length > 0 && !curSel ? 'disabled' : ''}>
+        <button type="button" id="btn-donate-confirm" class="brass-btn gold-cta" ${needsPickBonus && !curSel ? 'disabled' : ''}>
           ${svgIcon('conservation', 'ico-ivory', 14)} <span>${confirmLabel}</span>
         </button>
       `;
@@ -6064,7 +6287,7 @@ class ArkNovaApp {
         this.engine.resolvePendingDecision(item.id, { donate: false });
       });
       document.getElementById('btn-donate-confirm').addEventListener('click', () => {
-        const picked = [...this.decisionSelection][0] || null;
+        const picked = needsPickBonus ? ([...this.decisionSelection][0] || null) : null;
         this.engine.resolvePendingDecision(item.id, { donate: true, bonusId: picked });
       });
     }
