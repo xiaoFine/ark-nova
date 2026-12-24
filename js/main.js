@@ -9,16 +9,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.7-8';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-8';
-import { ArkNovaEngine } from './engine.js?v=3.4.7-8';
-import { ArkNovaAI } from './ai.js?v=3.4.7-8';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7-8';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-8';
+} from './data.js?v=3.4.7';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7';
+import { ArkNovaEngine } from './engine.js?v=3.4.7';
+import { ArkNovaAI } from './ai.js?v=3.4.7';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-8';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-8';
-import { AssetCacheManager } from './assetCache.js?v=3.4.7-8';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([

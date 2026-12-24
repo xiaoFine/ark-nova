@@ -12,8 +12,8 @@ import {
   getCrossoverAppeal,
   getAppealIncome,
   getReputationReach
-} from './data.js?v=3.4.7-8';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-8';
+} from './data.js?v=3.4.7';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
