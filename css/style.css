@@ -4956,10 +4956,10 @@ html, body {
   color: #f3efe4;
   border: 1.5px solid rgba(52, 184, 130, 0.56);
   border-radius: 10px;
-  padding: 9px 10px;
+  padding: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 6px;
   box-shadow:
     0 6px 16px rgba(0, 0, 0, 0.54),
     inset 0 1px 0 rgba(167, 243, 208, 0.18),
@@ -4968,6 +4968,83 @@ html, body {
 
 .project-board-card.is-hand-proj {
   border-color: rgba(235, 208, 143, 0.68);
+}
+
+.project-art-banner {
+  position: relative;
+  width: 100%;
+  height: 108px;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #0a1914;
+  border-bottom: 1.5px solid rgba(52, 184, 130, 0.56);
+  cursor: zoom-in;
+}
+
+.project-board-card.is-hand-proj .project-art-banner {
+  border-bottom-color: rgba(235, 208, 143, 0.72);
+}
+
+.project-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  display: block;
+  transition: transform 0.2s ease;
+}
+
+.project-art-banner:hover .project-art-img {
+  transform: scale(1.045);
+}
+
+.project-art-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(5, 13, 11, 0.62) 0%,
+    rgba(5, 13, 11, 0.06) 44%,
+    rgba(5, 13, 11, 0.24) 100%
+  );
+}
+
+.project-art-top-bar {
+  position: absolute;
+  top: 6px;
+  left: 7px;
+  right: 7px;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.project-art-badges-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.project-art-top-bar .proj-source-tag,
+.project-art-top-bar .proj-metric-tag,
+.project-art-top-bar .proj-release-badge,
+.project-art-top-bar .proj-breeding-badge {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.68);
+}
+
+.project-plaque-body {
+  flex: 1;
+  padding: 8px 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .project-plaque-head {
@@ -6102,6 +6179,9 @@ html, body {
 }
 
 @media (max-width: 720px) {
+  .project-art-banner {
+    height: 96px;
+  }
   .turn-summary-overlay {
     padding: 14px;
   }

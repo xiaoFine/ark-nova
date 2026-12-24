@@ -9,16 +9,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.7-4';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-4';
-import { ArkNovaEngine } from './engine.js?v=3.4.7-4';
-import { ArkNovaAI } from './ai.js?v=3.4.7-4';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.7-4';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-4';
+} from './data.js?v=3.4.7-5';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-5';
+import { ArkNovaEngine } from './engine.js?v=3.4.7-5';
+import { ArkNovaAI } from './ai.js?v=3.4.7-5';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl, renderLivingArtOverlay } from './artwork.js?v=3.4.7-5';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-5';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-4';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-4';
-import { AssetCacheManager } from './assetCache.js?v=3.4.7-4';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-5';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-5';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7-5';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -935,11 +935,15 @@ class ArkNovaApp {
           this._setChronicleOpen(false);
           return;
         }
+        const inspectModal = document.getElementById('inspect-modal');
+        if (inspectModal && !inspectModal.classList.contains('hidden')) {
+          inspectModal.classList.add('hidden');
+          return;
+        }
         if (this.stageMode === 'association') {
           this.closeAssociationPanel({ cancelAction: true });
           return;
         }
-        document.getElementById('inspect-modal').classList.add('hidden');
         document.getElementById('rules-modal').classList.add('hidden');
         if (this.activeAction) {
           this.cancelActiveAction();
@@ -3428,20 +3432,35 @@ class ArkNovaApp {
         `;
       }).join('');
 
+      const fallbackPrjImg = isWiz
+        ? resolveArtUrl('./assets/cards_wizarding/wprj_base_species.jpg')
+        : './assets/cards/prj_base_species.jpg';
+      const prjArtUrl = resolveArtUrl(prj.photoUrl || fallbackPrjImg);
+      const hasLivingArt = isWiz && Boolean(prj.animSpriteUrl);
+      const livingFrameCls = hasLivingArt ? ` has-living-art living-style-${prj.animStyle || 'gold'}` : '';
+      const livingArtHTML = renderLivingArtOverlay(prj, isWiz);
+
       return `
         <div class="project-board-card ${prj._fromHand ? 'is-hand-proj' : ''} ${isReleasePrj ? 'is-release-proj' : ''} ${isBreedingPrj ? 'is-breeding-proj' : ''}">
-          <div class="project-plaque-head">
-            <strong class="title-with-ico project-plaque-title">${svgIcon(prjKey, 'ico-emerald', 14)} ${prj.name}</strong>
-            <div class="project-plaque-badges">
-              ${isReleasePrj ? `<span class="proj-release-badge">野化放归</span>` : ''}
-              ${isBreedingPrj ? `<span class="proj-breeding-badge">合作繁育</span>` : ''}
-              <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}" title="${prj._fromHand ? `从手牌打出后置入公共区 1 号槽（满 ${maxPubSlots} 槽时最右侧旧项目移回游戏盒）` : `公共保护项目区第 ${prj._slotIdx}/${maxPubSlots} 槽`}">${prj._fromHand ? '手牌 · 入1号槽' : `公共 #${prj._slotIdx}/${maxPubSlots}`}</span>
+          <div class="project-art-banner${livingFrameCls}" data-inspect-proj="${prj.id}" data-inspect-hand="${prj._fromHand ? '1' : '0'}" title="点击放大检视完整项目卡">
+            <img class="project-art-img" src="${prjArtUrl}" alt="${prj.name}" loading="lazy" draggable="false" />
+            ${livingArtHTML}
+            <div class="project-art-scrim" aria-hidden="true"></div>
+            <div class="project-art-top-bar">
+              <div class="project-art-badges-left">
+                ${isReleasePrj ? `<span class="proj-release-badge">野化放归</span>` : ''}
+                ${isBreedingPrj ? `<span class="proj-breeding-badge">合作繁育</span>` : ''}
+                <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}" title="${prj._fromHand ? `从手牌打出后置入公共区 1 号槽（满 ${maxPubSlots} 槽时最右侧旧项目移回游戏盒）` : `公共保护项目区第 ${prj._slotIdx}/${maxPubSlots} 槽`}">${prj._fromHand ? '手牌 · 入1号槽' : `公共 #${prj._slotIdx}/${maxPubSlots}`}</span>
+              </div>
               <span class="proj-metric-tag ${availIds.size > 0 ? 'is-ready' : ''}">${isReleasePrj ? `可放归 ${myMetric} 只` : isBreedingPrj ? `已结盟 ${player.partners.length} 园` : `当前 ${myMetric}`}</span>
             </div>
           </div>
-          <p class="project-plaque-desc">${formatGameText(prj.desc, 'dark', 11)}</p>
-          <div class="project-tiers-row">${tiersBtns}</div>
-          ${stagedReleasePickerHTML}
+          <div class="project-plaque-body">
+            <strong class="title-with-ico project-plaque-title">${svgIcon(prjKey, 'ico-emerald', 14)} ${prj.name}</strong>
+            <p class="project-plaque-desc">${formatGameText(prj.desc, 'dark', 11)}</p>
+            <div class="project-tiers-row">${tiersBtns}</div>
+            ${stagedReleasePickerHTML}
+          </div>
         </div>
       `;
     }).join('');
@@ -3721,6 +3740,18 @@ class ArkNovaApp {
         });
       });
     }
+
+    // 点击项目卡图横幅放大检视完整卡牌（行动模式与预览模式均可用）
+    view.querySelectorAll('.project-art-banner').forEach(banner => {
+      banner.addEventListener('click', () => {
+        const pid = banner.dataset.inspectProj;
+        const fromHand = banner.dataset.inspectHand === '1';
+        const prj = allProjects.find(p => p.id === pid && Boolean(p._fromHand) === fromHand);
+        if (prj) {
+          this.openCardInspector(prj, null);
+        }
+      });
+    });
   }
 
   _runAssocTask(params) {

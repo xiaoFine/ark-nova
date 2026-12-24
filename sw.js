@@ -7,7 +7,7 @@
 //   4. 独立维护 ark-nova-art-v1 图库桶，升级代码版本绝不误清几十 MB 本地图库缓存
 // ============================================================================
 
-const SHELL_CACHE = 'ark-nova-shell-v3.4.7-4';
+const SHELL_CACHE = 'ark-nova-shell-v3.4.7-5';
 const ART_CACHE = 'ark-nova-art-v1';
 
 const IMAGE_EXT_RE = /\.(?:jpg|jpeg|png|webp|gif|svg|avif|ico)$/i;
