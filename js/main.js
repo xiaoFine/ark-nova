@@ -9,16 +9,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.7-3';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-3';
-import { ArkNovaEngine } from './engine.js?v=3.4.7-3';
-import { ArkNovaAI } from './ai.js?v=3.4.7-3';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.7-3';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-3';
+} from './data.js?v=3.4.7-4';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-4';
+import { ArkNovaEngine } from './engine.js?v=3.4.7-4';
+import { ArkNovaAI } from './ai.js?v=3.4.7-4';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.7-4';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-4';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-3';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-3';
-import { AssetCacheManager } from './assetCache.js?v=3.4.7-3';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-4';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-4';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7-4';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -91,6 +91,8 @@ class ArkNovaApp {
     this.riverFullMode = false; // false = 等高缩略模式, true = 完整 MTG 阅读模式
     this.bannerCollapsed = { partners: false, unis: false };
     this.summaryPrefs = this._loadSummaryPrefs();
+    this.logCategoryFilter = 'all';
+    this.logPlayerFilter = null;
 
     // 当前选中的行动卡工作流状态
     this.activeAction = null; // null | { id, xBoost, ... }
@@ -710,15 +712,35 @@ class ArkNovaApp {
     if (toggleDrawerBtn) {
       toggleDrawerBtn.addEventListener('click', () => {
         const sb = document.getElementById('right-sidebar');
-        const hidden = sb.classList.toggle('hidden');
-        toggleDrawerBtn.classList.toggle('active', !hidden);
+        this._setChronicleOpen(sb ? sb.classList.contains('hidden') : false);
       });
     }
     const closeDrawerBtn = document.getElementById('btn-close-drawer');
     if (closeDrawerBtn) {
       closeDrawerBtn.addEventListener('click', () => {
-        document.getElementById('right-sidebar').classList.add('hidden');
-        if (toggleDrawerBtn) toggleDrawerBtn.classList.remove('active');
+        this._setChronicleOpen(false);
+      });
+    }
+    const chronicleBackdrop = document.getElementById('right-sidebar');
+    if (chronicleBackdrop) {
+      chronicleBackdrop.addEventListener('click', e => {
+        if (e.target === chronicleBackdrop) {
+          this._setChronicleOpen(false);
+        }
+      });
+    }
+    const logCatFilters = document.getElementById('log-cat-filters');
+    if (logCatFilters) {
+      logCatFilters.addEventListener('click', e => {
+        const btn = e.target.closest('.log-filter-pill');
+        if (!btn) return;
+        this.logCategoryFilter = btn.dataset.logCat || 'all';
+        logCatFilters.querySelectorAll('.log-filter-pill').forEach(el => {
+          el.classList.toggle('active', el === btn);
+        });
+        if (this.engine.state) {
+          this._renderChronicleLogs(this.engine.state);
+        }
       });
     }
 
@@ -906,6 +928,11 @@ class ArkNovaApp {
         const chgModal = document.getElementById('changelog-modal');
         if (chgModal && !chgModal.classList.contains('hidden')) {
           this._closeChangelogModal();
+          return;
+        }
+        const chronicleModal = document.getElementById('right-sidebar');
+        if (chronicleModal && !chronicleModal.classList.contains('hidden')) {
+          this._setChronicleOpen(false);
           return;
         }
         if (this.stageMode === 'association') {
@@ -3408,7 +3435,7 @@ class ArkNovaApp {
             <div class="project-plaque-badges">
               ${isReleasePrj ? `<span class="proj-release-badge">野化放归</span>` : ''}
               ${isBreedingPrj ? `<span class="proj-breeding-badge">合作繁育</span>` : ''}
-              <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}" title="${prj._fromHand ? `从手牌打出后置入公共区 1 号槽（满 ${maxPubSlots} 槽时最右侧旧项目移回游戏盒）` : `公共保护项目区第 ${prj._slotIdx}/${maxPubSlots} 槽`}">${prj._fromHand ? '手牌 · 打出入1号槽' : `公共 #${prj._slotIdx}/${maxPubSlots}`}</span>
+              <span class="proj-source-tag ${prj._fromHand ? 'is-hand' : 'is-table'}" title="${prj._fromHand ? `从手牌打出后置入公共区 1 号槽（满 ${maxPubSlots} 槽时最右侧旧项目移回游戏盒）` : `公共保护项目区第 ${prj._slotIdx}/${maxPubSlots} 槽`}">${prj._fromHand ? '手牌 · 入1号槽' : `公共 #${prj._slotIdx}/${maxPubSlots}`}</span>
               <span class="proj-metric-tag ${availIds.size > 0 ? 'is-ready' : ''}">${isReleasePrj ? `可放归 ${myMetric} 只` : isBreedingPrj ? `已结盟 ${player.partners.length} 园` : `当前 ${myMetric}`}</span>
             </div>
           </div>
@@ -3722,18 +3749,80 @@ class ArkNovaApp {
   }
 
   // ==========================================================================
-  // 右侧仪表盘、生态标签与日志渲染
+  // 弹出式园长态势、生态档案与编年日志弹窗
   // ==========================================================================
+  _setChronicleOpen(open) {
+    const sb = document.getElementById('right-sidebar');
+    const toggleBtn = document.getElementById('btn-toggle-drawer');
+    if (sb) sb.classList.toggle('hidden', !open);
+    if (toggleBtn) toggleBtn.classList.toggle('active', open);
+    if (open && this.engine.state) {
+      this._renderRightSidebar(this.engine.state, this.engine.getActivePlayer());
+    }
+  }
+
+  _renderChronicleLogs(state) {
+    const logBox = document.getElementById('game-log');
+    if (!logBox) return;
+    const allLogs = Array.isArray(state.logs) ? state.logs : [];
+    const cat = this.logCategoryFilter || 'all';
+    const filterPlayer = this.logPlayerFilter
+      ? state.players.find(p => p.id === this.logPlayerFilter) || null
+      : null;
+
+    const filtered = allLogs.filter(item => {
+      if (cat !== 'all' && (item.category || '') !== cat) return false;
+      if (filterPlayer) {
+        const text = String(item.text || '');
+        const shortName = this._shortPlayerName(filterPlayer.name);
+        if (!text.includes(filterPlayer.name) && !(shortName && text.includes(shortName))) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const countPill = document.getElementById('log-count-pill');
+    if (countPill) {
+      countPill.textContent = filtered.length === allLogs.length
+        ? `共 ${allLogs.length} 条`
+        : `${filtered.length} / ${allLogs.length} 条`;
+    }
+
+    if (filtered.length === 0) {
+      logBox.innerHTML = `<div class="log-empty-state">当前筛选条件下暂无日志记录</div>`;
+      return;
+    }
+
+    logBox.innerHTML = filtered.slice(0, 120).map(item => `
+      <div class="log-entry ${item.category || ''}">
+        <span class="log-round-badge">R${item.round}</span>
+        <span class="log-entry-text">${formatGameText(item.text, 'dark', 11)}</span>
+      </div>
+    `).join('');
+  }
+
   _renderRightSidebar(state, activePlayer) {
+    const metaPill = document.getElementById('chronicle-meta-pill');
+    if (metaPill) {
+      metaPill.textContent = `第 ${state.round} 轮 · ${state.players.length} 人局`;
+    }
+
+    if (this.logPlayerFilter && !state.players.some(p => p.id === this.logPlayerFilter)) {
+      this.logPlayerFilter = null;
+    }
+
+    const viewed = this.engine.getPlayer(this.viewingPlayerId) || activePlayer;
     const roster = document.getElementById('players-roster');
     roster.innerHTML = state.players.map(p => {
       const isTurn = p.id === activePlayer.id;
+      const isViewing = p.id === viewed.id;
       const inc = this.engine.calculateBreakIncome(p).totalCoins;
       const cross = getCrossoverAppeal(p.conservation);
       return `
-        <div class="player-card ${isTurn ? 'active-turn' : ''}" data-pid="${p.id}" style="border-left-color:${p.color}">
+        <div class="player-card ${isTurn ? 'active-turn' : ''} ${isViewing ? 'is-viewing' : ''}" data-pid="${p.id}" style="border-left-color:${p.color}">
           <div class="p-head">
-            <span class="title-with-ico">${this._renderAvatar(p.avatar, p.color, 'roster', p.name)} ${p.name} ${p.isAI ? svgIcon('ai', 'ico-sky', 12) : ''}</span>
+            <span class="title-with-ico">${this._renderAvatar(p.avatar, p.color, 'roster', p.name)} ${p.name} ${p.isAI ? svgIcon('ai', 'ico-sky', 12) : ''} ${isViewing ? '<span class="p-viewing-chip">查看中</span>' : ''}</span>
             <span class="title-with-ico" style="font-size:11px;color:var(--brass-bright);">${svgIcon('coin', 'ico-gold', 12)} ${p.coins} <small style="color:var(--emerald-bright)">(+${inc})</small></span>
           </div>
           <div class="p-stats">
@@ -3757,7 +3846,6 @@ class ArkNovaApp {
       });
     });
 
-    const viewed = this.engine.getPlayer(this.viewingPlayerId) || activePlayer;
     document.getElementById('active-zoo-owner').textContent = viewed.name;
 
     const pack = this.engine.getPack();
@@ -3856,13 +3944,36 @@ class ArkNovaApp {
       }
     }
 
-    // 编年日志
-    const logBox = document.getElementById('game-log');
-    logBox.innerHTML = state.logs.slice(0, 35).map(item => `
-      <div class="log-entry ${item.category || ''}">
-        <small style="color:var(--brass-gold)">[R${item.round}]</small> ${formatGameText(item.text, 'dark', 11)}
-      </div>
-    `).join('');
+    // 园长筛选胶囊（仅在多人局显示）
+    const pFilterHost = document.getElementById('log-player-filters');
+    if (pFilterHost) {
+      if (state.players.length > 1) {
+        pFilterHost.innerHTML = state.players.map(p => {
+          const isAct = this.logPlayerFilter === p.id;
+          return `
+            <button type="button" class="log-player-chip ${isAct ? 'active' : ''}" data-pid="${p.id}" title="仅看 ${p.name} 相关日志">
+              <span class="log-player-av" style="border-color:${p.color}"><img src="${resolveArtUrl(p.avatar)}" alt="${p.name}" /></span>
+              <span>${this._shortPlayerName(p.name)}</span>
+            </button>
+          `;
+        }).join('');
+        pFilterHost.querySelectorAll('.log-player-chip').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const pid = btn.dataset.pid;
+            this.logPlayerFilter = (this.logPlayerFilter === pid) ? null : pid;
+            pFilterHost.querySelectorAll('.log-player-chip').forEach(el => {
+              el.classList.toggle('active', el.dataset.pid === this.logPlayerFilter);
+            });
+            this._renderChronicleLogs(this.engine.state);
+          });
+        });
+      } else {
+        pFilterHost.innerHTML = '';
+      }
+    }
+
+    // 编年日志（支持类别/园长双维度筛选）
+    this._renderChronicleLogs(state);
   }
 
   // ==========================================================================

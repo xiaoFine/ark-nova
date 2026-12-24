@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=3.4.7-3" />
+  <link rel="stylesheet" href="./css/style.css?v=3.4.7-4" />
 </head>
 <body>
   <div id="app">
@@ -182,28 +182,60 @@
       </div>
     </aside>
 
-    <!-- 4. 右侧可收放详情抽屉 (各玩家对比、生态标识统计、终局卡预测、编年日志) -->
-    <aside id="right-sidebar" class="side-drawer obsidian-hud hidden">
-      <div class="drawer-header">
-        <span class="title-with-ico"><span class="ico-gold" data-icon="chart" data-size="14"></span> 园长态势 &amp; 生态档案</span>
-        <button id="btn-close-drawer" class="mini-close-btn" aria-label="关闭">×</button>
-      </div>
-      <div id="players-roster" class="players-roster"></div>
-      <div class="inspector-panel">
-        <div class="panel-head">
-          <span class="title-with-ico"><span class="ico-emerald" data-icon="herbivore" data-size="13"></span> 生态标识 &amp; 终局计分卡</span>
-          <small id="active-zoo-owner"></small>
+    <!-- 4. 居中弹出式：园长态势、生态档案与动物园编年日志弹窗 -->
+    <div id="right-sidebar" class="modal-backdrop chronicle-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="chronicle-modal-title">
+      <div class="modal-card obsidian-hud chronicle-card">
+        <div class="chronicle-header">
+          <div class="chronicle-title-wrap">
+            <span class="chronicle-crest"><span class="ico-gold" data-icon="quill" data-size="17"></span></span>
+            <div class="chronicle-title-meta">
+              <h2 id="chronicle-modal-title">园长态势 &amp; 动物园编年日志</h2>
+              <span id="chronicle-meta-pill" class="chronicle-meta-pill">第 1 轮 · 2 人局</span>
+            </div>
+          </div>
+          <button type="button" id="btn-close-drawer" class="assoc-close-x" aria-label="关闭日志弹窗" title="关闭 (Esc)">
+            <span data-icon="close" data-size="14"></span>
+          </button>
         </div>
-        <div id="tag-counters" class="tag-counters"></div>
-        <div id="final-card-box" class="final-card-box"></div>
-      </div>
-      <div class="log-panel">
-        <div class="panel-head">
-          <span class="title-with-ico"><span class="ico-gold" data-icon="quill" data-size="13"></span> 动物园编年日志</span>
+
+        <div class="chronicle-body">
+          <!-- 左栏：园长实时态势对比 + 生态标识 + 紫色每轮奖励 + 终局卡预测 -->
+          <section class="chronicle-dossier-col">
+            <div class="chronicle-col-head">
+              <span class="title-with-ico"><span class="ico-gold" data-icon="chart" data-size="13"></span> 各园长态势</span>
+              <small class="chronicle-col-hint">点击切换查看档案与园区</small>
+            </div>
+            <div id="players-roster" class="players-roster"></div>
+
+            <div class="inspector-panel chronicle-inspector">
+              <div class="panel-head">
+                <span class="title-with-ico"><span class="ico-emerald" data-icon="herbivore" data-size="13"></span> 生态标识 &amp; 终局计分卡</span>
+                <small id="active-zoo-owner" class="chronicle-owner-pill"></small>
+              </div>
+              <div id="tag-counters" class="tag-counters"></div>
+              <div id="final-card-box" class="final-card-box"></div>
+            </div>
+          </section>
+
+          <!-- 右栏：高可读性编年日志 + 类别/园长双维度快速筛选 -->
+          <section class="chronicle-log-col">
+            <div class="chronicle-col-head">
+              <span class="title-with-ico"><span class="ico-gold" data-icon="quill" data-size="13"></span> 动物园编年日志</span>
+              <span id="log-count-pill" class="chronicle-count-pill">0 条</span>
+            </div>
+            <div class="chronicle-filter-bar">
+              <div id="log-cat-filters" class="log-cat-filters">
+                <button type="button" class="log-filter-pill active" data-log-cat="all">全部</button>
+                <button type="button" class="log-filter-pill" data-log-cat="highlight">关键事件</button>
+                <button type="button" class="log-filter-pill" data-log-cat="break">咖啡休息</button>
+              </div>
+              <div id="log-player-filters" class="log-player-filters"></div>
+            </div>
+            <div id="game-log" class="game-log chronicle-timeline"></div>
+          </section>
         </div>
-        <div id="game-log" class="game-log"></div>
       </div>
-    </aside>
+    </div>
 
     <!-- 5. 居中悬浮：国际动物园协会与保护项目面板 -->
     <div id="association-view" class="association-modal obsidian-hud hidden">
@@ -366,6 +398,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=3.4.7-3"></script>
+  <script type="module" src="./js/main.js?v=3.4.7-4"></script>
 </body>
 </html>
