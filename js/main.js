@@ -8,16 +8,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.6';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.6';
-import { ArkNovaEngine } from './engine.js?v=3.4.6';
-import { ArkNovaAI } from './ai.js?v=3.4.6';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.6';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.6';
+} from './data.js?v=3.4.7';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7';
+import { ArkNovaEngine } from './engine.js?v=3.4.7';
+import { ArkNovaAI } from './ai.js?v=3.4.7';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.7';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.6';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.6';
-import { AssetCacheManager } from './assetCache.js?v=3.4.6';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -84,7 +84,6 @@ class ArkNovaApp {
     this.setupThemeId = 'real_world'; // 'real_world' | 'wizarding'
     this.setupMarineExpansion = true; // 默认启用《海洋世界与现代野化》扩展包，可自由取消回归原版
     this.seatConfigs = JSON.parse(JSON.stringify(THEME_PRESETS.real_world.defaultSeats.slice(0, 2)));
-    this.relaxedMode = false; // false = 原版标准规则 (5选4升级), true = 爽玩模式 (5卡全升级)
     this.stageMode = 'zoo'; // 'zoo' | 'association'
     this.viewingPlayerId = null;
     this.riverCollapsed = false;
@@ -1242,24 +1241,6 @@ class ArkNovaApp {
         <span class="deck-tier-badge">${deckBannerIco} ${deckBannerBadge}</span>
         <span class="deck-tier-desc">${deckBannerDesc}</span>
       </div>
-
-      <div class="setup-mode-bar ${this.relaxedMode ? 'is-relaxed' : 'is-standard'}">
-        <div class="mode-info">
-          <span class="mode-badge ${this.relaxedMode ? 'relaxed' : 'standard'}">
-            ${svgIcon(this.relaxedMode ? 'bolt' : 'rules', this.relaxedMode ? 'ico-gold' : 'ico-emerald', 13)}
-            ${this.relaxedMode ? '爽玩模式' : '原版标准规则（默认）'}
-          </span>
-          <span class="mode-desc">
-            ${this.relaxedMode
-              ? '允许全部 5 张行动卡升满 II 级，声望 3 级及保护 5/8 点额外开放升级选项'
-              : '严格遵循官方 5 选 4 行动卡升级上限（来源：保护 2 点、声望 5 级、第 2 合作园、第 2 大学）'}
-          </span>
-        </div>
-        <label class="mode-toggle-label">
-          <input type="checkbox" id="chk-relaxed-mode" ${this.relaxedMode ? 'checked' : ''} />
-          <span>开启爽玩模式</span>
-        </label>
-      </div>
     `;
 
     container.querySelectorAll('.seat-avatar-btn').forEach(btn => {
@@ -1316,14 +1297,6 @@ class ArkNovaApp {
         const nextPreset = themePresets.find(p => !usedColors.has(p.color)) || themePresets[this.seatConfigs.length % themePresets.length];
         const mapId = validMapIds.has(nextPreset.mapId) ? nextPreset.mapId : setupPack.maps[0].id;
         this.seatConfigs.push({ ...nextPreset, mapId, type: 'ai' });
-        this._renderSetupSeats();
-      });
-    }
-
-    const chkRelaxed = document.getElementById('chk-relaxed-mode');
-    if (chkRelaxed) {
-      chkRelaxed.addEventListener('change', e => {
-        this.relaxedMode = Boolean(e.target.checked);
         this._renderSetupSeats();
       });
     }
@@ -1398,8 +1371,7 @@ class ArkNovaApp {
     this.engine.startNewGame({
       themeId: this.setupThemeId,
       marineExpansion: this.setupThemeId === 'real_world' ? this.setupMarineExpansion : false,
-      seats: this.seatConfigs,
-      relaxedMode: this.relaxedMode
+      seats: this.seatConfigs
     });
     setTimeout(() => this.mapRenderer.resize(), 40);
     if (this.assetCache && !this.assetCache._autoWarmPause) {
@@ -5012,7 +4984,7 @@ class ArkNovaApp {
         body.innerHTML = `
           <div class="upg-status-bar">
             <div class="upg-status-left">
-              <span class="upg-quota-pill">第 ${player.upgradeCount + 1} / ${maxUpg} 张升级 · ${state.relaxedMode ? '爽玩 5选5' : '标准 5选4'}</span>
+              <span class="upg-quota-pill">第 ${player.upgradeCount + 1} / ${maxUpg} 张升级 · 原版 5 选 4</span>
               <span class="upg-done-group"><span class="upg-done-label">已升 II 级：</span>${upgradedChipsHTML}</span>
             </div>
             <span class="upg-hint-txt">点击行选中对比 · 在该行右侧直接确认</span>

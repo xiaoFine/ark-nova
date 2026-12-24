@@ -1589,11 +1589,11 @@ export const FINAL_SCORING_CARDS = [
   }
 ];
 
-// 支持保护项目时可解锁的版图左侧永久/即时奖励池
+// 支持保护项目时可解锁的版图左侧永久/即时奖励池（原版标准 5 选 4 规则）
 export const CONSERVATION_UNLOCK_BONUSES = [
-  { id: 'upgrade_card', name: '升级 1 张行动卡 (I → II)', icon: '⬆️', desc: '立即翻转升级你的任意 1 张未升级行动卡！' },
   { id: 'gain_worker',  name: '招募 1 名新协会员工',       icon: '👷', desc: '立即获得 1 名立即可用的协会员工（上限4名）！' },
   { id: 'coins_5',      name: '获得 +5 金币赞助',         icon: '💰', desc: '立即获得 +5 💰 金币与 +1 ✖️ 标记。' },
   { id: 'snap_card',    name: '免费拿取 1 张展示区牌',     icon: '🃏', desc: '无视声望范围限制，立即从收藏夹任意 1~6 号槽位免费自选拿取 1 张牌，并获得 +1 📖 声望！' },
-  { id: 'free_enc2',    name: '获赠 +3 魅力与 +3 金币',    icon: '🎟️', desc: '立即获得 +3 🎟️ 魅力值与 +3 💰 金币。' }
+  { id: 'free_enc2',    name: '获赠 +3 魅力与 +3 金币',    icon: '🎟️', desc: '立即获得 +3 🎟️ 魅力值与 +3 💰 金币。' },
+  { id: 'x2_coins3',    name: '强化物资补给 (+2 ✖️ 与 +3 💰)', icon: '✖️', desc: '立即获得 +2 ✖️ 增强标记与 +3 💰 金币！' }
 ];

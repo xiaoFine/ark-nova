@@ -4,6 +4,16 @@
 
 ---
 
+## [v3.4.7] - 2026-12-24
+
+### Removed / Changed (移除与精简)
+- **移除「爽玩模式」，全局统一锁定原版 5 选 4 标准规则**：
+  - 删除开局设置中的「爽玩模式」切换条、`relaxedMode` 状态/事件与规则手册说明，清理不再使用的 `.setup-mode-bar` 等样式（保留海洋扩展复选框复用的 `.mode-toggle-label`）。
+  - 精简 `js/engine.js` 与 `js/data.js`：`getMaxUpgrades()` 固定返回 `4`，版图保护奖励池直接内置 `x2_coins3`（移除 `upgrade_card`），声望 3 级与保护 5/8 点固定为原版标准奖励；旧存档反序列化时自动剥离历史 `relaxedMode` 字段。
+  - 升级弹窗配额徽章统一为「原版 5 选 4」；`SHELL_CACHE` 与静态模块版本升至 `v3.4.7`（`ART_ASSET_REV = 'art-v1'` 保持不变）。
+
+---
+
 ## [v3.4.6] - 2026-12-24
 
 ### Added / Changed (界面重构与新卡图)

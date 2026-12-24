@@ -11,19 +11,11 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.6';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 
 export const AUTOSAVE_KEY = 'ark_nova_autosave_v1';
-
-// 原版标准模式下替换「升级行动卡」的第 5 项保护项目解锁奖励
-const STANDARD_EXTRA_UNLOCK_BONUS = {
-  id: 'x2_coins3',
-  name: '强化物资补给 (+2 ✖️ 与 +3 💰)',
-  icon: '✖️',
-  desc: '立即获得 +2 ✖️ 增强标记与 +3 💰 金币！'
-};
 
 const DEFAULT_AVATARS = [
   './assets/avatars/darwin.jpg',
@@ -130,7 +122,7 @@ export class ArkNovaEngine {
   // 初始化对局
   // --------------------------------------------------------------------------
   startNewGame(config) {
-    // config: { themeId, marineExpansion, relaxedMode, seats: [{ name, type: 'human'|'ai', aiLevel, color, mapId, avatar }] }
+    // config: { themeId, marineExpansion, seats: [{ name, type: 'human'|'ai', aiLevel, color, mapId, avatar }] }
     const themeId = config.themeId || 'real_world';
     const marineExpansion = themeId === 'real_world' ? Boolean(config.marineExpansion) : false;
     const activeSeats = config.seats.filter(s => s.type !== 'off');
@@ -306,7 +298,6 @@ export class ArkNovaEngine {
       marineExpansion,
       playerCount,
       deckProfile: pack.deckProfile ? { ...pack.deckProfile } : null,
-      relaxedMode: Boolean(config.relaxedMode),
       players,
       deck: rawDeck,
       discardPile,
@@ -343,7 +334,7 @@ export class ArkNovaEngine {
       ? '霍格沃茨魔法世界全转换'
       : (marineExpansion ? '现代自然方舟 + 海洋世界扩展' : '现代自然方舟基础版');
     this.log(
-      `🌿 《${terms.gameTitle}》新对局开启！【${modeDesc}】共 ${playerCount} 位守护者竞逐桂冠（动态主牌库 ${initialMainDeckTotal} 张 · ${this.state.relaxedMode ? '爽玩模式 · 5卡可全升级' : '原版标准规则 · 5选4升级'}）。`,
+      `🌿 《${terms.gameTitle}》新对局开启！【${modeDesc}】共 ${playerCount} 位守护者竞逐桂冠（动态主牌库 ${initialMainDeckTotal} 张 · 原版标准规则 · 5选4升级）。`,
       'system'
     );
 
@@ -529,7 +520,7 @@ export class ArkNovaEngine {
   }
 
   getMaxUpgrades() {
-    return this.state && this.state.relaxedMode ? 5 : 4;
+    return 4;
   }
 
   canUpgradeMore(player) {
@@ -539,13 +530,7 @@ export class ArkNovaEngine {
   }
 
   getConservationUnlockPool() {
-    if (this.state && this.state.relaxedMode) {
-      return [...CONSERVATION_UNLOCK_BONUSES];
-    }
-    return [
-      ...CONSERVATION_UNLOCK_BONUSES.filter(b => b.id !== 'upgrade_card'),
-      STANDARD_EXTRA_UNLOCK_BONUS
-    ];
+    return [...CONSERVATION_UNLOCK_BONUSES];
   }
 
   hasSponsorPassive(player, passiveId) {
@@ -936,7 +921,6 @@ export class ArkNovaEngine {
       marineExpansion,
       playerCount,
       deckProfile: pack.deckProfile ? { ...pack.deckProfile } : (raw.deckProfile || null),
-      relaxedMode: Boolean(raw.relaxedMode),
       finalCardDiscardTriggered: Boolean(raw.finalCardDiscardTriggered),
       awaitingFinalDiscardBeforeGameOver: Boolean(raw.awaitingFinalDiscardBeforeGameOver),
       multiplierChain: raw.multiplierChain && raw.multiplierChain.actionId ? { ...raw.multiplierChain } : null,
@@ -957,6 +941,7 @@ export class ArkNovaEngine {
       pendingQueue,
       logs: Array.isArray(raw.logs) ? raw.logs : []
     };
+    delete restored.relaxedMode;
     delete restored.waitingTurnAdvance;
     delete restored.savedAt;
     delete restored.version;
@@ -1246,8 +1231,7 @@ export class ArkNovaEngine {
       this.log(`🛡️ ${player.name} ${reason}，保护点数 +${amount}（当前 ${player.conservation}）`, 'highlight');
     }
 
-    // 检查保护轨 2 / 5 / 8 里程碑 (原版标准模式：仅 2 点提供升级；5/8 点不含升级；爽玩模式额外开放升级)
-    const relaxed = Boolean(this.state.relaxedMode);
+    // 检查保护轨 2 / 5 / 8 里程碑（严格遵循原版标准规则：仅 2 点提供升级；5/8 点不含升级）
     if (prev < 2 && player.conservation >= 2 && !player.milestonesClaimed.cons2) {
       player.milestonesClaimed.cons2 = true;
       this._enqueueMilestone(player, '保护轨达到 2 点里程碑', ['upgrade', 'worker', 'coins5']);
@@ -1257,7 +1241,7 @@ export class ArkNovaEngine {
       this._enqueueMilestone(
         player,
         '保护轨达到 5 点里程碑',
-        relaxed ? ['worker', 'upgrade', 'coins5_x'] : ['worker', 'coins5_x', 'rep2_draw1']
+        ['worker', 'coins5_x', 'rep2_draw1']
       );
     }
     if (prev < 8 && player.conservation >= 8 && !player.milestonesClaimed.cons8) {
@@ -1265,7 +1249,7 @@ export class ArkNovaEngine {
       this._enqueueMilestone(
         player,
         '保护轨达到 8 点里程碑',
-        relaxed ? ['coins5_x', 'upgrade', 'worker'] : ['worker', 'coins5_x', 'appeal3_coins3']
+        ['worker', 'coins5_x', 'appeal3_coins3']
       );
     }
 
@@ -1334,7 +1318,6 @@ export class ArkNovaEngine {
     const cardsName = (pack.actionDefs.cards && pack.actionDefs.cards.name) || '卡牌';
     const cardsUpgraded = this.isActionUpgraded(player, 'cards');
     const prev = player.reputation;
-    const relaxed = Boolean(this.state.relaxedMode);
 
     let overflowAppeal = 0;
     if (!cardsUpgraded) {
@@ -1361,13 +1344,9 @@ export class ArkNovaEngine {
     if (player.reputation > prev) {
       if (prev < 3 && player.reputation >= 3 && !player.milestonesClaimed.rep3) {
         player.milestonesClaimed.rep3 = true;
-        if (relaxed) {
-          this._enqueueUpgradeCard(player, `${terms.reputation}达到 3 级奖励：升级 1 张行动卡`);
-        } else {
-          const cards = this.drawFromDeck(1);
-          player.hand.push(...cards);
-          this.log(`🃏 ${player.name} ${terms.reputation}达到 3 级，从牌库免费抽 1 张牌！`, 'highlight');
-        }
+        const cards = this.drawFromDeck(1);
+        player.hand.push(...cards);
+        this.log(`🃏 ${player.name} ${terms.reputation}达到 3 级，从牌库免费抽 1 张牌！`, 'highlight');
       }
       if (prev < 5 && player.reputation >= 5 && !player.milestonesClaimed.rep5) {
         player.milestonesClaimed.rep5 = true;
