@@ -30,6 +30,7 @@ export const CHANGELOG_RELEASES = [
         category: '移除与精简 (Removed & Changed)',
         tone: 'violet',
         items: [
+          '主界面左下角交互行动卡滑轨（#action-rail）、行动抽屉标题（#action-drawer）及巧手滑移 / 双重 ×2 选择弹窗全面接入 20 张全新 I/II 级独立插画，保留 1~5 号槽位明暗饱和度递进与 I/II 级冷蓝→绯红鎏金翻面视觉。',
           '移除开局设置面板「爽玩模式」切换栏与规则手册对应说明，升级对比弹窗统一标注「原版 5 选 4」。',
           '移除引擎内 relaxedMode 分支：全局行动卡升级上限固定为 4 张，保护 2/5/8 点与声望 3 级奖励直接收敛为官方标准配置，旧存档恢复时自动剥离 relaxedMode。'
         ]

@@ -4,10 +4,10 @@
 // 与 GitHub Pages 仓库子路径部署 (统一基于 document.baseURI 规范化 URL)
 // ============================================================================
 
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-2';
-import { resolveArtUrl } from './artwork.js?v=3.4.7-2';
-import { BASE_ISO_ASSET_URLS } from './mapRenderer.js?v=3.4.7-2';
-import { APP_VERSION, ART_CACHE_NAME } from './version.js?v=3.4.7-2';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-3';
+import { resolveArtUrl } from './artwork.js?v=3.4.7-3';
+import { BASE_ISO_ASSET_URLS } from './mapRenderer.js?v=3.4.7-3';
+import { APP_VERSION, ART_CACHE_NAME } from './version.js?v=3.4.7-3';
 
 const IMAGE_EXT_RE = /\.(?:jpg|jpeg|png|webp|gif|svg|avif|ico)$/i;
 const AVG_ASSET_BYTES_FALLBACK = 89500; // Safari 旧版不支持 storage.estimate 时的均值估算 (~87KB/张)

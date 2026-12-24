@@ -2700,14 +2700,14 @@ html, body {
 
 .action-card-tile {
   position: relative;
-  height: 118px;
+  height: 126px;
   cursor: pointer;
   border-radius: 8px;
-  padding: 5px 4px 5px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   border: 1.6px solid var(--brass-gold);
   color: #fff;
   overflow: hidden;
@@ -2832,13 +2832,120 @@ html, body {
     0 10px 24px rgba(0, 0, 0, 0.85);
 }
 
-.act-head {
+.act-art-hero {
+  position: relative;
   width: 100%;
+  height: 62px;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #0c1620;
+  border-bottom: 1.5px solid rgba(201, 164, 92, 0.56);
+}
+
+.action-card-tile.upgraded .act-art-hero {
+  border-bottom-color: rgba(252, 211, 77, 0.82);
+}
+
+.action-card-tile[data-slot="5"] .act-art-hero {
+  border-bottom-color: #fde68a;
+}
+
+.act-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  display: block;
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+.action-card-tile[data-slot="1"] .act-art-img {
+  filter: saturate(0.76) brightness(0.84) contrast(0.98);
+}
+
+.action-card-tile[data-slot="2"] .act-art-img {
+  filter: saturate(0.88) brightness(0.92);
+}
+
+.action-card-tile[data-slot="3"] .act-art-img {
+  filter: saturate(0.98) brightness(0.98);
+}
+
+.action-card-tile[data-slot="4"] .act-art-img {
+  filter: saturate(1.08) brightness(1.05);
+}
+
+.action-card-tile[data-slot="5"] .act-art-img {
+  filter: saturate(1.18) brightness(1.12) contrast(1.04);
+}
+
+.action-card-tile:hover .act-art-img {
+  transform: scale(1.06);
+}
+
+.act-art-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 12, 18, 0.52) 0%,
+    rgba(6, 12, 18, 0.04) 36%,
+    rgba(6, 12, 18, 0.08) 66%,
+    rgba(6, 12, 18, 0.66) 100%
+  );
+}
+
+.act-head {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  right: 3px;
+  width: auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.act-art-emblem {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  z-index: 3;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 16, 24, 0.84);
+  border: 1px solid rgba(235, 208, 130, 0.68);
+  color: var(--brass-bright);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+}
+
+.action-card-tile.upgraded .act-art-emblem {
+  background: linear-gradient(180deg, rgba(146, 22, 48, 0.94), rgba(74, 8, 24, 0.96));
+  border-color: #fde68a;
+  color: #fef3c7;
+}
+
+.act-plate {
+  flex: 1;
+  width: 100%;
+  padding: 4px 4px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1px;
   position: relative;
   z-index: 2;
+  background: transparent;
 }
 
 .slot-corner-badge {
@@ -2916,8 +3023,8 @@ html, body {
 .act-summary {
   position: relative;
   z-index: 2;
-  font-size: 8px;
-  line-height: 1.1;
+  font-size: 8.5px;
+  line-height: 1.15;
   color: rgba(235, 224, 198, 0.86);
   text-align: center;
   white-space: nowrap;
@@ -2965,7 +3072,7 @@ html, body {
 /* 镜头缩放微控胶囊 */
 .cam-controls {
   position: fixed;
-  bottom: 174px;
+  bottom: 184px;
   left: 12px;
   z-index: 20;
   border-radius: 8px;
@@ -2999,7 +3106,7 @@ html, body {
 /* 行动指令浮动控制条 (弹出在左下行动槽上方，绝不遮挡中央沙盘) */
 .action-command-bar {
   position: fixed;
-  bottom: 174px;
+  bottom: 184px;
   left: 114px;
   max-width: min(740px, calc(100vw - 130px));
   z-index: 26;
@@ -3026,6 +3133,86 @@ html, body {
   font-size: 13px;
   font-weight: 800;
   color: var(--brass-bright);
+}
+
+.drawer-act-thumb {
+  position: relative;
+  width: 58px;
+  height: 33px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(147, 197, 253, 0.7);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  background: #0c1620;
+}
+
+.drawer-act-thumb.is-l2 {
+  border-color: #fde047;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.42), 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.drawer-act-thumb img,
+.decision-act-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.drawer-act-lvl,
+.decision-act-lvl {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  font-family: 'Cinzel', serif;
+  font-size: 8px;
+  font-weight: 900;
+  padding: 0 4px;
+  border-radius: 3px;
+  line-height: 1.35;
+  background: rgba(10, 20, 30, 0.82);
+  border: 1px solid rgba(201, 164, 92, 0.55);
+  color: #f8e3a6;
+}
+
+.drawer-act-thumb.is-l2 .drawer-act-lvl,
+.decision-act-thumb.is-l2 .decision-act-lvl {
+  background: linear-gradient(180deg, #f6d57a, #b88424);
+  border-color: #fef3c7;
+  color: #2e0914;
+}
+
+.btn-act-art-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+}
+
+.decision-act-thumb {
+  position: relative;
+  width: 60px;
+  height: 34px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(147, 197, 253, 0.62);
+  background: #0c1620;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.decision-act-thumb.is-l2 {
+  border-color: #fde047;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.35);
+}
+
+.decision-act-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
 }
 
 .xboost-ctrl {
@@ -5478,7 +5665,8 @@ html, body {
   }
   .leader-hub { width: 184px; }
   .action-dock { width: 404px; }
-  .action-card-tile { height: 110px; }
+  .action-card-tile { height: 116px; }
+  .act-art-hero { height: 55px; }
   .hand-dock { max-width: calc(100vw - 430px); }
   .hand-fan .ark-card { width: 134px; min-width: 134px; height: 192px; }
 }
@@ -5535,7 +5723,14 @@ html, body {
     padding: 5px 6px 7px;
   }
   .action-card-tile {
-    height: 100px;
+    height: 106px;
+  }
+  .act-art-hero {
+    height: 48px;
+  }
+  .act-art-emblem {
+    width: 15px;
+    height: 15px;
   }
   .act-name {
     font-size: 11px;
@@ -5550,7 +5745,7 @@ html, body {
   }
   .action-command-bar {
     left: 12px;
-    bottom: 158px;
+    bottom: 166px;
     max-width: calc(100vw - 24px);
   }
   .bld-cards-grid {
@@ -5590,7 +5785,7 @@ html, body {
     max-height: 96px;
   }
   .cam-controls {
-    bottom: 158px;
+    bottom: 166px;
     left: 12px;
   }
   .seat-list, .rules-grid, .assoc-top-grid {
@@ -5918,6 +6113,14 @@ body.exp-marine .action-card-tile {
   border-color: rgba(56, 189, 248, 0.45);
 }
 
+body.exp-marine .action-card-tile .act-art-hero {
+  border-bottom-color: rgba(56, 189, 248, 0.55);
+}
+
+body.exp-marine .action-card-tile.upgraded .act-art-hero {
+  border-bottom-color: rgba(251, 146, 60, 0.85);
+}
+
 body.exp-marine .action-card-tile.slot-tier-1 {
   background: linear-gradient(175deg, #0d2b3e 0%, #071b29 100%);
 }
@@ -6068,6 +6271,10 @@ body.theme-wizarding .coffee-seg.is-filled {
 
 body.theme-wizarding .action-card-tile {
   border-color: rgba(223, 184, 96, 0.50);
+}
+
+body.theme-wizarding .action-card-tile .act-art-hero {
+  border-bottom-color: rgba(223, 184, 96, 0.62);
 }
 
 body.theme-wizarding .action-card-tile.slot-tier-1 {
@@ -6419,14 +6626,15 @@ body.theme-wizarding .turn-summary-toast {
 /* 行动卡立体 Buff / Debuff 标记条 */
 .act-token-bar {
   position: absolute;
-  top: 26px;
+  top: auto;
+  bottom: 3px;
   left: 3px;
-  right: 3px;
+  right: 23px;
   z-index: 4;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
+  justify-content: flex-start;
+  gap: 2px;
   flex-wrap: wrap;
   pointer-events: none;
 }

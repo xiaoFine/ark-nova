@@ -11,7 +11,7 @@ import {
   getAppealIncome,
   getReputationReach
 } from './data.js';
-import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-2';
+import { buildActivePack, MAP_ID_ALIASES } from './packs.js?v=3.4.7-3';
 
 const ACTION_IDS = ['cards', 'build', 'animals', 'association', 'sponsors'];
 

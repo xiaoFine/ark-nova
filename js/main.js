@@ -9,16 +9,16 @@ import {
   DONATION_COSTS,
   getCrossoverAppeal,
   getReputationReach
-} from './data.js?v=3.4.7-2';
-import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-2';
-import { ArkNovaEngine } from './engine.js?v=3.4.7-2';
-import { ArkNovaAI } from './ai.js?v=3.4.7-2';
-import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.7-2';
-import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-2';
+} from './data.js?v=3.4.7-3';
+import { THEME_PRESETS, buildActivePack } from './packs.js?v=3.4.7-3';
+import { ArkNovaEngine } from './engine.js?v=3.4.7-3';
+import { ArkNovaAI } from './ai.js?v=3.4.7-3';
+import { renderCardHTML, formatGameText, stripEmojisPlain, resolveArtUrl } from './artwork.js?v=3.4.7-3';
+import { ZooMapRenderer } from './mapRenderer.js?v=3.4.7-3';
 import { SoundManager } from './audio.js';
-import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-2';
-import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-2';
-import { AssetCacheManager } from './assetCache.js?v=3.4.7-2';
+import { ICONS, ICON_ALIASES, svgIcon, tagIcon } from './icons.js?v=3.4.7-3';
+import { APP_VERSION, RELEASE_DATE, CHANGELOG_RELEASES } from './version.js?v=3.4.7-3';
+import { AssetCacheManager } from './assetCache.js?v=3.4.7-3';
 
 const SEAT_PRESETS = THEME_PRESETS.real_world.defaultSeats;
 const ALL_DEFAULT_PRESET_NAMES = new Set([
@@ -2594,6 +2594,8 @@ class ArkNovaApp {
     const baseStr = this.engine.getActionStrength(player, act.id, 0);
     const totalStr = baseStr + act.xBoost;
     const tok = (player.actionTokens && player.actionTokens[act.id]) || {};
+    const actArtPath = upgraded ? def.lvl2Art : def.lvl1Art;
+    const actArtUrl = actArtPath ? resolveArtUrl(actArtPath) : '';
     const chain = state.multiplierChain;
     const inChain = Boolean(chain && chain.playerId === player.id && chain.actionId === act.id);
     const bChain = state.bonusActionChain;
@@ -2613,6 +2615,12 @@ class ArkNovaApp {
     const topBar = `
       <div class="drawer-top">
         <div class="drawer-title">
+          ${actArtUrl ? `
+            <span class="drawer-act-thumb ${upgraded ? 'is-l2' : 'is-l1'}">
+              <img src="${actArtUrl}" alt="${def.name}" draggable="false" />
+              <span class="drawer-act-lvl">${upgraded ? 'II' : 'I'}</span>
+            </span>
+          ` : ''}
           <span class="title-with-ico">${svgIcon(act.id, 'ico-gold', 16)} 【${def.name} ${upgraded ? 'II 级' : 'I 级'}】</span>
           <span class="brass-pill ${lowStrBlocked ? 'is-low-str' : ''}">有效强度 ${totalStr} ${act.xBoost > 0 ? `(基础 ${baseStr} + X ${act.xBoost})` : `(基础 ${baseStr})`}</span>
           ${statusTagsHTML}
@@ -4012,18 +4020,29 @@ class ArkNovaApp {
       if (tok.constriction) tipParts.push(`【缠绕】有效强度 -2（当前 ${effStr}）`);
       if (tok.venom) tipParts.push('【毒液】本回合若未使用带毒液的行动卡将在回合末损失 2 金币；休息时清空');
 
+      const artPath = upg ? def.lvl2Art : def.lvl1Art;
+      const artUrl = artPath ? resolveArtUrl(artPath) : '';
+
       return `
         <div class="action-slot">
           <div class="${tileClasses}" data-act="${actId}" data-action-id="${actId}" data-slot="${slot}" title="${tipParts.join(' · ')}">
-            <div class="act-head">
-              <span class="slot-corner-badge ${cornerCls}">${cornerText}</span>
-              <span class="act-lvl">${upg ? 'II' : 'I'}</span>
+            <div class="act-art-hero">
+              ${artUrl
+                ? `<img class="act-art-img" src="${artUrl}" alt="${def.name}" loading="eager" draggable="false" />`
+                : `<span class="act-icon">${svgIcon(actId, '', 30)}</span>`}
+              <div class="act-art-scrim" aria-hidden="true"></div>
+              <div class="act-head">
+                <span class="slot-corner-badge ${cornerCls}">${cornerText}</span>
+                <span class="act-lvl">${upg ? 'II' : 'I'}</span>
+              </div>
+              ${tokenBadges.length ? `<div class="act-token-bar">${tokenBadges.join('')}</div>` : ''}
+              <span class="act-art-emblem" aria-hidden="true">${svgIcon(actId, '', 11)}</span>
             </div>
-            ${tokenBadges.length ? `<div class="act-token-bar">${tokenBadges.join('')}</div>` : ''}
-            <span class="act-icon">${svgIcon(actId, '', 31)}</span>
-            <div class="act-name">${def.name}</div>
-            <div class="act-summary">${shortHint}</div>
-            <div class="slot-power-pips" aria-label="强度 ${effStr}/5">${pipsHTML}</div>
+            <div class="act-plate">
+              <div class="act-name">${def.name}</div>
+              <div class="act-summary">${shortHint}</div>
+              <div class="slot-power-pips" aria-label="强度 ${effStr}/5">${pipsHTML}</div>
+            </div>
           </div>
         </div>
       `;
@@ -5169,10 +5188,15 @@ class ArkNovaApp {
         <div class="decision-choice-list">
           ${player.actionOrder.map((actId, idx) => {
             const d = this.engine.getPack().actionDefs[actId] || { name: actId };
+            const isUpg = this.engine.isActionUpgraded(player, actId);
+            const artUrl = (isUpg ? d.lvl2Art : d.lvl1Art) ? resolveArtUrl(isUpg ? d.lvl2Art : d.lvl1Art) : '';
             return `
-              <button class="assoc-token-btn btn-clv-pick" data-act="${actId}" ${idx === 0 ? 'disabled' : ''}>
-                <div class="title-with-ico">槽位 ${idx + 1}：${svgIcon(actId, 'ico-gold', 14)} <strong>${d.name}</strong></div>
-                <small style="color:var(--text-muted)">${idx === 0 ? '已在 1 号位' : '点击滑移至 1 号槽位'}</small>
+              <button class="assoc-token-btn btn-clv-pick btn-act-art-choice" data-act="${actId}" ${idx === 0 ? 'disabled' : ''}>
+                ${artUrl ? `<span class="decision-act-thumb ${isUpg ? 'is-l2' : 'is-l1'}"><img src="${artUrl}" alt="${d.name}" draggable="false" /><span class="decision-act-lvl">${isUpg ? 'II' : 'I'}</span></span>` : ''}
+                <div class="decision-act-meta">
+                  <div class="title-with-ico">槽位 ${idx + 1}：${svgIcon(actId, 'ico-gold', 14)} <strong>${d.name}</strong></div>
+                  <small style="color:var(--text-muted)">${idx === 0 ? '已在 1 号位' : '点击滑移至 1 号槽位'}</small>
+                </div>
               </button>
             `;
           }).join('')}
@@ -5260,6 +5284,7 @@ class ArkNovaApp {
     else if (item.type === 'place_multiplier_token') {
       const opts = Array.isArray(item.options) ? item.options : [];
       const curSel = [...this.decisionSelection][0] || null;
+      const pack = this.engine.getPack();
       body.innerHTML = `
         <p style="font-size:12.5px;color:var(--text-cream);margin-bottom:8px;">
           选择 1 张无标记的行动卡放置 <strong>${svgIcon('multiplier', 'inline-ico ico-gold', 12)} 双重 (×2)</strong> 标记：下次执行该行动时将以相同强度连续发动 2 次！
@@ -5267,12 +5292,18 @@ class ArkNovaApp {
         <div class="decision-choice-list">
           ${opts.map(opt => {
             const isSel = curSel === opt.id;
+            const d = pack.actionDefs[opt.id] || { name: opt.name };
+            const isUpg = this.engine.isActionUpgraded(player, opt.id);
+            const artUrl = (isUpg ? d.lvl2Art : d.lvl1Art) ? resolveArtUrl(isUpg ? d.lvl2Art : d.lvl1Art) : '';
             return `
-              <button type="button" class="assoc-token-btn btn-mult-pick ${isSel ? 'is-selected' : ''}" data-opt-id="${opt.id}" style="flex:1;min-width:155px;">
-                <div class="title-with-ico" style="font-size:13.5px;color:var(--brass-bright);margin-bottom:3px;">
-                  ${svgIcon(opt.id, 'ico-gold', 15)} <strong>${opt.name}</strong>
+              <button type="button" class="assoc-token-btn btn-mult-pick btn-act-art-choice ${isSel ? 'is-selected' : ''}" data-opt-id="${opt.id}" style="flex:1;min-width:155px;">
+                ${artUrl ? `<span class="decision-act-thumb ${isUpg ? 'is-l2' : 'is-l1'}"><img src="${artUrl}" alt="${d.name}" draggable="false" /><span class="decision-act-lvl">${isUpg ? 'II' : 'I'}</span></span>` : ''}
+                <div class="decision-act-meta">
+                  <div class="title-with-ico" style="font-size:13.5px;color:var(--brass-bright);margin-bottom:1px;">
+                    ${svgIcon(opt.id, 'ico-gold', 15)} <strong>${opt.name}</strong>
+                  </div>
+                  <small style="color:var(--text-muted)">${opt.desc || '放置 ×2 双重标记'}</small>
                 </div>
-                <small style="color:var(--text-muted)">${opt.desc || '放置 ×2 双重标记'}</small>
               </button>
             `;
           }).join('')}

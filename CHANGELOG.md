@@ -17,7 +17,8 @@
 - **移除「爽玩模式」，全局统一锁定原版 5 选 4 标准规则**：
   - 删除开局设置中的「爽玩模式」切换条、`relaxedMode` 状态/事件与规则手册说明，清理不再使用的 `.setup-mode-bar` 等样式（保留海洋扩展复选框复用的 `.mode-toggle-label`）。
   - 精简 `js/engine.js` 与 `js/data.js`：`getMaxUpgrades()` 固定返回 `4`，声望 3 级与保护 5/8 点固定为原版标准奖励；旧存档反序列化时自动剥离历史 `relaxedMode` 字段。
-  - 升级弹窗配额徽章统一为「原版 5 选 4」；`SHELL_CACHE` 与静态模块版本刷至 `v3.4.7-2`（`ART_ASSET_REV = 'art-v1'` 保持不变）。
+  - 主界面左下角交互行动卡滑轨（`#action-rail`）、行动指令抽屉（`#action-drawer`）及行动卡选择弹窗（`clever_slide` / `place_multiplier_token`）全面接入 20 张全新 I/II 级行动卡插画，保留 1~5 槽位能量明度递进与 I/II 级冷蓝→绯红鎏金翻面对比。
+  - 升级弹窗配额徽章统一为「原版 5 选 4」；`SHELL_CACHE` 与静态模块版本刷至 `v3.4.7-3`（`ART_ASSET_REV = 'art-v1'` 保持不变）。
 
 ---
 
